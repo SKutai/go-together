@@ -331,6 +331,11 @@ Settings schemas v1-v6 and Replay schemas v1-v6 are compatibility contracts.
 Existing users must not lose controls, preferences, Replay labels, Match IDs,
 events, or filenames.
 
+The game's version number rests on that contract. Since the first public
+version, only a new major version could mean that Settings or Replays players
+already have can no longer be read, and nothing plans one: see
+[Versioning and release inputs](docs/DISTRIBUTION.md#versioning-and-release-inputs).
+
 When a format must change:
 
 1. Add a new schema version; never reinterpret an existing version.
