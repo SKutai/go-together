@@ -26,16 +26,21 @@
 # and every duplicate in this graph arrives through Bevy.
 
 [graph]
-# The platforms the game is built for. Only crates that at least one of them
-# compiles are read: `Cargo.lock` also names what Bevy would need on Android,
-# iOS and other systems, or with features this game leaves off, and a crate that
-# reaches no build is neither shipped nor checked.
+# The platforms the game is built for. `Cargo.lock` also names what Bevy would
+# need on Android, iOS and other systems, or with features this game leaves off,
+# and a crate that only those would compile reaches no download and is not read.
+# The tool weighs each dependency against these targets together, so it does
+# read a few crates that no single build compiles, and never fewer than are
+# built: docs/SECURITY.md names them, in case the check ever stops on one.
 #
 # These are the browser build and the four native packages that
 # docs/DISTRIBUTION.md lists, and Windows a second time under the GNU toolchain:
 # the two Windows toolchains do not pull in quite the same crates, and reading
 # both means a package built with either holds nothing unchecked. When the game
-# gains a platform, add its target here in the same pull request.
+# gains a platform, add its target here in the same pull request, spelled as
+# `rustc --print target-list` spells it: a triple the tool does not know is not
+# an error, even with warnings denied, and the check passes as if the line were
+# not there.
 targets = [
     "wasm32-unknown-unknown",
     "aarch64-apple-darwin",
@@ -116,11 +121,11 @@ allow-git = []
 [advisories]
 # What the weekly scan reports, read over the same six targets.
 #
-# `cargo-deny` reports a vulnerability whatever is set here. The other two
-# classes RustSec publishes are informational, a crate declared unmaintained and
-# one declared unsound, and by default the tool reports those for direct
-# dependencies only. A download contains the transitive crates as surely as the
-# direct ones, so both are reported for the whole graph.
+# `cargo-deny` reports a vulnerability whatever is set here, and a notice too,
+# the first of RustSec's three informational classes. The other two, a crate
+# declared unmaintained and one declared unsound, it reports by default for
+# direct dependencies only. A download contains the transitive crates as surely
+# as the direct ones, so both are reported for the whole graph.
 unmaintained = "all"
 unsound = "all"
 # A version its author has withdrawn from crates.io is an error too. That is
@@ -144,7 +149,7 @@ ignore = [
     # desktop that provides none, and parses a font with this crate to letter
     # the title: the desktop's own, or one built into the crate that does the
     # drawing. Nothing the game loads or a player supplies reaches it. Replacing
-    # it is a change for `winit` or the crates between; the notice is about
+    # it is a change for `winit` or the crates between; the advisory is about
     # maintenance, not a known flaw.
     { id = "RUSTSEC-2026-0192", reason = """\
         ttf-parser is unmaintained, with no flaw reported. Only the Linux \
@@ -153,14 +158,17 @@ ignore = [
     # Accepted on 2026-11-30, until 2027-03-01: after that day the scan reports
     # it again, so that the decision is looked at afresh and not left standing.
     # `chrono` is the game's own dependency, in the native builds, and
-    # `src/platform/native.rs` is the one file that uses it. The crate has been
-    # declared unmaintained with no flaw reported, and there is no newer version
-    # to move to. Replacing it means changing that file and its tests, which is
-    # planned as a change of its own.
+    # `src/platform/native.rs` is the one file that uses it, for two things: to
+    # read the clock when a Match starts and ends, which is the time its Replay
+    # records, and to show a Replay's time in the player's own time zone. The
+    # crate has been declared unmaintained with no flaw reported, and there is
+    # no newer version to move to. Replacing it means changing that file and its
+    # tests, which is planned as a change of its own.
     { id = "RUSTSEC-2026-0543", expiry = "2027-03-01", reason = """\
         chrono is unmaintained, with no flaw reported and no newer version. \
-        The game uses it only to show a Replay's time in the player's own \
-        time zone; replacing it is planned as a change of its own.""" },
+        The native builds use it to read the clock for a Replay's start and \
+        end times and to show them in the player's own time zone; replacing \
+        it is planned as a change of its own.""" },
 ]
 unused-ignored-advisory = "deny"
 patched = "deny"

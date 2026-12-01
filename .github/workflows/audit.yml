@@ -14,14 +14,19 @@ name: Advisory scan
 # What it does do is fail. A run that is green whatever it finds tells nobody
 # anything, and once the game is downloaded an advisory in something a download
 # contains is worth hearing about: a failed scheduled run is one GitHub can send
-# a notification for. So neither step below is guarded. When this run is red,
-# read its log. The answer is a dependency update, or an entry in `deny.toml`
-# with the reason the finding is accepted; see
-# docs/SECURITY.md#dependencies-and-automation.
+# a notification for. So neither the tool's install nor the scan is marked
+# `continue-on-error`, as both once were: if either fails, the run fails. When
+# this run is red, read its log. The answer is a dependency update, or an entry
+# in `deny.toml` with the reason the finding is accepted; see
+# docs/SECURITY.md#the-advisory-scan.
 #
-# `workflow_dispatch` is there for when the answer matters now, on any branch:
-# it is what `cargo deny --locked check -D warnings advisories` gives you
-# locally.
+# `workflow_dispatch` is there for when the answer matters now, on any branch.
+# The same command on your own machine,
+# `cargo deny --locked check -D warnings advisories`, answers for advisories,
+# since the tool fetches the advisory database every time. For withdrawn
+# versions it answers only as far as your Cargo registry's index is fresh, which
+# on a machine that already has the crates can be months old; a run here starts
+# from an empty registry.
 
 on:
   schedule:
@@ -47,10 +52,10 @@ jobs:
     env:
       # Set empty on purpose, and kept even though this workflow's `env` block
       # does not deny warnings the way `ci.yml`'s does. `-D warnings` is a rule
-      # about this repository's own code; it has no business denying warnings
-      # in a third-party tool's dependency tree, where any newly introduced one
-      # would break the install instead. Stating it here means that stays true
-      # if a workflow-wide default is ever added above.
+      # about this repository's own code, and is not applied to building someone
+      # else's. (It could not fail the install as things stand: Cargo caps lints
+      # on every crate it builds from the registry.) Stating it here means that
+      # stays true if a workflow-wide default is ever added above.
       RUSTFLAGS: ''
     steps:
       - name: Check out repository

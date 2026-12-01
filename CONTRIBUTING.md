@@ -176,11 +176,14 @@ version that `deny.toml` does not list as accepted. CI runs that scan too, but
 not on your commit: it lives in `.github/workflows/audit.yml`, which runs weekly
 and on manual dispatch, and gates no pull request, because a newly published
 advisory is not a statement about the change under review. So a green CI run on
-a pull request says nothing about advisories. The weekly run does, and since
-2026-11-30 it is red when it finds something new or cannot run at all; its log,
-a dispatch from the Actions tab, or the command above gives the answer when it
-matters. Do not add an advisory to `deny.toml` to turn it green: accepting one
-is the project owner's decision. See
+a pull request says nothing about advisories. The weekly run does: it fails when
+it finds something new, or cannot run at all. Its log, or a dispatch from the
+Actions tab, gives the answer when it matters. The command above gives it for
+advisories, and for yanked versions only as far as your own Cargo registry's
+index is fresh, which on a machine that already has the crates can be months
+old; set `CARGO_HOME` to an empty folder for the run and Cargo fetches the index
+afresh. Do not add an advisory to `deny.toml` to turn the scan green: accepting
+one is the project owner's decision. See
 [docs/SECURITY.md](docs/SECURITY.md#the-advisory-scan).
 
 Run `cargo run` when changing startup, assets, plugins, screen transitions, UI,
@@ -235,16 +238,20 @@ about this repository's code: `Install Trunk 0.21.14` and
 `Install cargo-deny 0.22.2`, each a from-source `cargo install` of a third-party
 tool. Both have to block, because a required check cannot run without its tool:
 `scripts/build-web.sh` needs Trunk, and the license check needs `cargo-deny`.
-Trunk's step also inherits the workflow-wide `RUSTFLAGS: -D warnings`, so a new
-warning anywhere in Trunk's dependency tree would fail a required job; it has
-never failed. The hardening, if it ever does, is `env: RUSTFLAGS: ''` on **that
-step only** - lifting it to the job would drop `-D warnings` from the wasm
-Clippy and documentation steps that need it. The `cargo-deny` step has had that
-hardening from the start. Both builds are skipped when the job restores its
-cache, which holds the two binaries. When the cache is new they are what the job
-waits for: on 2026-12-01, the first run after `cargo-deny` joined the job,
-building Trunk took 5 min 8 s and building `cargo-deny` 1 min 58 s, in a job of
-15 min 23 s, and the license check itself took 5 s.
+Trunk's step also inherits the workflow-wide `RUSTFLAGS: -D warnings`. That
+cannot fail the install as things stand: Cargo caps lints on every crate it
+builds from the registry, and the cap overrides `-D`. It was checked on
+2026-12-01 by installing `cargo-deny` this way with the flag set: all 150
+compiler invocations carried `--cap-lints allow`, and `rustc` given both flags
+compiles code that warns. The step has never failed. The `cargo-deny` step sets
+`env: RUSTFLAGS: ''` all the same, because `-D warnings` is a rule about this
+repository's code and is not applied to building someone else's. It is set on
+**that step only** - lifting it to the job would drop `-D warnings` from the
+wasm Clippy and documentation steps that need it. Both builds are skipped when
+the job restores its cache, which holds the two binaries. When the cache is new
+they are what the job waits for: on 2026-12-01, the first run after `cargo-deny`
+joined the job, building Trunk took 5 min 8 s and building `cargo-deny` 1 min 58
+s, in a job of 15 min 23 s, and the license check itself took 5 s.
 
 ## Architecture and terminology
 

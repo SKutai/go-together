@@ -237,7 +237,7 @@ on the list (2026-11-30):
 | BSD-3-Clause | The same, and the authors' names are not used to endorse the game. | `tiny-skia`, `tiny-skia-path` |
 | ISC | The copyright and permission notice go with the copy. | `inotify`, `inotify-sys`, `libloading` |
 | Zlib | Nothing in a compiled copy, beyond not claiming to have written the crate; changed source has to be marked as changed. | `const_panic`, `foldhash`, `slotmap`, `typewit` |
-| Unicode-3.0 | The copyright and permission notice go with the copy or with its documentation. | The 22 ICU4X crates and the crates they are built on, and `unicode-ident` |
+| Unicode-3.0 | The copyright and permission notice go with the copy or with its documentation. | The eleven ICU4X crates (`icu_*`), the eleven crates they are built on, and `unicode-ident` |
 | MIT-0 | Nothing: it is MIT without the notice condition. | `encase`, `encase_derive`, `encase_derive_impl` |
 
 The list is as short as the builds allow, because a shorter list catches more.
@@ -258,11 +258,11 @@ feature the game leaves off, is in the lockfile and in no download, and is not
 this check's business. Within those builds it reads everything: the crates
 compiled into the game, the ones its build scripts and procedural macros use,
 and the tests' own, which all pass under the same eight. On 2026-11-30 the six
-builds were made from 454 crates between them, and the check read 481: those, 21
-more that only build scripts or tests use, and six that no build compiles,
-because the tool weighs each dependency against the six targets together where
-Cargo resolves each build alone. It reads a little more than is built, never
-less.
+builds were made from 454 crates between them, and the check read 481 from
+crates.io, or 482 with the game's own crate: those 454, 21 more that only build
+scripts or tests use, and six that no build compiles, because the tool weighs
+each dependency against the six targets together where Cargo resolves each build
+alone. It reads a little more than is built, never less.
 
 Two limits are worth knowing. The check takes each crate's license from what its
 manifest declares, which all of them do, and does not look at what a crate
@@ -284,12 +284,14 @@ warning. All 586 crates in `Cargo.lock` came from crates.io on 2026-11-30.
 `cargo deny --locked check -D warnings advisories` runs from
 `.github/workflows/audit.yml`, with the same pinned `cargo-deny`, and reads the
 same six builds against the RustSec advisory database. It fails on any advisory
-that applies to one of their crates - a vulnerability, or a crate listed as
-unmaintained or unsound - and on a version that has been yanked from crates.io,
-unless `deny.toml` lists that finding as accepted with the reason for accepting
-it. The tool reports the unmaintained and unsound classes for direct
-dependencies only unless told otherwise; `deny.toml` asks for the whole graph,
-because a download contains the transitive crates as surely as the direct ones.
+that applies to one of their crates - a vulnerability, or one of RustSec's three
+informational classes: a notice, a crate listed as unmaintained, or one listed
+as unsound - and on a version that has been yanked from crates.io, unless
+`deny.toml` lists that finding as accepted with the reason for accepting it. The
+tool reports a notice for the whole graph whatever it is told, and the
+unmaintained and unsound classes for direct dependencies only unless told
+otherwise; `deny.toml` asks for the whole graph, because a download contains the
+transitive crates as surely as the direct ones.
 
 **A new finding turns that run red**, by the owner's decision of 2026-11-30.
 Before then the scan and the install that precedes it were both
@@ -297,11 +299,11 @@ Before then the scan and the install that precedes it were both
 that a newly published advisory in a transitive dependency is not a statement
 about this repository's code. That reasoning still decides where the scan runs,
 below. What it cost was that a green run told nobody anything: on 2026-11-30 the
-weekly run was green and listed 14 warnings and 2 yanked versions, while this
-document still named the single finding recorded when the scan was added. Once
-the game is downloaded, an advisory in something a download contains is worth
-hearing about, and a failed scheduled run is one GitHub sends a notification
-for.
+weekly run was green and listed 14 warnings, two of them for yanked versions,
+while this document still named the single finding recorded when the scan was
+added. Once the game is downloaded, an advisory in something a download contains
+is worth hearing about, and a failed scheduled run is one GitHub sends a
+notification for.
 
 A run that could not do its work fails as well, so that a scan that did not
 happen cannot pass for a clean one. The tool's install is not guarded, and the
@@ -315,8 +317,12 @@ and it is not one of the required checks. A new advisory is not a statement
 about the change in front of a reviewer, so it should not block one, and the
 advisory database moves on its own timeline rather than with this repository's
 commits, so a weekly answer is as current as a per-push one in every way that
-matters. The Actions tab's *Run workflow* button is there for when it is not,
-and the command above gives the same answer locally.
+matters. The Actions tab's *Run workflow* button is there for when it is not.
+The command above, run on a contributor's own machine, answers for advisories,
+since the tool fetches the advisory database on every run. For yanked versions
+its answer is only as fresh as that machine's copy of the registry index, for
+the reason the paragraph on the workflow's cache gives below; run with
+`CARGO_HOME` set to an empty folder, it answers as the workflow does.
 
 It also runs on a runner of its own. A scheduled scan has no commit's job to
 ride on in any case; and in September 2026, when the scan was `cargo audit` and
@@ -340,7 +346,7 @@ would never see a version yanked since.
 The scan replaced `cargo audit`, which read the same database but not the same
 crates: every crate in `Cargo.lock`, whatever platform it was for. Most of what
 that tool listed on 2026-11-30 was in crates no build of the game compiles, nine
-"unsound" notices for `heapless` among them, and the scan no longer reports
+"unsound" advisories for `heapless` among them, and the scan no longer reports
 those.
 
 What a red run cannot do is reach someone who is not listening. GitHub notifies
@@ -353,18 +359,19 @@ was.
 
 What is accepted is in `deny.toml`, each entry with its reason, and accepting a
 finding is the project owner's decision. There are two entries (2026-11-30),
-both of them "unmaintained" notices that report no flaw:
+both of them "unmaintained" advisories that report no flaw:
 
 - `ttf-parser`, `RUSTSEC-2026-0192`. The crate is in the Linux build alone,
   through `winit`, which draws a window's title bar itself on a Wayland desktop
   that provides none and reads a font with it to letter the title; replacing it
   is a change for `winit` or the crates between.
 - `chrono`, `RUSTSEC-2026-0543`, accepted until 2027-03-01, after which the scan
-  reports it again. It is the game's own dependency in the native builds, used
-  only to show a Replay's time in the player's own time zone
-  (`src/platform/native.rs`), and there is no newer version to move to.
-  Replacing it is a change to that file and its tests, planned as a change of
-  its own.
+  reports it again. It is the game's own dependency in the native builds, where
+  `src/platform/native.rs` uses it for two things: to read the clock when a
+  Match starts and ends, which is the time its Replay records, and to show a
+  Replay's time in the player's own time zone. There is no newer version to move
+  to. Replacing it is a change to that file and its tests, planned as a change
+  of its own.
 
 ## Reporting a vulnerability
 

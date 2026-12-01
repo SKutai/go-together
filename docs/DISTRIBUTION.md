@@ -589,20 +589,22 @@ trusted download channel.
 - [ ] The tag and Cargo package version agree, and the checkout is clean.
 - [ ] Each build's Home screen shows that version in its bottom-left corner.
 - [ ] Both CI jobs pass on the tagged commit: `native` (documentation links,
-      formatting, Clippy with warnings denied and tests for both the default
-      and `--no-default-features` configurations, private-item rustdoc,
+      formatting, Clippy with warnings denied and tests for both the default and
+      `--no-default-features` configurations, private-item rustdoc,
       `cargo build`, and the generated-audio check) and `web` (the dependency
       license and source check, WASM Clippy, WASM private-item rustdoc, and
       `scripts/build-web.sh`). CI runs on a push to `main` and on a pull
       request; where the commit has no run, start one by hand from the Actions
       tab's *Run workflow* button.
 - [ ] The advisory scan's result for the tagged commit has been read: dispatch
-      `.github/workflows/audit.yml` or run
-      `cargo deny --locked check -D warnings advisories` locally. A failure is a
-      finding to settle before publishing, and each entry `deny.toml` lists as
-      accepted is something the release ships with. The scan runs weekly and on
-      no commit, so a green CI run says nothing about it; see
-      [SECURITY.md](SECURITY.md#the-advisory-scan).
+      `.github/workflows/audit.yml` on it, or run
+      `cargo deny --locked check -D warnings advisories` with `CARGO_HOME` set
+      to an empty folder. An ordinary local run reads Cargo's existing copy of
+      the registry index, and can miss a version yanked since that copy was
+      made. A failure is a finding to settle before publishing, and each entry
+      `deny.toml` lists as accepted is something the release ships with. The
+      scan runs weekly and on no commit, so a green CI run says nothing about
+      it; see [SECURITY.md](SECURITY.md#the-advisory-scan).
 - [ ] Each native executable was built by `scripts/build_native.py`, and
       `dist/` by `scripts/build-web.sh`.
 - [ ] `python3 scripts/machine_paths.py check` passes on every file that will
