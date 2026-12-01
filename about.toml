@@ -1,0 +1,86 @@
+# What `cargo-about` reads to list the crates the game is built from and
+# to find each one's license text.
+#
+# Nobody runs `cargo about` on this file directly. `tools/generate_notices.py`
+# runs it, and writes THIRD-PARTY-NOTICES.txt from what it reports:
+#
+#   python3 tools/generate_notices.py --check
+#     runs on every pull request, as a step of the `web` job in
+#     `.github/workflows/ci.yml`, and is one of CONTRIBUTING.md's required
+#     checks. It regenerates the notices and fails if they differ from the
+#     committed file, so a dependency cannot change without its notices.
+#
+# The tool is pinned: the workflow installs one version, and so should you
+# (CONTRIBUTING.md, "Setup"). docs/DISTRIBUTION.md, "Third-party notices",
+# says what the notices are for and how they are put together.
+#
+# This file is kept as plain as it can be. `cargo-about` has more settings
+# than appear here, and three of them are left alone on purpose:
+#
+# - `clarify`, which tells the tool where a crate's license text is. It is
+#   keyed by a crate's name alone, replaces the license the crate declares,
+#   and when it does not apply the tool warns and carries on. Every such
+#   decision is in `tools/notices/notices.toml` instead, by name and
+#   version, where the script stops on anything that does not match.
+# - `workarounds`, the tool's built-in clarifications for a few well-known
+#   crates. None of them is needed by a crate in this graph.
+# - `max-depth`, which stops the tool reading below a crate's top folder.
+#   Some crates keep the notices of code they include down there, and those
+#   notices belong in the file.
+
+# The licenses a crate may be taken under, in order of preference. They
+# are the eight that `deny.toml` allows and must stay the same eight: the
+# script refuses to run if the two lists differ, so add or remove a license
+# in both files in the same pull request. `deny.toml` says who decides.
+#
+# The order matters where a crate offers a choice. `cargo-about` takes the
+# first license on this list that satisfies the crate's expression and
+# reports that license's text alone. MIT is first because it is the game's
+# own license, and because a crate's MIT text is its own, with its own
+# copyright line. Apache-2.0 first would print the same eleven kilobytes
+# some forty times over, and for most crates would not find the text at
+# all: the tool does not recognise the Apache License without its appendix,
+# which is how most crates ship it.
+accepted = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "MIT-0",
+]
+
+# The platforms the game is built for: the same six as `deny.toml`, held to
+# it in the same way. A crate that none of them compiles is in no build and
+# has no notice to carry.
+#
+# Spell each one as `rustc --print target-list` does. `cargo-about` does not
+# object to a target it has never heard of: it reads the graph without that
+# platform and exits 0. The script checks every name in both files against
+# that list for this reason.
+targets = [
+    "wasm32-unknown-unknown",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+    "x86_64-pc-windows-gnu",
+    "x86_64-unknown-linux-gnu",
+]
+
+# The tests' own dependencies are compiled only to run the tests. They are
+# in no build of the game, so the notices leave them out. (The license check
+# reads them all the same: everyone who works on the game compiles them.)
+ignore-dev-dependencies = true
+
+# Build dependencies stay in. A build script's output is compiled into the
+# game, and nothing here can tell a build dependency that only probes the
+# compiler from one whose code or data ends up in the result, so the file
+# errs toward naming a crate that left nothing behind. Procedural macros
+# are listed whatever is set here: `cargo-about` cannot leave them out.
+ignore-build-dependencies = false
+
+# The game's own crate is not third-party work. It is not published
+# (`publish = false` in Cargo.toml), which is what this setting goes by.
+private = { ignore = true }

@@ -1,0 +1,786 @@
+# What THIRD-PARTY-NOTICES.txt holds besides what `cargo-about` finds by
+# itself, and every decision made about a crate's text, each with its
+# reason. `tools/generate_notices.py` reads this file, and refuses to write
+# the notices if an entry is missing, is no longer needed, or names a file
+# whose SHA-256 has changed. docs/DISTRIBUTION.md, "Third-party notices",
+# says why each kind of entry exists.
+#
+# When the script stops on a crate, it names the table to add an entry to:
+#
+#   [[settle]]     a crate for which the tool found no text of the license
+#                  it chose, and where the text printed for it comes from:
+#                    from = "crate"     a file in the crate that the tool
+#                                       did not read or did not recognise
+#                    from = "sibling"   a file in another crate of the
+#                                       builds, published from the same
+#                                       commit of the same repository
+#                    from = "kept"      a file kept beside this one, read
+#                                       from the crate's repository at the
+#                                       commit it was published from, which
+#                                       `.cargo_vcs_info.json` in the crate
+#                                       names; `source` is where
+#                    from = "declared"  neither the crate nor its repository
+#                                       holds a text: the license's terms,
+#                                       under a statement saying so
+#                  `list_as` puts the crates under another license they
+#                  offer, when the one the tool chose has no text anywhere.
+#                  Try the kinds in that order. Never settle a crate with a
+#                  text you have not read, or with one from another version.
+#   [[drop]]       a text the tool found that is not a notice.
+#   [[extra]]      notice material a crate carries that the tool leaves out.
+#   [[unprinted]]  license-like files deliberately not printed, and why.
+#   [[font]]       every font file in every crate of the builds, embedded
+#                  in a build or not.
+#   [[section]]    the parts of the notices that are written by hand.
+#                  `rests_on` names the files of crates that a part was
+#                  written from, so that the script stops when a crate's
+#                  upgrade changes one and the part is read again.
+#   [std]          the crates the standard library is built from.
+#
+# Every `sha256` is of the file's bytes as they are: `shasum -a 256 <file>`.
+# The files under `upstream/` are other people's and are kept byte for
+# byte; `.gitattributes` stops git from converting their line endings.
+
+opening = """
+This file holds the copyright notices and license texts of other people's
+work that a copy of Go Together contains: the Rust crates it is built from,
+two fonts that two of those crates embed, the Rust standard library, code
+from elsewhere inside three of Bevy's shaders, and, in the Linux build, the
+protocol descriptions that one crate is generated from. Go Together's own
+license is in the file LICENSE and covers none of this.
+
+One file serves every build: the browser build and the downloads for
+macOS, Windows and Linux. It lists what any of them contains, so any one
+build contains less than is listed here.
+
+Parts 1 and 2 are generated. The crates are those that `cargo-about` finds
+for the platforms the game is built for, leaving out the crates that only
+its tests use. Where a crate offers a choice of licenses it is taken under
+the MIT License when it offers that. Each text is reproduced as the crate
+itself ships it, or, for a crate that ships none, as its repository holds
+it at the commit the crate was published from; only line endings and
+trailing spaces are changed. Some crates ship no copyright line, and none
+has been added. Parts 3, 4 and 5 are written by hand, from sources they
+name.
+
+This is a record of what was found and reproduced. It is not legal advice.
+"""
+
+crates_intro = """
+Crates are grouped by license and then by text: crates that ship the same
+text are listed together above it. A crate named under two licenses is
+under both.
+"""
+
+extras_intro = """
+Notices that crates ship besides their license: lists of authors, the
+notices of other projects whose code a crate includes, and statements of
+copyright. They are reproduced whole, including what they say about code
+that is in no build.
+"""
+
+fonts_intro = """
+Two crates embed a font. Neither crate's own license covers its font, and
+neither does Go Together's: each font is under the SIL Open Font License,
+reproduced with it below.
+"""
+
+# The terms of a license with no copyright line, for a crate settled as
+# `from = "declared"`. MIT's are the paragraphs the Open Source Initiative
+# publishes, from "Permission is hereby granted" to the end.
+[terms.MIT]
+path = "texts/MIT-terms.txt"
+sha256 = "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d"
+
+
+# ---------------------------------------------------------------------------
+# The text is in the crate, under a name the tool does not read.
+
+[[settle]]
+crates = [
+    "windows 0.62.2", "windows-collections 0.3.2", "windows-core 0.62.2",
+    "windows-future 0.3.2", "windows-implement 0.60.2",
+    "windows-interface 0.59.3", "windows-link 0.2.1",
+    "windows-numerics 0.3.1", "windows-result 0.4.1",
+    "windows-strings 0.5.1", "windows-sys 0.52.0", "windows-sys 0.59.0",
+    "windows-sys 0.61.2", "windows-targets 0.52.6",
+    "windows-threading 0.2.1", "windows_x86_64_gnu 0.52.6",
+    "windows_x86_64_msvc 0.52.6",
+]
+license = "MIT"
+from = "crate"
+path = "license-mit"
+sha256 = "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+reason = "cargo-about reads only files named like LICENSE-MIT; these are named license-mit."
+
+[[settle]]
+crates = ["blake3 1.8.7"]
+license = "Apache-2.0"
+from = "crate"
+path = "LICENSE_A2"
+sha256 = "00fcc7a934ddbc9ece2a7cc063ac788e284b703b1d705ccbba72d462aa97921e"
+reason = "The file's name has an underscore where cargo-about expects a hyphen or a dot."
+
+# ---------------------------------------------------------------------------
+# The text is in the crate, and the tool does not recognise it.
+
+[[settle]]
+crates = ["ab_glyph 0.2.32", "ab_glyph_rasterizer 0.1.10", "owned_ttf_parser 0.25.1"]
+license = "Apache-2.0"
+from = "crate"
+path = "LICENSE"
+sha256 = "a6cba85bc92e0cff7a450b1d873c0eaa2e9fc96bf472df0247a26bec77bf3ff9"
+reason = "The Apache License without its appendix, which cargo-about takes for a different license."
+
+[[settle]]
+crates = ["constant_time_eq 0.4.2"]
+license = "Apache-2.0"
+from = "crate"
+path = "LICENSE-APACHE"
+sha256 = "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+reason = "The Apache License without its appendix, which cargo-about takes for a different license."
+
+[[settle]]
+crates = ["chrono 0.4.45"]
+license = "MIT"
+from = "crate"
+path = "LICENSE.txt"
+sha256 = "946c9835d8034d24404f8cfec5f4654cee5dad17e944afc3d06d742cf2882831"
+reason = "One file holds a statement of copyright and both license texts; it is printed whole."
+
+[[settle]]
+crates = ["libm 0.2.16"]
+license = "MIT"
+from = "crate"
+path = "LICENSE.txt"
+sha256 = "3823dda7cf046602f4b4e77ec8e227863dc4736037cc85bb33d9f19febe16bb7"
+reason = "One file holds the MIT text, the Apache text and the notices of the C libraries the code derives from; it is printed whole."
+
+[[settle]]
+crates = ["dpi 0.1.2"]
+license = "MIT"
+from = "crate"
+path = "LICENSE-LIBM-MIT"
+sha256 = "9eff396a99bafd208e7126602420d6864f6066c08b84485a5b032320a9c01997"
+reason = "The MIT half of `Apache-2.0 AND MIT`: libm's notices, in a shape the tool scores below its threshold."
+
+# ---------------------------------------------------------------------------
+# The crate ships no license file; a sibling from the same commit does.
+
+[[settle]]
+crates = ["bevy_scene_macros 0.20.0"]
+license = "MIT"
+from = "sibling"
+sibling = "bevy_scene 0.20.0"
+path = "LICENSE-MIT"
+sha256 = "508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1"
+reason = "Published without the license files every other Bevy crate carries."
+
+[[settle]]
+crates = ["encase_derive 0.12.1", "encase_derive_impl 0.12.1"]
+license = "MIT-0"
+from = "sibling"
+sibling = "encase 0.12.1"
+path = "LICENSE"
+sha256 = "8876cdca96eb380d16d5ea32bf4529d85e87dedc7765ae2861a9bec7f34acbed"
+reason = "The two derive crates are published without the repository's one LICENSE file."
+
+# ---------------------------------------------------------------------------
+# The crate ships no license file; its repository holds one at the commit
+# the crate was published from (`.cargo_vcs_info.json`). `source` is where
+# each was read.
+
+[[settle]]
+crates = ["accesskit 0.24.1"]
+license = "MIT"
+from = "kept"
+path = "upstream/AccessKit__accesskit@a55d3e1a18bb/LICENSE-MIT"
+sha256 = "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+source = "https://github.com/AccessKit/accesskit/blob/a55d3e1a18bb9ef0e4bccc9083fb13c3e0ad8969/LICENSE-MIT"
+reason = "The crate ships no license file."
+
+[[settle]]
+crates = ["accesskit_consumer 0.38.0", "accesskit_macos 0.26.3", "accesskit_windows 0.34.0"]
+license = "MIT"
+from = "kept"
+path = "upstream/AccessKit__accesskit@c88605b96d04/LICENSE-MIT"
+sha256 = "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+source = "https://github.com/AccessKit/accesskit/blob/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE-MIT"
+reason = "The crates ship no license file."
+
+[[settle]]
+crates = ["accesskit_winit 0.33.2"]
+license = "Apache-2.0"
+from = "kept"
+path = "upstream/AccessKit__accesskit@c88605b96d04/LICENSE-APACHE"
+sha256 = "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+source = "https://github.com/AccessKit/accesskit/blob/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE-APACHE"
+reason = "The crate ships no license file."
+
+[[settle]]
+crates = ["taffy 0.14.0"]
+license = "MIT"
+from = "kept"
+path = "upstream/DioxusLabs__taffy@77f385683c1d/LICENSE"
+sha256 = "f97daf1a0124413dccf399a4e6626b4b74acd05282f80b6d64ac82225650b77a"
+source = "https://github.com/DioxusLabs/taffy/blob/77f385683c1d698c91a23a259f87fdddf26925fb/LICENSE"
+reason = "The crate ships no license file."
+
+[[settle]]
+crates = ["profiling 1.0.18"]
+license = "MIT"
+from = "kept"
+path = "upstream/aclysma__profiling@8271551172eb/LICENSE-MIT"
+sha256 = "c8167fdeeed46d3f244d3f85c5bf998ce889343691c32be2c61a8bc4b5c08333"
+source = "https://github.com/aclysma/profiling/blob/8271551172eb6fa4cba47369aedd93790c623df9/LICENSE-MIT"
+reason = "The crate ships no license file."
+
+[[settle]]
+crates = ["dasp_sample 0.11.0"]
+license = "MIT"
+from = "kept"
+path = "upstream/rustaudio__sample@97c3bb9b2363/LICENSE-MIT"
+sha256 = "b1d6df41ed3aa96806e74c729444d7c121d90e6660a6aed01d298e03fde475a0"
+source = "https://github.com/rustaudio/sample/blob/97c3bb9b2363c0b46ac1633858bf1054fd02a980/LICENSE-MIT"
+reason = "The crate ships no license file."
+
+[[settle]]
+crates = ["mutants 0.0.3"]
+license = "MIT"
+from = "kept"
+path = "upstream/sourcefrog__cargo-mutants@9685de346012/LICENSE"
+sha256 = "479cbeb2506157776cf80abe31df18065d0fe50b5816ff77bfd75d5deb04ab5c"
+source = "https://github.com/sourcefrog/cargo-mutants/blob/9685de346012afb9c379432eaf9c6960e22185df/LICENSE"
+reason = "The crate ships no license file."
+
+[[settle]]
+crates = ["wesl-core 0.1.0"]
+license = "MIT"
+from = "kept"
+path = "upstream/webgpu-tools__wesl-rs@3840691945a3/LICENSE-MIT"
+sha256 = "1847e0e0698142ed4347c1441a9fa81c8fbddd44b1d8bbcd5e3647f991759d7f"
+source = "https://github.com/webgpu-tools/wesl-rs/blob/3840691945a378d433c7d8653da9cf03e5ff8a81/LICENSE-MIT"
+reason = "The crate ships no license file."
+
+[[settle]]
+crates = ["wesl 0.6.0", "wesl-macros 0.6.0", "wgsl-parse 0.6.0", "wgsl-types 0.6.0"]
+license = "MIT"
+from = "kept"
+path = "upstream/webgpu-tools__wesl-rs@3ab716c0910e/LICENSE-MIT"
+sha256 = "1847e0e0698142ed4347c1441a9fa81c8fbddd44b1d8bbcd5e3647f991759d7f"
+source = "https://github.com/webgpu-tools/wesl-rs/blob/3ab716c0910e77f30c20415c9263cfaf6994f777/LICENSE-MIT"
+reason = "The crates ship no license file."
+
+[[settle]]
+crates = ["gilrs 0.11.2", "gilrs-core 0.6.8"]
+license = "MIT"
+from = "kept"
+path = "upstream/gitlab__gilrs-project__gilrs@07e286e24b04/LICENSE-MIT"
+sha256 = "74497fa3c93ebb5ec32d85de117469cb3fab3276f7c02426f14c0f19f31f4424"
+source = "https://gitlab.com/gilrs-project/gilrs/-/blob/07e286e24b046cf39e5c367daa2770b805a64692/LICENSE-MIT"
+reason = "The crates ship no license file."
+
+[[settle]]
+crates = ["gl_generator 0.14.0"]
+license = "Apache-2.0"
+from = "kept"
+path = "upstream/brendanzab__gl-rs@ea503e8d5fb6/LICENSE"
+sha256 = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+source = "https://github.com/brendanzab/gl-rs/blob/ea503e8d5fb6d73c6030e6191ce738cd3bf3433e/LICENSE"
+reason = "The crate ships no license file."
+
+[[settle]]
+crates = ["khronos_api 3.1.0"]
+license = "Apache-2.0"
+from = "kept"
+path = "upstream/brendanzab__gl-rs@f150967b1c44/LICENSE"
+sha256 = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+source = "https://github.com/brendanzab/gl-rs/blob/f150967b1c44ae888e6676f93f639ebc82771bdc/LICENSE"
+reason = "The crate ships no license file."
+
+[[settle]]
+crates = ["spirv 0.4.0+sdk-1.4.341.0"]
+license = "Apache-2.0"
+from = "kept"
+path = "upstream/gfx-rs__rspirv@8afc3d0ac8e1/LICENSE"
+sha256 = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+source = "https://github.com/gfx-rs/rspirv/blob/8afc3d0ac8e158128cd1410bb2e4b4c26ab11bb4/LICENSE"
+reason = "The crate ships no license file."
+
+[[settle]]
+crates = ["block2 0.5.1", "objc-sys 0.3.5", "objc2 0.5.2"]
+license = "MIT"
+from = "kept"
+path = "upstream/madsmtm__objc2@4fc083f1c6d6/LICENSE.txt"
+sha256 = "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5"
+source = "https://github.com/madsmtm/objc2/blob/4fc083f1c6d6784577e38b0ee8dbd344481e2fd2/LICENSE.txt"
+reason = "The crates ship no license file."
+
+[[settle]]
+crates = ["objc2-app-kit 0.2.2", "objc2-foundation 0.2.2"]
+license = "MIT"
+from = "kept"
+path = "upstream/madsmtm__objc2@e282618be4c3/LICENSE.txt"
+sha256 = "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5"
+source = "https://github.com/madsmtm/objc2/blob/e282618be4c3a3b9542957e0c8540e9588472ce8/LICENSE.txt"
+reason = "The crates ship no license file."
+
+# ---------------------------------------------------------------------------
+# The crate ships no license file and its repository holds no MIT text at
+# the commit it was published from, but the crate also offers Apache-2.0,
+# whose text is the same for every work and has no line of the crate's own
+# to fill in. These are listed under Apache-2.0 on purpose (decided
+# 2026-12-01).
+
+[[settle]]
+crates = [
+    "dispatch2 0.3.1", "objc2-audio-toolbox 0.3.2", "objc2-core-audio 0.3.2",
+    "objc2-core-audio-types 0.3.2", "objc2-core-foundation 0.3.2",
+    "objc2-core-graphics 0.3.2", "objc2-io-kit 0.3.2", "objc2-metal 0.3.2",
+    "objc2-quartz-core 0.3.2",
+]
+license = "MIT"
+list_as = "Apache-2.0"
+from = "kept"
+path = "texts/Apache-2.0.txt"
+sha256 = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+source = "https://www.apache.org/licenses/LICENSE-2.0.txt"
+reason = "Zlib OR Apache-2.0 OR MIT. The repository (madsmtm/objc2) holds no license text at these commits, only LICENSE.md, which names the three licenses by link and gives no copyright line."
+
+[[settle]]
+crates = ["constgebra 0.1.4"]
+license = "MIT"
+list_as = "Apache-2.0"
+from = "kept"
+path = "texts/Apache-2.0.txt"
+sha256 = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+source = "https://www.apache.org/licenses/LICENSE-2.0.txt"
+reason = "MIT OR Apache-2.0. The repository (knickish/constgebra) holds no license file at the published commit."
+
+[[settle]]
+crates = ["winapi-x86_64-pc-windows-gnu 0.4.0"]
+license = "MIT"
+list_as = "Apache-2.0"
+from = "kept"
+path = "texts/Apache-2.0.txt"
+sha256 = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+source = "https://www.apache.org/licenses/LICENSE-2.0.txt"
+reason = "MIT OR Apache-2.0. The crate ships no license file and records no commit, so no text can be tied to this version."
+
+# ---------------------------------------------------------------------------
+# MIT is the only license, and neither the crate nor its repository holds a
+# text or a copyright line at the published commit. The notices print the
+# license's terms under a statement of exactly that, in the place where the
+# copyright line would be (decided 2026-12-01).
+
+[[settle]]
+crates = ["block2 0.6.2", "objc2 0.6.4", "objc2-encode 4.1.0", "objc2-foundation 0.3.2"]
+license = "MIT"
+from = "declared"
+statement = """
+These crates declare the MIT License in their manifests and come with no
+license text and no copyright line, in the crate or in its repository
+(https://github.com/madsmtm/objc2) at the commit each was published from.
+The manifests of block2, objc2 and objc2-encode name Mads Marquart as
+author; that of objc2-foundation names nobody. The terms of the license
+follow.
+"""
+reason = "LICENSE.md in the repository says these four are under the MIT license and links to its text."
+
+[[settle]]
+crates = ["dispatch 0.2.0"]
+license = "MIT"
+from = "declared"
+statement = """
+This crate declares the MIT License in its manifest and comes with no
+license text and no copyright line, in the crate or in its repository
+(https://github.com/SSheldon/rust-dispatch) at the commit it was published
+from. Its manifest names Steven Sheldon as author. The terms of the license
+follow.
+"""
+reason = "The repository holds no license file at all."
+
+
+# ---------------------------------------------------------------------------
+
+[[drop]]
+crates = ["wayland-protocols-plasma 0.3.12"]
+sha256 = "8f25018489d6fe0dec34a352314c38dc146247b7de65735790f4398a92afa84b"
+reason = "plasma-wayland-protocols/LICENSES/MIT.txt is the blank MIT template (\"Copyright (c) <year> <copyright holders>\"), which the tool scores as MIT and prints as a text of the crate. The crate's own LICENSE.txt is printed in part 1, and part 5 gives this file's terms for the one protocol description tagged MIT."
+
+
+# ---------------------------------------------------------------------------
+# Notice material that crates carry and the tool leaves out.
+
+[[extra]]
+crates = ["accesskit 0.24.1"]
+from = "kept"
+path = "upstream/AccessKit__accesskit@a55d3e1a18bb/AUTHORS"
+sha256 = "3bab8c36f6a85657504aaefb37c7ff34e29b8c917290f3d28a1f0920c992e502"
+source = "https://github.com/AccessKit/accesskit/blob/a55d3e1a18bb9ef0e4bccc9083fb13c3e0ad8969/AUTHORS"
+reason = "The repository's MIT text has no copyright line; this file is its list of authors for copyright purposes."
+
+[[extra]]
+crates = ["accesskit_consumer 0.38.0", "accesskit_macos 0.26.3", "accesskit_windows 0.34.0", "accesskit_winit 0.33.2"]
+from = "kept"
+path = "upstream/AccessKit__accesskit@c88605b96d04/AUTHORS"
+sha256 = "3bab8c36f6a85657504aaefb37c7ff34e29b8c917290f3d28a1f0920c992e502"
+source = "https://github.com/AccessKit/accesskit/blob/c88605b96d04431f9c3c792464a0f2f253480e94/AUTHORS"
+reason = "As for accesskit."
+
+[[extra]]
+crates = ["accesskit 0.24.1"]
+from = "kept"
+path = "upstream/AccessKit__accesskit@a55d3e1a18bb/LICENSE.chromium"
+sha256 = "845022e0c1db1abb41a6ba4cd3c4b674ec290f3359d9d3c78ae558d4c0ed9308"
+source = "https://github.com/AccessKit/accesskit/blob/a55d3e1a18bb9ef0e4bccc9083fb13c3e0ad8969/LICENSE.chromium"
+reason = "Source files in this crate say they derive from Chromium and are governed by this file (BSD-3-Clause), which the crate does not ship."
+
+[[extra]]
+crates = ["accesskit_consumer 0.38.0", "accesskit_macos 0.26.3", "accesskit_windows 0.34.0"]
+from = "kept"
+path = "upstream/AccessKit__accesskit@c88605b96d04/LICENSE.chromium"
+sha256 = "845022e0c1db1abb41a6ba4cd3c4b674ec290f3359d9d3c78ae558d4c0ed9308"
+source = "https://github.com/AccessKit/accesskit/blob/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE.chromium"
+reason = "As for accesskit."
+
+[[extra]]
+crates = ["wesl-core 0.1.0"]
+from = "kept"
+path = "upstream/webgpu-tools__wesl-rs@3840691945a3/COPYRIGHT"
+sha256 = "ccef2f8fb35b3f36bc94b4084a188f7a20243c6eb6f94f48be9767115cbb763d"
+source = "https://github.com/webgpu-tools/wesl-rs/blob/3840691945a378d433c7d8653da9cf03e5ff8a81/COPYRIGHT"
+reason = "The repository's MIT text has no copyright line; this file is its statement of copyright."
+
+[[extra]]
+crates = ["wesl 0.6.0", "wesl-macros 0.6.0", "wgsl-parse 0.6.0", "wgsl-types 0.6.0"]
+from = "kept"
+path = "upstream/webgpu-tools__wesl-rs@3ab716c0910e/COPYRIGHT"
+sha256 = "ccef2f8fb35b3f36bc94b4084a188f7a20243c6eb6f94f48be9767115cbb763d"
+source = "https://github.com/webgpu-tools/wesl-rs/blob/3ab716c0910e77f30c20415c9263cfaf6994f777/COPYRIGHT"
+reason = "As for wesl-core."
+
+[[extra]]
+crates = ["parking 2.2.1"]
+from = "crate"
+path = "LICENSE-THIRD-PARTY"
+sha256 = "9a6d7a3c1b8edcc706c4b6c37f8dae9a77f02c7f9051df603f975db136b55419"
+reason = "The Rust project's notice for code this crate takes from the standard library."
+
+[[extra]]
+crates = ["glam 0.33.12"]
+from = "crate"
+path = "ATTRIBUTION.md"
+sha256 = "9f0738ead3dcc72bac87afc652c2466e1bc130d235db7798f98da4d4ef013639"
+reason = "The notices of the C++ libraries this crate ports code from."
+
+[[extra]]
+crates = [
+    "lexical 7.0.5", "lexical-core 1.0.6", "lexical-parse-float 1.0.6",
+    "lexical-parse-integer 1.0.6", "lexical-write-float 1.0.6",
+    "lexical-write-integer 1.0.6",
+]
+from = "crate"
+path = "LICENSE.md"
+sha256 = "99aab70a96f3ecab683d8a319d9070af2213ae4c1601fb053fbe85e1361e32fe"
+reason = "Says which parts are ported from other projects and under what terms, with those terms in full."
+
+[[extra]]
+crates = ["utf8_iter 1.0.4"]
+from = "crate"
+path = "COPYRIGHT"
+sha256 = "c30152c94a6d75e021adbc52b3a52470366a46edb917e17deae3259251af244c"
+reason = "The crate's copyright notice, which its MIT text does not repeat."
+
+[[extra]]
+crates = ["linebender_resource_handle 0.1.1"]
+from = "crate"
+path = "AUTHORS"
+sha256 = "91029dd59a52bfbb49595d445d3a6cd855c080bbcbb2cd55ddfa5da8ae87530a"
+reason = "The authors that the crate's license text refers to."
+
+[[extra]]
+crates = ["regex-syntax 0.8.11"]
+from = "crate"
+path = "src/unicode_tables/LICENSE-UNICODE"
+sha256 = "74db5baf44a41b1000312c673544b3374e4198af5605c7f9080a402cec42cfa3"
+reason = "The license of the Unicode data the crate's tables are generated from."
+
+[[extra]]
+crates = ["gilrs 0.11.2"]
+from = "crate"
+path = "SDL_GameControllerDB/LICENSE"
+sha256 = "97f35b302b361680ec1e891e95d2d52097bb95abff361434916d99dc1305f127"
+reason = "The license of the controller database the crate compiles in."
+
+[[extra]]
+crates = ["core-graphics 0.23.2", "euclid 0.22.14"]
+from = "crate"
+path = "COPYRIGHT"
+sha256 = "ec82b96487e9e778ee610c7ab245162464782cfa1f555c2299333f8dbe5c036a"
+reason = "The crate's own statement of its licensing."
+
+[[extra]]
+crates = ["linux-raw-sys 0.4.15", "linux-raw-sys 0.12.1"]
+from = "crate"
+path = "COPYRIGHT"
+sha256 = "3290ae0fbc9ddb77d2239121d710f0bb9d31b3b4744e6d97fe01e652b4c1870b"
+reason = "The crate's own statement of copyright."
+
+[[extra]]
+crates = ["rand 0.10.2", "rand_distr 0.6.0"]
+from = "crate"
+path = "COPYRIGHT"
+sha256 = "90eb64f0279b0d9432accfa6023ff803bc4965212383697eee27a0f426d5f8d5"
+reason = "The crate's own statement of copyright."
+
+[[extra]]
+crates = ["rand_core 0.10.1"]
+from = "crate"
+path = "COPYRIGHT"
+sha256 = "92b81db30f7ab6d693e0af5661a40d273ca1947e891123ed823924192c10cbc7"
+reason = "The crate's own statement of copyright."
+
+[[extra]]
+crates = ["rustix 0.38.44", "rustix 1.1.6"]
+from = "crate"
+path = "COPYRIGHT"
+sha256 = "377c2e7c53250cc5905c0b0532d35973392af16ffb9596a41d99d202cf3617c9"
+reason = "The crate's own statement of copyright."
+
+[[extra]]
+crates = ["unicode-segmentation 1.13.3", "unicode-width 0.2.2", "unicode-xid 0.2.6"]
+from = "crate"
+path = "COPYRIGHT"
+sha256 = "23860c2a7b5d96b21569afedf033469bab9fe14a1b24a35068b8641c578ce24d"
+reason = "The crate's own statement of its licensing."
+
+[[extra]]
+crates = ["aho-corasick 1.1.5", "memchr 2.8.3"]
+from = "crate"
+path = "COPYING"
+sha256 = "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f"
+reason = "The crate's own statement of its licensing."
+
+
+# ---------------------------------------------------------------------------
+# License-like files that are deliberately not printed.
+
+[[unprinted]]
+crates = ["crossbeam-channel 0.5.16"]
+path = "LICENSE-THIRD-PARTY"
+sha256 = "b16db96b93b1d7cf7bea533f572091ec6bca3234fbe0a83038be772ff391a44c"
+reason = "The crate's README says these are the licenses of code in examples/ and tests/, which no build of the game compiles."
+
+[[unprinted]]
+crates = ["bevy 0.20.0"]
+path = "CREDITS.md"
+sha256 = "eba73804d1b1a8475ecda4ff4023c5ee7c3219119b084056c909712f37591e1d"
+reason = "Credits for the example assets, which the published crate does not hold. The one that reaches a build, Fira Mono, is under Fonts."
+
+[[unprinted]]
+crates = ["petgraph 0.8.3"]
+path = "assets/images/LICENSE.md"
+sha256 = "608fdcbb7daea2541c57228f21fc97deec310b19dafde70b2f4b84a96bf779f8"
+reason = "The license of images used in the crate's documentation."
+
+[[unprinted]]
+crates = ["ttf-parser 0.25.1"]
+path = "tests/fonts/colr_1_LICENSE"
+sha256 = "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd"
+reason = "The license of a font used by the crate's tests."
+
+[[unprinted]]
+crates = ["winit 0.30.13"]
+path = "docs/res/ATTRIBUTION.md"
+sha256 = "cce791f4d42357649754427331e9a0e0d4ff21f7e49919708991c71a70b7b132"
+reason = "Attribution for images used in the crate's documentation."
+
+# The KDE folder this crate carries holds five license files. Part 5 of the
+# notices prints three of them for the protocol descriptions the crate is
+# generated from, and the [[section]] entry for that part accounts for
+# those; the fourth there is the blank MIT template under [[drop]] above.
+# These are the two left.
+[[unprinted]]
+crates = ["wayland-protocols-plasma 0.3.12"]
+path = "plasma-wayland-protocols/COPYING.LIB"
+sha256 = "a9bdde5616ecdd1e980b44f360600ee8783b1f99b8cc83a2beb163a0a390e861"
+reason = "The GNU Lesser General Public License 2.1 a second time, in another layout. Part 5 prints the copy in LICENSES/, which is the one the descriptions' tags name."
+
+[[unprinted]]
+crates = ["wayland-protocols-plasma 0.3.12"]
+path = "plasma-wayland-protocols/LICENSES/CC0-1.0.txt"
+sha256 = "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499"
+reason = "For that project's own build files, which the crate does not use."
+
+
+# ---------------------------------------------------------------------------
+# Every font file in every crate of the builds.
+
+[[font]]
+crate = "bevy_text 0.20.0"
+path = "src/FiraMono-subset.ttf"
+sha256 = "45131c5e913a5c7b4311101303e3c320a97b93a27a64b7262b533ee0d31ae03c"
+embedded = true
+title = "Fira Mono (in every build)"
+about = """
+Bevy's default font: a subset of Fira Mono Medium, version 3.206, holding
+the printable ASCII characters, made by the Bevy project and compiled into
+the `bevy_text` crate as src/FiraMono-subset.ttf. Every build contains it.
+The font's own records name it "Fira Mono Medium", give its copyright as
+"Digitized data copyright (c) 2012-2015, The Mozilla Foundation and
+Telefonica S.A.", and say that Fira Mono is a trademark of The Mozilla
+Corporation. The text below is the license file the Bevy project keeps for
+it, assets/fonts/FiraMono-LICENSE at Bevy's release v0.20.0.
+"""
+text = "upstream/bevyengine__bevy@b3bdd75becaf/FiraMono-LICENSE"
+text_sha256 = "587dd9548304fd421cd254f7550bd101c1250ffc95417f2f7f92d55b44ecbe53"
+source = "https://github.com/bevyengine/bevy/blob/v0.20.0/assets/fonts/FiraMono-LICENSE"
+
+[[font]]
+crate = "sctk-adwaita 0.10.1"
+path = "src/title/Cantarell-Regular.ttf"
+sha256 = "d15f25bcdaba2e25f54c32d4e29e68fedeb1b7a1d8fbc83f7c4475916e93b55f"
+embedded = true
+title = "Cantarell (in the Linux build)"
+about = """
+Cantarell Regular, version 0.0.5, compiled into the `sctk-adwaita` crate
+as src/title/Cantarell-Regular.ttf. Only the Linux build contains it: the
+crate draws a window's title bar on a Wayland desktop that provides none,
+and uses this font when it finds no other. The file is the one the GNOME
+project published as ttf/Cantarell-Regular.ttf in its cantarell-fonts
+repository at the tag 0.0.5, and the text below is the file COPYING from
+the same tag.
+"""
+text = "upstream/gnome__cantarell-fonts@0.0.5/COPYING"
+text_sha256 = "7bb92a19f8f5485713f6e96a8331289b3aae49e8e44e7cad58b567e03be16d76"
+source = "https://gitlab.gnome.org/GNOME/cantarell-fonts/-/blob/0.0.5/COPYING"
+
+[[font]]
+crate = "ttf-parser 0.25.1"
+path = "tests/fonts/bitmap.otb"
+sha256 = "d46bf7270263aff1de7b1be50c67884938bd15cb554c0f50ad9bebb9c7137d0b"
+embedded = false
+reason = "Read by the crate's tests only."
+
+[[font]]
+crate = "ttf-parser 0.25.1"
+path = "tests/fonts/colr_1.ttf"
+sha256 = "0441303144c314d46ee12cf9742f1dd3fcbcb42700e7c51dba7b1b689c1dd1d7"
+embedded = false
+reason = "Read by the crate's tests only."
+
+[[font]]
+crate = "ttf-parser 0.25.1"
+path = "tests/fonts/colr_1_variable.ttf"
+sha256 = "1e861480ba54c411af09d600e9b0ecf8deb15b8c2929589ac5a84f2038332c18"
+embedded = false
+reason = "Read by the crate's tests only."
+
+[[font]]
+crate = "ttf-parser 0.25.1"
+path = "tests/fonts/demo.ttf"
+sha256 = "cb40a3b0aed56dbd2465355ff5ac53ea5e6b567877132844d8f780fd600bdade"
+embedded = false
+reason = "Read by the crate's tests only."
+
+[[font]]
+crate = "ttf-parser 0.25.1"
+path = "examples/wasm/TTC.ttc"
+sha256 = "a8521588045ed5f1f8b07eecaac06ed3186c644655bfac00dd4507cd316fbdc5"
+embedded = false
+reason = "Part of an example, which no build of the game compiles."
+
+
+# ---------------------------------------------------------------------------
+# The parts written by hand, in the order they are printed after the fonts.
+# The SHA-256 is recorded so that an edit to one is deliberate: change the
+# file, then record its new checksum here.
+#
+# A part written from files in crates lists them under `rests_on`, each
+# with its checksum. When one changes, or its crate leaves the builds, the
+# script stops: read the part again against the files as they are now,
+# correct it, and record the new checksums. That catches a change to a
+# file the part was written from. It cannot catch a new file that should
+# have been read as well, in either crate below, except where a listed file
+# names it: `src/lib.rs` of `wayland-protocols-plasma` names every
+# description that crate is generated from.
+
+[[section]]
+title = "The Rust standard library"
+path = "sections/rust-std.txt"
+sha256 = "f834aeb5f45cbd699301c8a702d493755fb1abcfc6d8ad00acc98835488d7c17"
+
+[[section]]
+title = "Code from elsewhere inside Bevy's shaders"
+path = "sections/bevy-shaders.txt"
+sha256 = "dacfc51fa6efe582bf572df8b7c99dd80889fdf47325339d33dcc69e1ccbb07e"
+rests_on = [
+    { crate = "bevy_core_pipeline 0.20.0", path = "src/mip_generation/downsample.wesl", sha256 = "1869308add3f4a81fcdffce73fb588415e2bfe76e46212fbb1b3bcbe06acebcc" },
+    { crate = "bevy_core_pipeline 0.20.0", path = "src/mip_generation/experimental/downsample_depth.wesl", sha256 = "b6af6beaee45da0968df79aac22b72588c77cdcdd52c558af81ed89e8c009f34" },
+    { crate = "bevy_core_pipeline 0.20.0", path = "src/tonemapping.wesl", sha256 = "7d02c03429e608041cb831214cca6dec727da34c7ead741dc62ae84288edb58a" },
+]
+
+# Written once from the files below, by taking each description's copyright
+# element as it stands and each license text as the folder holds it.
+[[section]]
+title = "Wayland protocol descriptions from KDE, in the Linux build"
+path = "sections/plasma-protocols.txt"
+sha256 = "9c97e688d40dccbcd64d3f8c5a2248257989640650a2ba25423c7bf932f093a3"
+rests_on = [
+    { crate = "wayland-protocols-plasma 0.3.12", path = "src/lib.rs", sha256 = "8086db9f35dcf1f20e0f82e076c7ab396acee173922e5c77b3363ba45f7534be" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/src/protocols/appmenu.xml", sha256 = "7c202be470b2a4dd62fb82814d3b63fc02283f90fcedf205d9447e2fd602e552" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/src/protocols/blur.xml", sha256 = "a8a8aaf9f9284d55960b0ca628469cd7c06646a5d69c5362a03a525f0ea773b7" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/src/protocols/contrast.xml", sha256 = "6f000c4b29c3713cd68fc0cb544946438eb705d54e64de9f8ebd23ff27550579" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/src/protocols/dpms.xml", sha256 = "948b8249aad3bd7929d5442f48cf9d0105a37689756fe1f388052361cd9e0463" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/src/protocols/fake-input.xml", sha256 = "841a29f924ced45db33cb4e744f889bfe7a73de9d8afd0fb194d3b40969e96de" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/src/protocols/fullscreen-shell.xml", sha256 = "ed7ded0629f9f05adb9326a378258255d623522b85ec4d47c787742da7fd5c7c" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/src/protocols/idle.xml", sha256 = "0a456660197502e1b23b0f583ff99caddf8069a7d6c21fe2eb4893d579f5b5b2" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/src/protocols/kde-external-brightness-v1.xml", sha256 = "40c6ce2ca287cebb8509dc75cdadddbb55f824e78926006f4ff14f0fbe36bab9" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/src/protocols/kde-lockscreen-overlay-v1.xml", sha256 = "7d377496ef1f86ae80b2292952fd8d00eefe1d49b5a80318676179d31fc1b971" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/src/protocols/kde-output-device-v2.xml", sha256 = "a073095e9b3329f4c89a3a63a957e10eb2780da5e74545e681064619cd70733b" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/src/protocols/kde-output-management-v2.xml", sha256 = "2d5eabfc38895241ec37eb26e1844e88cc7d296df21842f340b77faeb6a8922b" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/src/protocols/kde-output-order-v1.xml", sha256 = "fb7800fa589309d918f16db202d4f95b0632932bda017c0969bdaca21ee28290" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/src/protocols/kde-primary-output-v1.xml", sha256 = "0775894801693310fac9090a2ffc4972cd325b332804cb11bff6b6c1abf71ba5" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/src/protocols/kde-screen-edge-v1.xml", sha256 = "95b3a323db0b5d488a596b4e5ec13bb9e58fd0eb11461f08e7de64f4fb7e8810" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/src/protocols/keystate.xml", sha256 = "fb04b88e5306f1c3b5294948d5237d6115487ade13572b6c06c9a63f02622f2d" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/src/protocols/org-kde-plasma-virtual-desktop.xml", sha256 = "29e89fa0a18c8db92edb8521d2778c302a9ebd2374992d9fef9ac55e4c95de72" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/src/protocols/output-management.xml", sha256 = "2a5a5f3360263fdf94784f68145e496e5d9c7b77cf4d58525687a2bc4bcbcb48" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/src/protocols/outputdevice.xml", sha256 = "98653e9c7bd60f75e8a67c5d20870540ae21160bc2aafa25a3c7b6c43d94368a" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/src/protocols/plasma-shell.xml", sha256 = "1b686f6f015a872e6dc856498d505b1d4a76be0c11509a83988ce28ffa75868c" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/src/protocols/plasma-window-management.xml", sha256 = "5a250d8b282050b4f7d8271e3a2e67e64e37b486634f5f5996213512bb45e2e9" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/src/protocols/remote-access.xml", sha256 = "3c548b8c79f978369028324040dd6ab20693ead7b2e1628b2d649308b8e53e98" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/src/protocols/server-decoration-palette.xml", sha256 = "101e225ff0e035b8f4ed177a05cf6c985a5aba8c243b9f649cb1cd78d7c6b1f9" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/src/protocols/server-decoration.xml", sha256 = "c5f857734bb190dc9adfb65fb05550a6245f12af1a2be5eefd05be199805a68c" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/src/protocols/shadow.xml", sha256 = "3796bbc8d922df764dbee8ff147c3b945c023469d92695c0d59eabe39793afaa" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/src/protocols/slide.xml", sha256 = "44b94434b6476bf76b3bb887081d66f199cb4a891f90cf39a55fde7656ac20e7" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/src/protocols/surface-extension.xml", sha256 = "86d1dfa8140354b010109e31683855e23bd242c1e2eb0e5e3b5758d0ceeeb23c" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/src/protocols/text-input-unstable-v2.xml", sha256 = "310a1dd3d3d5f082b5dae67742a6d0a8b013bcbe436e1e110af010fb862a60e2" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/src/protocols/text-input.xml", sha256 = "5088e7f763d138bb27fdd93222f0b8fe0f64d7ed4b2c2c614c9e1cebcae28bd8" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/src/protocols/wayland-eglstream-controller.xml", sha256 = "6a72b8e52bbd6bb18111ec396ad1790d1da11fa30fc45495e694fbd1f963d260" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/src/protocols/zkde-screencast-unstable-v1.xml", sha256 = "bf9db7f1faf6c0e5584c93b3ee6f06568faf1f8783783e475ef22b2b1d941729" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/LICENSES/LGPL-2.1-or-later.txt", sha256 = "1ccf09bf2f598308df4bed9cd8e9657dc5cd0973d2800318f2e241486e2edf3f" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/LICENSES/MIT-CMU.txt", sha256 = "577bcdce29392adc2d1eb2233d999589e2950bd0ea5aa5e6525568794571fead" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/LICENSES/BSD-3-Clause.txt", sha256 = "e11af671c491efac2f94c1d752bea92f4308ca2450c7d11e582e4b48c40e4de1" },
+    { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/LICENSES/MIT.txt", sha256 = "8f25018489d6fe0dec34a352314c38dc146247b7de65735790f4398a92afa84b" },
+]
+
+
+# ---------------------------------------------------------------------------
+# The crates the Rust standard library is built from: the names of the
+# compiled libraries a toolchain holds for the six targets, which
+# `tools/generate_notices.py --check-std` compares with this list. The
+# section above was written against exactly these. A name it reports as new
+# is a part of the standard library that section has not considered: find
+# what it is and what notice it carries, bring the section up to date, and
+# only then add the name here.
+[std]
+crates = [
+    "addr2line", "adler2", "alloc", "cfg_if", "compiler_builtins", "core",
+    "dlmalloc", "getopts", "gimli", "hashbrown", "libc", "memchr",
+    "miniz_oxide", "object", "panic_abort", "panic_unwind", "proc_macro",
+    "profiler_builtins", "rustc_demangle", "rustc_literal_escaper",
+    "rustc_std_workspace_alloc", "rustc_std_workspace_core",
+    "rustc_std_workspace_std", "std", "std_detect", "sysroot", "test",
+    "unwind", "windows_link",
+]

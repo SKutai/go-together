@@ -1,0 +1,72 @@
+Every build also contains parts of the Rust standard library: the `std`,
+`core` and `alloc` crates and the code they are built from, which the Rust
+compiler adds to every program. No tool lists what that is, so this part
+is written by hand. It names no versions, so that it stays true from one
+release of Rust to the next.
+
+The standard library is the work of the Rust project, which offers it
+under the MIT License or the Apache License 2.0, at the choice of whoever
+uses it. It is taken here under the MIT License, in the text the Rust
+project publishes as LICENSE-MIT:
+
+    Copyright (c) The Rust Project Contributors
+
+    Permission is hereby granted, free of charge, to any
+    person obtaining a copy of this software and associated
+    documentation files (the "Software"), to deal in the
+    Software without restriction, including without
+    limitation the rights to use, copy, modify, merge,
+    publish, distribute, sublicense, and/or sell copies of
+    the Software, and to permit persons to whom the Software
+    is furnished to do so, subject to the following
+    conditions:
+
+    The above copyright notice and this permission notice
+    shall be included in all copies or substantial portions
+    of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+    ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+    TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+    PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+    SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+    CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+    OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+    IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+    DEALINGS IN THE SOFTWARE.
+
+Parts of the standard library come from other projects and keep notices of
+their own. Each of the following is offered under the MIT License among
+others and is taken under it here, on the same terms as above, with this
+copyright notice in place of the Rust project's:
+
+    The code that prints a backtrace:
+        Copyright (c) 2014 Alex Crichton
+    The channels in `std::sync::mpmc`:
+        Copyright (c) 2019 The Crossbeam Project Developers
+    The `rustc-demangle` crate, in every build, and the `dlmalloc` crate,
+    in the browser build:
+        Copyright (c) 2014 Alex Crichton
+    The `addr2line` crate, in the macOS and Linux builds:
+        Copyright (c) 2016-2018 The gimli Developers
+    The `gimli` crate, in the macOS and Linux builds:
+        Copyright (c) 2015 The Rust Project Developers
+    The `object` crate, in the macOS and Linux builds:
+        Copyright (c) 2015 The Gimli Developers
+    The compiler's runtime support, `compiler-builtins`, in every build,
+    for the work in it that derives from LLVM's compiler-rt:
+        Copyright (c) 2009-2016 by the contributors listed in CREDITS.TXT
+    (CREDITS.TXT is a file of the LLVM project. Later work from LLVM in
+    the same crate is under the Apache License 2.0 with LLVM Exceptions,
+    which ask no notice of a compiled program that embeds it.)
+
+The standard library is also built from crates that the game uses in its
+own right, at versions of its own: `hashbrown` and `cfg-if` in every
+build; `libc` and `memchr` in the macOS and Linux builds; `miniz_oxide`
+and `adler2` in the Linux build; and `libm`, whose code is the
+mathematics inside `compiler-builtins`. Their notices are in Part 1 under
+those names and are not repeated here.
+
+The tables in `core` that describe Unicode characters are generated from
+the Unicode Character Database, copyright (c) 1991-2024 Unicode, Inc., and
+are under the Unicode License v3, whose text is in Part 1.

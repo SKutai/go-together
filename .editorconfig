@@ -13,3 +13,11 @@ indent_size = 4
 [*.{md,yml,yaml,toml}]
 indent_style = space
 indent_size = 2
+
+# Other people's license files, kept exactly as their repositories hold them:
+# tools/notices/notices.toml records each one's SHA-256, so an editor must not
+# tidy their line endings or trailing spaces.
+[tools/notices/upstream/**]
+end_of_line = unset
+insert_final_newline = unset
+trim_trailing_whitespace = false

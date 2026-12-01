@@ -8,3 +8,13 @@ icons/go-together.svg text eol=lf
 # Raw pixels, with no header to say that they are not text: a byte among
 # them that looks like a line ending must never be converted.
 icons/window/*.rgba binary
+
+# The third-party notices are compared byte-for-byte against what
+# tools/generate_notices.py writes (LF line endings), and that script checks
+# each file it prints from by SHA-256 - see "Third-party notices" in
+# docs/DISTRIBUTION.md. The files under upstream/ are other people's license
+# files, kept exactly as their repositories hold them, CRLF endings included.
+THIRD-PARTY-NOTICES.txt text eol=lf
+tools/notices/sections/*.txt text eol=lf
+tools/notices/texts/*.txt text eol=lf
+tools/notices/upstream/** -text
