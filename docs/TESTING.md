@@ -19,6 +19,7 @@ RUSTDOCFLAGS='-D warnings' cargo doc --locked --target wasm32-unknown-unknown --
 cargo build --locked
 cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings
 python3 tools/generate_marimba.py --check
+python3 tools/render_icons.py --check
 python3 tools/check_markdown_links.py
 scripts/build-web.sh
 ```
@@ -758,6 +759,35 @@ width, sample rate, length, clipping headroom, and click-safe endpoints.
 `tools/generate_marimba.py --check` independently regenerates all marimba notes
 and the Round 0 duplicate-selection clack in a temporary directory and compares
 bytes without modifying the repository.
+
+## Icon tests
+
+The icon files are rendered ahead of time and committed, so their tests are
+about the files agreeing with each other, not about drawing.
+
+`tools/render_icons.py --check` holds every rendered file to
+`icons/go-together.svg` by a manifest of checksums, makes again everything
+that is made from a PNG and compares it, and refuses a PNG that carries
+anything but its picture. It cannot render again and compare, as the audio
+check regenerates and compares, because a renderer's output differs between
+machines. So that it cannot quietly stop failing, it ends each run by
+planting nine faults in a copy of the files, each of which it must report:
+a changed source, a missing, an added and a changed file, and five changes
+made with the manifest written again to hide them.
+
+`platform::window_icon`'s tests read the pixels compiled into the game for
+its window's icon: each image is the length its size says and one winit
+accepts, each shows a board with a light and a dark stone on it, so a file
+of zeros fails where a test of length alone would pass, and the image
+picked for a size is never smaller than asked. `app::window`'s tests drive
+the system that sets the icon with a stand-in for the host: it is set once,
+again when the window's scale factor changes, not before the host has a
+window, and not at all on a host that takes its icon from elsewhere.
+
+`scripts/verify_web_build.py` requires the page's icon in a web
+distribution, and after a distribution passes it runs itself on a copy
+without the file and on a copy whose page does not name it, and fails if
+either passes.
 
 ## Adding a regression test
 

@@ -581,6 +581,24 @@ game starts, when macOS lists no active display (seen 2026-11-28; macOS then
 centres the window itself), list none. Nothing about the window is remembered
 from one run to the next.
 
+**Its icon.** Bevy has no window icon of its own, and which hosts leave a
+window's icon to the program is a host difference like the rest, so
+`platform::WindowPlatformConfig` carries it as a function: one that sets the
+icon of the window an entity names for the scale factor the window is drawn
+at, or none where the host takes the icon from elsewhere - a Mac from the
+application's bundle, a browser from its page. `app::window` calls it on the
+first frame winit has the window and again whenever the scale factor changes,
+since Windows asks for a small and a large icon by their size in pixels, and
+knows nothing else about it. The function itself is `platform::window_icon`'s:
+the images, rendered ahead of time from `icons/go-together.svg` and compiled in
+as raw pixels so that nothing decodes one, the choice of an image for a size,
+and the call into winit, which is the one place the game names winit's own
+types and so the one use of the `winit` dependency in `Cargo.toml`. That line
+adds no crate to the graph: it is the winit Bevy already builds, at Bevy's
+version, and if the two ever differ the icon's type stops matching and the
+build fails. [`docs/DISTRIBUTION.md`](DISTRIBUTION.md#icons) says which icons
+each platform shows and from where.
+
 **Fullscreen.** F11 switches a desktop window to borderless fullscreen on the
 monitor it is on, and back, on every screen and whatever holds the keys. The way
 back restores the window as it was, which is the platform's to do: on macOS a
@@ -2287,7 +2305,7 @@ state.
 | `input` (`GameAction`, `SemanticInput`, `fusion`) | The device-independent semantic vocabulary and the per-frame fusion that produces it | Its own device submodules + player identity + presentation terms | No |
 | `input::keyboard` | The key allow-list and its bindings to semantic actions | Semantic vocabulary | No |
 | `input::controller` (`bindings`, `assignment`, `analog`, `capture`) | Profiles, device assignment, analog interpretation, rebinding capture | Semantic vocabulary + presentation terms | No |
-| `platform` | Native/browser persistence and asset-location adapters | Serialized settings and Replays, plus `replay_library`'s catalog vocabulary (the storage-port cycle below) | No |
+| `platform` | Native/browser persistence and asset-location adapters, and what the two hosts do differently about the window, its icon included | Serialized settings and Replays, plus `replay_library`'s catalog vocabulary (the storage-port cycle below) | No |
 | `settings` (`schema`, `compat`, `config`, `store`) | The persisted settings wire format, the migrating loaders over it, the live preference resources, and the storage backend | Input types + `match_settings` + platform adapter | No |
 | `audio` | Cue mapping, asset handles, playback | Preferences + `cue` | No |
 | `gameplay` | Wraps one `authority::MatchState` in a Bevy resource; orchestration | Authority, input, Replay, audio intents | No |
@@ -3573,6 +3591,17 @@ field on `GamePreferences` in `settings::config` (plus a version-gated
 rule on `MatchSettings` in `src/match_settings.rs`, which is a Replay schema
 change as well. Nothing else in `settings` should need editing, which is the
 point of that cut.
+
+### Change the icon
+
+Edit `icons/go-together.svg`, run `python3 tools/render_icons.py`, which needs
+Inkscape, and commit the SVG and every file it wrote together; run
+`python3 tools/render_icons.py --check`, which needs only Python. A size the
+window's icon is set from is a file under `icons/window/` and a line in
+`platform::window_icon`'s table, so adding one is a change to both and to the
+script's list. [`icons/README.md`](../icons/README.md) says why each small
+size is drawn for its own pixel grid, which is the thing to keep when the
+artwork changes.
 
 ### Change audio
 
