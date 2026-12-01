@@ -329,11 +329,14 @@ impl Plugin for GameWindowPlugin {
 }
 
 /// How long after the window's icon is first set it is set again: 5 seconds,
-/// and 30. The first is for a start that was slow for a moment, and the
-/// second for a machine slow enough to miss the first; see the module docs.
-/// Guesses, both: in the run they describe, repeats at 10, 20 and 30
-/// seconds were what was tried first, and these two what was then seen to
-/// do.
+/// and 30, each measured from that first time. The first is for a start
+/// that was slow for a moment, and the second for a machine slow enough to
+/// miss the first. Both are guesses. On the machine the module docs
+/// describe, a trial build that set the icon again 10, 20 and 30 seconds
+/// after the first time showed the game's icon in the taskbar on four runs
+/// of five, the fifth a button that looked like two windows of the game;
+/// these two delays were then put in their place, and showed it on six
+/// runs of six (2026-12-01).
 pub(crate) const ICON_REPEATS: [Duration; 2] = [Duration::from_secs(5), Duration::from_secs(30)];
 
 /// How the host sets the window's icon, and what has been set so far.
@@ -1645,6 +1648,32 @@ mod tests {
         app.update();
         app.update();
         assert_eq!(icons_set().len(), 3);
+    }
+
+    #[test]
+    fn the_repeats_are_measured_from_the_first_setting_not_from_the_start() {
+        // The host has no window until well into the run, later than both
+        // delays, so a repeat counted from the start would be due at once.
+        let (mut app, window) = icon_app();
+        HOST_HAS_THE_WINDOW.set(false);
+        let late = ICON_REPEATS[1] + Duration::from_secs(60);
+        wait(&mut app, late);
+        app.update();
+        assert_eq!(icons_set(), []);
+
+        HOST_HAS_THE_WINDOW.set(true);
+        app.update();
+        app.update();
+        app.update();
+        assert_eq!(icons_set(), [(window, 1.0)], "set once, and no repeat yet");
+        assert_eq!(app.world().resource::<WindowIcon>().first_set, Some(late));
+
+        wait(&mut app, ICON_REPEATS[0] - Duration::from_millis(1));
+        app.update();
+        assert_eq!(icons_set().len(), 1, "a moment short of the first delay");
+        wait(&mut app, Duration::from_millis(1));
+        app.update();
+        assert_eq!(icons_set().len(), 2, "the first delay after the setting");
     }
 
     #[test]

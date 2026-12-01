@@ -102,17 +102,22 @@ fn scaled(at_one: f32, scale_factor: f32) -> u32 {
     (at_one * scale_factor).round() as u32
 }
 
-/// winit's icon from the image for `side`. `None` only if an image were not
-/// the size it says, which a test below rules out, and winit then leaves
-/// the window the platform's own icon.
+/// winit's icon from the image for `side`, or `None` where winit cannot
+/// make one. An image that is not the size it says is one way, which a
+/// test below rules out; on Windows the system refusing to create the icon
+/// is another, which nothing here can rule out. A `None` must not reach
+/// winit: handed one, it does not leave the window's icon alone but takes
+/// it away, so [`apply`] sets only an icon it has.
 fn icon(side: u32) -> Option<Icon> {
     let image = image_for(side);
     Icon::from_rgba(image.rgba.to_vec(), image.side, image.side).ok()
 }
 
 /// Sets the icon of the window `entity` names for the scale factor it is
-/// drawn at, and answers whether winit had a window by that name yet. On
-/// the main thread only, where winit's windows live.
+/// drawn at, and answers whether winit had a window by that name yet: an
+/// icon that could not be made is not a reason to ask again every frame,
+/// and the next change of scale or repeat tries again. On the main thread
+/// only, where winit's windows live.
 fn set(entity: Entity, scale_factor: f32) -> bool {
     bevy::winit::WINIT_WINDOWS.with_borrow(|windows| {
         let Some(window) = windows.get_window(entity) else {
@@ -124,20 +129,27 @@ fn set(entity: Entity, scale_factor: f32) -> bool {
 }
 
 /// On Windows: the small icon and the large one, each at the size the
-/// scale factor makes it.
+/// scale factor makes it. One that could not be made is left out, and the
+/// window keeps what it was showing.
 #[cfg(target_os = "windows")]
 fn apply(window: &Window, scale_factor: f32) {
     use winit::platform::windows::WindowExtWindows;
 
-    window.set_window_icon(icon(scaled(SMALL_SIDE, scale_factor)));
-    window.set_taskbar_icon(icon(scaled(LARGE_SIDE, scale_factor)));
+    if let Some(small) = icon(scaled(SMALL_SIDE, scale_factor)) {
+        window.set_window_icon(Some(small));
+    }
+    if let Some(large) = icon(scaled(LARGE_SIDE, scale_factor)) {
+        window.set_taskbar_icon(Some(large));
+    }
 }
 
 /// Everywhere else: one image, whatever the scale factor, for the desktop
-/// to scale.
+/// to scale. If it could not be made, the window keeps what it was showing.
 #[cfg(not(target_os = "windows"))]
 fn apply(window: &Window, _scale_factor: f32) {
-    window.set_window_icon(icon(ONE_IMAGE_SIDE));
+    if let Some(image) = icon(ONE_IMAGE_SIDE) {
+        window.set_window_icon(Some(image));
+    }
 }
 
 /// How this host's window is given its icon: [`set`], or `None` on a Mac,
