@@ -12,6 +12,15 @@ Use a `vMAJOR.MINOR.PATCH` Git tag that matches the package version in
 record the Rust and Trunk versions, and keep the resulting checksums with the
 release notes.
 
+That version is also what a player sees, and what a bug report names its
+build by: the Home screen shows it in its bottom-left corner as `Version`
+and the number, read from Cargo when the game is compiled and shown as
+written, a pre-release included. The line has room for a version of 15
+characters, and `cargo test` fails on a longer one: see `ui::home::geometry`
+for what sets that. It is the version alone, with no commit, so two builds
+made from different commits of one version show the same line, which is why
+the bug report form asks someone who built the game for the commit as well.
+
 The Cargo release profile uses thin LTO, one code-generation unit, and stripped
 symbols. Those size-oriented choices trade longer builds and less useful crash
 diagnostics for smaller downloads. Re-measure that tradeoff before changing the
@@ -578,6 +587,7 @@ trusted download channel.
 ## Release testing checklist
 
 - [ ] The tag and Cargo package version agree, and the checkout is clean.
+- [ ] Each build's Home screen shows that version in its bottom-left corner.
 - [ ] Both CI jobs pass on the tagged commit: `native` (documentation links,
       formatting, Clippy with warnings denied and tests for both the default
       and `--no-default-features` configurations, private-item rustdoc, `cargo

@@ -263,9 +263,10 @@ What belongs in a private report is anything that could harm a player who has
 done nothing unusual: a crafted Settings or Replay file that does anything
 worse than being rejected when it is loaded, a flaw in the web shell or its
 Content Security Policy, a dependency or workflow that could put something
-unintended into a build. Say which build you tested - a commit, or the name
-of a download - the platform, the impact, and the smallest reproduction you
-have.
+unintended into a build. Say which build you tested - the version the Home
+screen shows in its bottom-left corner, with the commit if you built the game
+yourself, or the name of the download or the address of the page if you did
+not - the platform, the impact, and the smallest reproduction you have.
 
 Everything else is an ordinary bug and goes in a public
 [issue](https://github.com/SKutai/go-together/issues/new/choose), where a
