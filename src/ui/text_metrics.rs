@@ -11,7 +11,8 @@
 //! runs whether a line fits, or how tall it stands, reads these: the Match
 //! screen's title row, which chooses between one line and two for its
 //! clocks; Home, Settings and the Replay Library, which leave room for
-//! their titles and notes; Settings' error line, which sets a message that
+//! their titles and notes, and Home's tests, for the room its version line
+//! has; Settings' error line, which sets a message that
 //! does not fit its place in lines of its own, and with the Library's
 //! search field marks what it cuts away; the Replay Viewer's header, which
 //! keeps room for as many lines as its label takes; and the Help modal,

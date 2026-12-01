@@ -1,5 +1,5 @@
-//! The title screen: the menu panel, the decorative backdrop and the
-//! marimba Easter egg.
+//! The title screen: the menu panel, the decorative backdrop, the marimba
+//! Easter egg and the game's version.
 //!
 //! Entering Home resets the whole match state, so the title screen is always a
 //! clean slate: any abandoned match is discarded and its recorder dropped
@@ -9,6 +9,12 @@
 //! The panel is centred at its own size in a window of any size; the
 //! diamond behind it and the marimba answer to the window's size as
 //! [`geometry`] says, set at entry and again whenever the size changes.
+//!
+//! The version stands in the window's bottom-left corner, on this screen
+//! alone: it is the first screen of every launch, so a player who is asked
+//! which build they have can read it without pressing a key. It is the
+//! package's version as Cargo built the game with it ([`VERSION_LINE`]), and
+//! [`geometry`] says why that corner and how long a line it holds.
 
 mod geometry;
 mod marimba;
@@ -26,9 +32,9 @@ use crate::presentation::{
     HOME_PANEL_BACKGROUND, ORANGE, PANEL_BACKGROUND, TEXT_HEADING, TEXT_MUTED,
 };
 use geometry::{
-    DIAMOND_CENTER_Y, DIAMOND_FACE_SIDE, DIAMOND_SIDE, PANEL_BORDER, PANEL_GAP, PANEL_PADDING,
-    PANEL_WIDTH, SUBTITLE_MARGIN_ABOVE, SUBTITLE_SIZE, TAGLINE_MARGIN_BELOW, TAGLINE_SIZE,
-    TITLE_SIZE, home_layout,
+    DIAMOND_CENTER_Y, DIAMOND_FACE_SIDE, DIAMOND_SIDE, EDGE, PANEL_BORDER, PANEL_GAP,
+    PANEL_PADDING, PANEL_WIDTH, SUBTITLE_MARGIN_ABOVE, SUBTITLE_SIZE, TAGLINE_MARGIN_BELOW,
+    TAGLINE_SIZE, TITLE_SIZE, VERSION_SIZE, home_layout,
 };
 use marimba::{
     HomeMarimbaState, MarimbaNodes, MarimbaPlugin, reset_home_marimba, spawn_home_marimba,
@@ -62,6 +68,14 @@ const HOME_ACTIONS: [(HudAction, &str); 4] = [
     (HudAction::OpenReplays, "Replays"),
 ];
 const HOME_SUBTITLE: &str = "Local two-player strategy | esv.org/ecclesiastes";
+/// The line that says which build is running: the package's version, read
+/// from Cargo when the game is compiled. `Cargo.toml` is the one place the
+/// number is written by hand - `Cargo.lock` records it from there - so
+/// changing it there changes this. It is the version alone: a release is a
+/// tag that matches it, and a source archive has no commit to ask for.
+/// Cargo accepts only a SemVer version, which is ASCII letters, digits and
+/// `.`, `-` and `+`, so the game's font can draw whatever this holds.
+const VERSION_LINE: &str = concat!("Version ", env!("CARGO_PKG_VERSION"));
 
 /// Resets the Match state and the marimba. The HUD's modal state is not
 /// reset here: `ui::hud` closes every modal on the screen change itself,
@@ -84,8 +98,8 @@ fn reset_home_screen_resources(mut marimba: ResMut<HomeMarimbaState>) {
 }
 
 /// Spawns Home for the window's size: the diamond, framed by the main
-/// camera at the zoom [`geometry`] gives it, the panel, and the marimba in
-/// its stance.
+/// camera at the zoom [`geometry`] gives it, the panel, the version line in
+/// the window's corner, and the marimba in its stance.
 fn spawn_home_screen(
     mut commands: Commands,
     window: Res<WindowSize>,
@@ -183,6 +197,22 @@ fn spawn_home_screen(
                     },
                 ));
             });
+            // Out of the root's flow, so the panel is centred as though
+            // this were not here.
+            root.spawn((
+                Text::new(VERSION_LINE),
+                TextFont {
+                    font_size: FontSize::Px(VERSION_SIZE),
+                    ..default()
+                },
+                TextColor(TEXT_MUTED),
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(EDGE),
+                    bottom: px(EDGE),
+                    ..default()
+                },
+            ));
         });
 
     spawn_home_marimba(&mut commands, layout.marimba);
@@ -570,6 +600,135 @@ mod tests {
                 (FocusGroup::Screen, 3, HudAction::OpenReplays),
             ]
         );
+    }
+
+    /// Every text `app` draws that reads `expected`: its box in logical
+    /// pixels from the window's top-left, as `bevy_ui` laid it out, its
+    /// font and its colour.
+    fn lines_reading(app: &mut App, expected: &str) -> Vec<(Rect, TextFont, TextColor)> {
+        use bevy::ui::{ComputedNode, UiGlobalTransform};
+
+        let world = app.world_mut();
+        world
+            .query::<(
+                &Text,
+                &TextFont,
+                &TextColor,
+                &ComputedNode,
+                &UiGlobalTransform,
+            )>()
+            .iter(world)
+            .filter(|(text, ..)| text.0 == expected)
+            .map(|(_, font, colour, node, transform)| {
+                let scale = node.inverse_scale_factor;
+                let rect = Rect::from_center_size(transform.translation * scale, node.size * scale);
+                (rect, font.clone(), *colour)
+            })
+            .collect()
+    }
+
+    /// Home draws the game's version once, at every named size, under real
+    /// layout: the word `Version` and the version Cargo built the package
+    /// with, which is read here from Cargo too and written nowhere in this
+    /// file. It is drawn at [`VERSION_SIZE`], in the colour of the game's
+    /// secondary text, in the window's bottom-left corner where `geometry`
+    /// reckons it, and clear of the panel and of the marimba's bars, which
+    /// this layout shows. The panel stands in the middle of the window all
+    /// the same, where `geometry` reckons it: the line is out of the flow
+    /// that centres it. And the line is no longer than Home has room for,
+    /// which a change to the version in `Cargo.toml` could break.
+    #[test]
+    fn home_shows_the_package_version_in_its_bottom_left_corner() {
+        use crate::app::visuals::NAMED_WINDOW_SIZES;
+        use geometry::VERSION_LINE_ROOM;
+
+        let expected = format!("Version {}", env!("CARGO_PKG_VERSION"));
+        assert!(
+            expected.len() <= VERSION_LINE_ROOM,
+            "{expected:?} is {} characters, and Home has room for {VERSION_LINE_ROOM}: see \
+             `ui::home::geometry`",
+            expected.len()
+        );
+
+        for window in NAMED_WINDOW_SIZES {
+            let mut app = home_layout_app(window);
+            let lines = lines_reading(&mut app, &expected);
+            assert_eq!(lines.len(), 1, "{window}: one version line");
+            let (line, font, colour) = &lines[0];
+            assert_eq!(font.font_size, FontSize::Px(VERSION_SIZE), "{window}");
+            assert_eq!(colour.0, TEXT_MUTED, "{window}");
+
+            // Where the layout reckons it, within a pixel: `bevy_ui` rounds
+            // the node to whole pixels.
+            let reckoned = home_layout(window).version_rect(expected.len());
+            assert!(
+                (line.min - reckoned.min).abs().max_element() <= 1.0
+                    && (line.max - reckoned.max).abs().max_element() <= 1.0,
+                "{window}: the version line is drawn at {line:?}, reckoned {reckoned:?}"
+            );
+            let inside = Rect::from_corners(Vec2::ZERO, window);
+            assert!(
+                inside.contains(line.min) && inside.contains(line.max),
+                "{window}: {line:?}"
+            );
+            let (panel, bars) = panel_and_bars(&mut app);
+            let centred = home_layout(window).panel_rect();
+            assert!(
+                (panel.min - centred.min).abs().max_element() <= 1.0
+                    && (panel.max - centred.max).abs().max_element() <= 1.0,
+                "{window}: the panel is drawn at {panel:?}, reckoned {centred:?}"
+            );
+            assert!(
+                line.intersect(panel).is_empty(),
+                "{window}: the version line {line:?} meets the panel {panel:?}"
+            );
+            for bar in bars {
+                assert!(
+                    line.intersect(bar).is_empty(),
+                    "{window}: the version line {line:?} meets a bar at {bar:?}"
+                );
+            }
+        }
+    }
+
+    /// The version line follows the window with no placement pass, which
+    /// this app does not run: when the window's size changes, `bevy_ui`
+    /// alone moves the line to the new bottom-left corner, where `geometry`
+    /// reckons it, and back again.
+    #[test]
+    fn the_version_line_follows_the_window_without_a_placement_pass() {
+        use crate::app::visuals::WindowSize;
+        use bevy::window::PrimaryWindow;
+
+        let expected = format!("Version {}", env!("CARGO_PKG_VERSION"));
+        let mut app = home_layout_app(WindowSize::OPENING.0);
+        let mut places = Vec::new();
+        for size in [
+            WindowSize::MINIMUM.0,
+            Vec2::new(1920.0, 1080.0),
+            WindowSize::OPENING.0,
+        ] {
+            {
+                let world = app.world_mut();
+                let mut windows = world.query_filtered::<&mut Window, With<PrimaryWindow>>();
+                let mut window = windows.single_mut(world).unwrap();
+                window.resolution.set(size.x, size.y);
+            }
+            app.update();
+            app.update();
+            let lines = lines_reading(&mut app, &expected);
+            assert_eq!(lines.len(), 1, "{size}: one version line");
+            let line = lines[0].0;
+            let reckoned = home_layout(size).version_rect(expected.len());
+            assert!(
+                (line.min - reckoned.min).abs().max_element() <= 1.0
+                    && (line.max - reckoned.max).abs().max_element() <= 1.0,
+                "{size}: the version line is drawn at {line:?}, reckoned {reckoned:?}"
+            );
+            places.push(line);
+        }
+        assert_ne!(places[0], places[1], "the line moved with the window");
+        assert_ne!(places[1], places[2], "and moved back");
     }
 
     #[test]
