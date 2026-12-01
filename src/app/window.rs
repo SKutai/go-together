@@ -27,6 +27,17 @@
 //! icon from the application's bundle and a browser from its page, and
 //! there this does nothing.
 //!
+//! It is also set again, twice, [`ICON_REPEATS`] after the first time. In a
+//! slow Windows 11 machine, a virtual one on an Arm host running the x86-64
+//! build under emulation, the title bar showed the icon on every run, and
+//! the taskbar showed it on four runs of eight without the repeats, Windows'
+//! default icon on the other four, and on six of six with them
+//! (2026-12-01). The reading that fits, which nothing here proves: the
+//! taskbar asks a window for its icon as it makes the window's button, a
+//! game that is slow to answer, as this one is in its first frames on a slow
+//! machine, gets the default there instead, and it is not asked again until
+//! it says its icon has changed. Setting the icon is how a window says so.
+//!
 //! # Where it opens
 //!
 //! A desktop window opens at [`WINDOW_WIDTH`] by [`WINDOW_HEIGHT`], centred
@@ -282,7 +293,7 @@ impl GameWindowPlugin {
 impl Plugin for GameWindowPlugin {
     fn build(&self, app: &mut App) {
         if let Some(set) = self.set_window_icon {
-            app.insert_resource(WindowIcon { set, set_for: None })
+            app.insert_resource(WindowIcon::new(set))
                 .add_systems(PreUpdate, give_the_window_its_icon);
         }
         if self.placed_on_a_monitor {
@@ -317,30 +328,68 @@ impl Plugin for GameWindowPlugin {
     }
 }
 
-/// How the host sets the window's icon, and the scale factor the icon was
-/// last set for: `None` until it has been set once.
+/// How long after the window's icon is first set it is set again: 5 seconds,
+/// and 30. The first is for a start that was slow for a moment, and the
+/// second for a machine slow enough to miss the first; see the module docs.
+/// Guesses, both: in the run they describe, repeats at 10, 20 and 30
+/// seconds were what was tried first, and these two what was then seen to
+/// do.
+pub(crate) const ICON_REPEATS: [Duration; 2] = [Duration::from_secs(5), Duration::from_secs(30)];
+
+/// How the host sets the window's icon, and what has been set so far.
 #[derive(Resource, Clone, Copy, Debug)]
 pub(crate) struct WindowIcon {
     set: fn(Entity, f32) -> bool,
+    /// The scale factor the icon was last set for: `None` until it has been
+    /// set once.
     set_for: Option<f32>,
+    /// How far into the run it was first set, in real time.
+    first_set: Option<Duration>,
+    /// How many of [`ICON_REPEATS`] have been made.
+    repeats: usize,
 }
 
-/// Has the host set the primary window's icon, the first time it can and
+impl WindowIcon {
+    fn new(set: fn(Entity, f32) -> bool) -> Self {
+        Self {
+            set,
+            set_for: None,
+            first_set: None,
+            repeats: 0,
+        }
+    }
+}
+
+/// Has the host set the primary window's icon: the first time it can,
 /// whenever the window's scale factor is no longer the one the icon was set
-/// for. The host answers whether there was a window to set it on, and until
-/// there is, this asks again each frame. winit's windows live on the main
-/// thread, so this runs there.
+/// for, and again [`ICON_REPEATS`] after the first time. The host answers
+/// whether there was a window to set it on, and until there is, this asks
+/// again each frame. winit's windows live on the main thread, so this runs
+/// there. Without a clock, as in a test that has none, there are no
+/// repeats.
 fn give_the_window_its_icon(
     windows: Query<(Entity, &Window), With<PrimaryWindow>>,
     mut icon: ResMut<WindowIcon>,
+    time: Option<Res<Time<Real>>>,
     _main_thread: NonSendMarker,
 ) {
     let Ok((entity, window)) = windows.single() else {
         return;
     };
     let scale_factor = window.scale_factor();
-    if icon.set_for != Some(scale_factor) && (icon.set)(entity, scale_factor) {
+    let now = time.map(|time| time.elapsed());
+    let repeat_due = match (now, icon.first_set, ICON_REPEATS.get(icon.repeats)) {
+        (Some(now), Some(first), Some(after)) => now.saturating_sub(first) >= *after,
+        _ => false,
+    };
+    if (icon.set_for != Some(scale_factor) || repeat_due) && (icon.set)(entity, scale_factor) {
         icon.set_for = Some(scale_factor);
+        if repeat_due {
+            icon.repeats += 1;
+        }
+        if icon.first_set.is_none() {
+            icon.first_set = now;
+        }
     }
 }
 
@@ -1531,7 +1580,8 @@ mod tests {
             ..browser_window_platform_config(None)
         };
         let mut app = App::new();
-        app.add_plugins(GameWindowPlugin::new(&platform));
+        app.init_resource::<Time<Real>>()
+            .add_plugins(GameWindowPlugin::new(&platform));
         let window = app
             .world_mut()
             .spawn((primary_window(&platform), PrimaryWindow))
@@ -1565,6 +1615,52 @@ mod tests {
         app.update();
         app.update();
         assert_eq!(icons_set(), [(window, 1.0), (window, 2.0)]);
+    }
+
+    #[test]
+    fn the_icon_is_set_twice_more_for_a_taskbar_that_gave_up_asking() {
+        let (mut app, window) = icon_app();
+        app.update();
+        assert_eq!(icons_set(), [(window, 1.0)]);
+
+        // Short of the first repeat, nothing; at it, once, however many
+        // frames pass there.
+        wait(&mut app, ICON_REPEATS[0] - Duration::from_millis(1));
+        app.update();
+        assert_eq!(icons_set().len(), 1);
+        wait(&mut app, Duration::from_millis(1));
+        app.update();
+        app.update();
+        assert_eq!(icons_set(), [(window, 1.0); 2]);
+
+        // The second is measured from the first setting, not from the
+        // first repeat.
+        wait(&mut app, ICON_REPEATS[1] - ICON_REPEATS[0]);
+        app.update();
+        app.update();
+        assert_eq!(icons_set(), [(window, 1.0); 3]);
+
+        // And then no more.
+        wait(&mut app, Duration::from_secs(3600));
+        app.update();
+        app.update();
+        assert_eq!(icons_set().len(), 3);
+    }
+
+    #[test]
+    fn a_repeat_waits_for_the_host_as_the_first_setting_does() {
+        let (mut app, window) = icon_app();
+        app.update();
+        HOST_HAS_THE_WINDOW.set(false);
+        wait(&mut app, ICON_REPEATS[0]);
+        app.update();
+        app.update();
+        assert_eq!(icons_set().len(), 1, "due, and nothing to set it on");
+
+        HOST_HAS_THE_WINDOW.set(true);
+        app.update();
+        app.update();
+        assert_eq!(icons_set(), [(window, 1.0); 2], "made once the host can");
     }
 
     #[test]

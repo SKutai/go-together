@@ -782,8 +782,9 @@ accepts, each shows a board with a light and a dark stone on it, so a file
 of zeros fails where a test of length alone would pass, and the image
 picked for a size is never smaller than asked. `app::window`'s tests drive
 the system that sets the icon with a stand-in for the host: it is set once,
-again when the window's scale factor changes, not before the host has a
-window, and not at all on a host that takes its icon from elsewhere.
+again when the window's scale factor changes, twice more at the two delays
+of `ICON_REPEATS` and never after, not before the host has a window, and
+not at all on a host that takes its icon from elsewhere.
 
 `scripts/verify_web_build.py` requires the page's icon in a web
 distribution, and after a distribution passes it runs itself on a copy

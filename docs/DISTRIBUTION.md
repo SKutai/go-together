@@ -386,6 +386,15 @@ window's icon there, from pixels compiled into the executable
 (`src/platform/window_icon.rs`), so a package carries nothing extra for it.
 On Windows that is the title bar's icon and the running game's taskbar
 button and Alt-Tab entry, each at the size the monitor's scale asks for.
+On 2026-12-01, in a Windows 11 virtual machine at a scale of 200%, the
+title bar showed the 32-pixel image and the taskbar the 64-pixel one on six
+runs of six. The Alt-Tab list was not looked at. That machine is a slow
+one, on an Arm host and running the x86-64 build under emulation, and there
+the taskbar had shown Windows' default icon on four runs of eight before
+the game learned to set its icon a second and a third time. The reading that fits is that the taskbar asks a window
+for its icon once, gives up on one that is slow to answer, and falls back
+to the icon of the executable, which has none yet; `app::window`'s
+documentation has the account.
 Under X11 it is one 64-pixel image that each panel and switcher scales: on
 2026-12-01, under Xvfb in an Ubuntu 24.04 container, the game's window
 carried a 64 by 64 `_NET_WM_ICON` whose pixels were the compiled-in

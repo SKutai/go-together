@@ -587,16 +587,19 @@ window's icon to the program is a host difference like the rest, so
 icon of the window an entity names for the scale factor the window is drawn
 at, or none where the host takes the icon from elsewhere - a Mac from the
 application's bundle, a browser from its page. `app::window` calls it on the
-first frame winit has the window and again whenever the scale factor changes,
+first frame winit has the window, again whenever the scale factor changes,
 since Windows asks for a small and a large icon by their size in pixels, and
-knows nothing else about it. The function itself is `platform::window_icon`'s:
-the images, rendered ahead of time from `icons/go-together.svg` and compiled in
-as raw pixels so that nothing decodes one, the choice of an image for a size,
-and the call into winit, which is the one place the game names winit's own
-types and so the one use of the `winit` dependency in `Cargo.toml`. That line
-adds no crate to the graph: it is the winit Bevy already builds, at Bevy's
-version, and if the two ever differ the icon's type stops matching and the
-build fails. [`docs/DISTRIBUTION.md`](DISTRIBUTION.md#icons) says which icons
+twice more, 5 and 30 seconds after the first time
+(`app::window::ICON_REPEATS`): on a slow machine the Windows taskbar showed
+its own default icon on half the runs without those two, and on none with
+them. It knows nothing else about the icon. The
+function itself is `platform::window_icon`'s: the images, rendered ahead of
+time from `icons/go-together.svg` and compiled in as raw pixels so that nothing
+decodes one, the choice of an image for a size, and the call into winit, which
+is the one place the game names winit's own types and so the one use of the
+`winit` dependency in `Cargo.toml`. That line adds no crate to the graph: it is
+the winit Bevy already builds, at Bevy's version, and if the two ever differ
+the icon's type stops matching and the build fails. [`docs/DISTRIBUTION.md`](DISTRIBUTION.md#icons) says which icons
 each platform shows and from where.
 
 **Fullscreen.** F11 switches a desktop window to borderless fullscreen on the
