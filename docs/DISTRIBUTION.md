@@ -12,6 +12,34 @@ Use a `vMAJOR.MINOR.PATCH` Git tag that matches the package version in
 record the Rust and Trunk versions, and keep the resulting checksums with the
 release notes.
 
+The first public version is 1.0.0, which the owner decided on 2026-11-30. It is
+a 1.0, and not the 0.1.0 a new Cargo package begins at, for two reasons. On a
+store page a 0.x reads as an early-access build, and this is the whole game. And
+what a 1.0 promises in practice is that what players have saved keeps loading,
+which the game already holds itself to: every Settings and Replay schema since
+the first is still read, as
+[Changing persisted data](../CONTRIBUTING.md#changing-persisted-data) requires.
+
+That gives every later number a plain meaning. The last part moves for a fix, as
+in 1.0.1, and the middle one when something is added, as in 1.1.0. The first
+moves only if Settings or Replays that players already have could no longer be
+read, which is what a 2.0.0 would mean, and nothing plans one.
+
+The number speaks for the game and for what it saves, and for nothing else. The
+crate is also a library, with a headless core that other programs can build on:
+[Headless core and Bevy client](ARCHITECTURE.md#headless-core-and-bevy-client)
+describes it. Cargo's convention reads a 1.0 as a promise about a library's Rust
+API. This one makes no such promise: the crate is not published, with
+`publish = false` in `Cargo.toml`, and its Rust API may change in any version.
+
+To change the version, change `version` in `Cargo.toml` and then the game's own
+entry in `Cargo.lock`, which records the same number: the required checks run
+Cargo with `--locked`, and it refuses to run that way until the two agree.
+`cargo update --workspace` rewrites that entry and, on 2026-12-01, nothing else;
+read the lockfile's diff all the same, and take that one line only. A
+pre-release for rehearsing a release, such as `1.0.0-rc.1`, is written the same
+way.
+
 That version is also what a player sees, and what a bug report names its
 build by: the Home screen shows it in its bottom-left corner as `Version`
 and the number, read from Cargo when the game is compiled and shown as

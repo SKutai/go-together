@@ -345,6 +345,11 @@ reserved for fullscreen: a settings file that still names either keeps
 everything but its keyboard section, which falls back to defaults with a
 warning. Back up local data before experimenting with schema changes.
 
+The game's version number rests on that contract: only a new major version could
+stop reading Settings or Replays that players already have, and none is planned.
+[Versioning and release inputs](docs/DISTRIBUTION.md#versioning-and-release-inputs)
+says what each part of the number means.
+
 Settings v5 adds the Game tab. Optional numeric rules use bounded whole values:
 round and no-board-change limits are 1-1000, point targets are 1-81, and
 Round/Match Time are integer seconds from 1 through 3600 (displayed as
