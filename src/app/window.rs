@@ -1,5 +1,5 @@
-//! The game's window: how it is made, where and how large it opens, and
-//! fullscreen.
+//! The game's window: how it is made, its icon, where and how large it
+//! opens, and fullscreen.
 //!
 //! # The window
 //!
@@ -15,6 +15,17 @@
 //! lays out smaller than the minimum; winit writes the minimum on the
 //! canvas too, as its CSS `min-width` and `min-height`. Nothing about the
 //! window is remembered from one run to the next.
+//!
+//! # Its icon
+//!
+//! Where the game is what gives a window its icon, which is on Windows and
+//! under X11, [`give_the_window_its_icon`] has the host set it
+//! ([`WindowPlatformConfig::set_window_icon`]): on the first frame winit
+//! has the window, and again whenever the window's scale factor changes,
+//! as it does when the window is moved to a monitor of another density,
+//! since Windows asks for an icon by its size in pixels. A Mac takes the
+//! icon from the application's bundle and a browser from its page, and
+//! there this does nothing.
 //!
 //! # Where it opens
 //!
@@ -243,14 +254,16 @@ pub(crate) fn opening_on(primary: Option<Vec2>, listed: &[Vec2]) -> Option<Openi
     }
 }
 
-/// Places the window as it opens and shows it, and switches fullscreen on
-/// F11 and, on a Mac, Control-Command-F, each where the host leaves it to
-/// the game: the systems of the module docs, in `PreUpdate`.
+/// Places the window as it opens and shows it, gives it its icon, and
+/// switches fullscreen on F11 and, on a Mac, Control-Command-F, each where
+/// the host leaves it to the game: the systems of the module docs, in
+/// `PreUpdate`.
 pub(crate) struct GameWindowPlugin {
     placed_on_a_monitor: bool,
     fullscreen_key: bool,
     fullscreen_chord: bool,
     fullscreen_animates: bool,
+    set_window_icon: Option<fn(Entity, f32) -> bool>,
 }
 
 impl GameWindowPlugin {
@@ -261,12 +274,17 @@ impl GameWindowPlugin {
             fullscreen_key: platform.fullscreen_key,
             fullscreen_chord: platform.fullscreen_chord,
             fullscreen_animates: platform.fullscreen_animates,
+            set_window_icon: platform.set_window_icon,
         }
     }
 }
 
 impl Plugin for GameWindowPlugin {
     fn build(&self, app: &mut App) {
+        if let Some(set) = self.set_window_icon {
+            app.insert_resource(WindowIcon { set, set_for: None })
+                .add_systems(PreUpdate, give_the_window_its_icon);
+        }
         if self.placed_on_a_monitor {
             app.init_resource::<WindowOpening>().add_systems(
                 PreUpdate,
@@ -296,6 +314,33 @@ impl Plugin for GameWindowPlugin {
                 app.init_resource::<FullscreenHold>();
             }
         }
+    }
+}
+
+/// How the host sets the window's icon, and the scale factor the icon was
+/// last set for: `None` until it has been set once.
+#[derive(Resource, Clone, Copy, Debug)]
+pub(crate) struct WindowIcon {
+    set: fn(Entity, f32) -> bool,
+    set_for: Option<f32>,
+}
+
+/// Has the host set the primary window's icon, the first time it can and
+/// whenever the window's scale factor is no longer the one the icon was set
+/// for. The host answers whether there was a window to set it on, and until
+/// there is, this asks again each frame. winit's windows live on the main
+/// thread, so this runs there.
+fn give_the_window_its_icon(
+    windows: Query<(Entity, &Window), With<PrimaryWindow>>,
+    mut icon: ResMut<WindowIcon>,
+    _main_thread: NonSendMarker,
+) {
+    let Ok((entity, window)) = windows.single() else {
+        return;
+    };
+    let scale_factor = window.scale_factor();
+    if icon.set_for != Some(scale_factor) && (icon.set)(entity, scale_factor) {
+        icon.set_for = Some(scale_factor);
     }
 }
 
@@ -1456,5 +1501,107 @@ mod tests {
                 "{host}"
             );
         }
+    }
+    thread_local! {
+        /// What [`recording_icon`] was asked to set, in order: the window,
+        /// and the scale factor. One list a thread, so one a test.
+        static ICONS_SET: std::cell::RefCell<Vec<(Entity, f32)>> =
+            const { std::cell::RefCell::new(Vec::new()) };
+        /// Whether the host has a window yet, for [`recording_icon`] to
+        /// answer with.
+        static HOST_HAS_THE_WINDOW: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+    }
+
+    /// A host's way of setting the icon that only writes down what it was
+    /// asked, and answers as a host whose window may not exist yet.
+    fn recording_icon(window: Entity, scale_factor: f32) -> bool {
+        if HOST_HAS_THE_WINDOW.get() {
+            ICONS_SET.with_borrow_mut(|set| set.push((window, scale_factor)));
+        }
+        HOST_HAS_THE_WINDOW.get()
+    }
+
+    /// An app with the window plugin and a primary window, on a host that
+    /// sets the icon with [`recording_icon`], before its first frame.
+    fn icon_app() -> (App, Entity) {
+        ICONS_SET.with_borrow_mut(Vec::clear);
+        HOST_HAS_THE_WINDOW.set(true);
+        let platform = WindowPlatformConfig {
+            set_window_icon: Some(recording_icon),
+            ..browser_window_platform_config(None)
+        };
+        let mut app = App::new();
+        app.add_plugins(GameWindowPlugin::new(&platform));
+        let window = app
+            .world_mut()
+            .spawn((primary_window(&platform), PrimaryWindow))
+            .id();
+        (app, window)
+    }
+
+    fn icons_set() -> Vec<(Entity, f32)> {
+        ICONS_SET.with_borrow(Vec::clone)
+    }
+
+    #[test]
+    fn the_window_is_given_its_icon_once_and_again_when_its_scale_changes() {
+        let (mut app, window) = icon_app();
+        app.update();
+        app.update();
+        app.update();
+        assert_eq!(
+            icons_set(),
+            [(window, 1.0)],
+            "set on the first frame, and not again while nothing changes"
+        );
+
+        // Moved to a monitor of twice the density: Windows now wants its
+        // icons at twice the size.
+        app.world_mut()
+            .get_mut::<Window>(window)
+            .expect("the primary window")
+            .resolution
+            .set_scale_factor(2.0);
+        app.update();
+        app.update();
+        assert_eq!(icons_set(), [(window, 1.0), (window, 2.0)]);
+    }
+
+    #[test]
+    fn the_icon_waits_for_the_host_to_have_the_window() {
+        let (mut app, window) = icon_app();
+        HOST_HAS_THE_WINDOW.set(false);
+        app.update();
+        app.update();
+        assert_eq!(icons_set(), [], "nothing to set it on yet");
+        assert_eq!(
+            app.world().resource::<WindowIcon>().set_for,
+            None,
+            "and so it is still to be set"
+        );
+
+        HOST_HAS_THE_WINDOW.set(true);
+        app.update();
+        app.update();
+        assert_eq!(icons_set(), [(window, 1.0)]);
+    }
+
+    #[test]
+    fn a_host_that_takes_its_icon_from_elsewhere_is_left_alone() {
+        // A browser, whose icon is its page's, and a Mac, whose icon is the
+        // application bundle's, name no way to set one.
+        let platform = browser_window_platform_config(None);
+        assert!(platform.set_window_icon.is_none());
+        let mut app = App::new();
+        app.add_plugins(GameWindowPlugin::new(&platform));
+        app.world_mut()
+            .spawn((primary_window(&platform), PrimaryWindow));
+        app.update();
+        assert!(!app.world().contains_resource::<WindowIcon>());
+        assert_eq!(
+            window_platform_config().set_window_icon.is_none(),
+            cfg!(target_os = "macos"),
+            "of the desktops, only a Mac"
+        );
     }
 }
