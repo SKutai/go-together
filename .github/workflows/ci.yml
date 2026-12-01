@@ -158,22 +158,56 @@ jobs:
           components: clippy
           targets: wasm32-unknown-unknown
 
-      - name: Cache Cargo and Trunk data
+      # The key names both pinned tools, so changing either version starts a
+      # new cache instead of restoring the other version's binary; with a
+      # binary restored, its `cargo install` below finds it installed and
+      # builds nothing.
+      # `registry/src` is left out, as it is in `native`: Cargo unpacks what
+      # it needs again from the archives in `registry/cache`. It matters more
+      # here than it used to, because the license check below has Cargo
+      # download every crate `Cargo.lock` names, for every platform, to read
+      # its manifest: 586 archives of 104MB together, which unpack to 852MB
+      # (2026-11-30).
+      - name: Cache Cargo, Trunk and cargo-deny data
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.cargo/bin/trunk
-            ~/.cargo/registry
+            ~/.cargo/bin/cargo-deny
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
             ~/.cargo/git
             ~/.cargo/.crates.toml
             ~/.cargo/.crates2.json
             ~/.cache/trunk
-          key: ${{ runner.os }}-wasm-trunk-0.21.14-v2-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-wasm-trunk-0.21.14-cargo-deny-0.22.2-v3-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-wasm-trunk-0.21.14-v2-
+            ${{ runner.os }}-wasm-trunk-0.21.14-cargo-deny-0.22.2-v3-
 
       - name: Install Trunk 0.21.14
         run: cargo install trunk --locked --version 0.21.14
+
+      # The same version `.github/workflows/audit.yml` installs: change both
+      # together. `RUSTFLAGS` is emptied for this step alone, because the
+      # workflow-wide `-D warnings` is a rule about this repository's code,
+      # and here it would fail a required job on a new warning anywhere in a
+      # third-party tool's dependency tree. The lint and documentation steps
+      # below still need it, so it is not lifted for the job.
+      - name: Install cargo-deny 0.22.2
+        env:
+          RUSTFLAGS: ''
+        run: cargo install cargo-deny --locked --version 0.22.2
+
+      # Every crate that one of the builds the game ships for would compile
+      # has to be under a license `deny.toml` allows and come from crates.io.
+      # It runs here, in a required job, so that a dependency nobody has
+      # looked at cannot reach `main`, and before the builds because it takes
+      # seconds and they take minutes. It deliberately leaves out the third
+      # check that file configures: a new security advisory is not a
+      # statement about the change under review, so the advisory scan runs
+      # weekly in `audit.yml` and gates no pull request.
+      - name: Check dependency licenses and sources
+        run: cargo deny --locked check -D warnings licenses sources
 
       - name: Lint the WASM build with warnings denied
         run: cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings
