@@ -1,0 +1,30 @@
+{
+  "about": "Written by tools/render_icons.py, and read by its --check. Do not edit by hand.",
+  "rendered_with": "Inkscape 1.4.4",
+  "source": {
+    "icons/go-together.svg": "d0aa98d1a3a50837b1cddfa9a2309e7f81061441bb30b247bc44591a1d15da2a"
+  },
+  "rendered": {
+    "icons/go-together.icns": "d9d9fcd35d536c99605e4c85466cf606c958a87eed845199006b2d756fec0833",
+    "icons/go-together.ico": "4b023a098adff05e8f27ecc16de285d3508bc6f61d053e85803eb5788deb1563",
+    "icons/png/go-together-128.png": "d8eed837f1e6025678628fafe06e0a9b1028931f2c5bb5092e10d99770f3acb1",
+    "icons/png/go-together-16.png": "e6bf16fd4f861efc0b85b8c76bd64f292c34dcf84a9daea337adf8df96cc57c6",
+    "icons/png/go-together-20.png": "141b1dc6fb14e35ca56f08f051499c74b3059ec459bbe22efeaa68d2c20a2afc",
+    "icons/png/go-together-24.png": "665c3efe29b9a12216ffd7f8369f4683a8f065f35f5c09aa4974f64aff267f9c",
+    "icons/png/go-together-256.png": "38c512ed169cc87a3843b28f2de507f7a7e2f367693a8c5b1cd4850c071e317c",
+    "icons/png/go-together-32.png": "d848912da1435812092b3397976a530682f143390670ac815bce2e8d0652c69f",
+    "icons/png/go-together-40.png": "492a85419a3f5e5c1d2e72bce9fd32911cb4d2aa48abaa86c84797d9ba4b6465",
+    "icons/png/go-together-48.png": "f5a8496da60a8f4c440ca250fd428912e13ca37542ae89966713c48208c5cd4e",
+    "icons/png/go-together-512.png": "7b21015af4d029830b06d42eb00b3375caf0ef597d44206405c39d5573f12d32",
+    "icons/png/go-together-64.png": "f5b390aadf3245d8a62d5e9a35775e50dbe3965dafb70ff54258349145e93504",
+    "icons/window/go-together-128.rgba": "2adb21cdec0da1512b32a2522cb7bf71fe911713b85e6223850217dfc0d0922c",
+    "icons/window/go-together-16.rgba": "eaac860c542824b9ae916bb745a52f07e4f38778959143b6825a584d13a006aa",
+    "icons/window/go-together-20.rgba": "96f3483383b38607af431963bf4fdbd0a2efc2149033564b98a73a172ba00da0",
+    "icons/window/go-together-24.rgba": "b6bd026c57dfc682fa0c3a2f5af22adb1f8cc7422e5f3b4294c674e913edfb5b",
+    "icons/window/go-together-32.rgba": "324b36738e1b8f687036a360d944e2a5f2efc107f042d1718264f0152420c19a",
+    "icons/window/go-together-40.rgba": "70b9d2c6eaacdd884d98aaf932881d6ed94762d79ce4f0d845a7564ee0d222d8",
+    "icons/window/go-together-48.rgba": "f81cec6072539c12f51754ad74e3067ee32c3a9ae51f2358400ecf9ef330e962",
+    "icons/window/go-together-64.rgba": "ca1850f6137f15a7cd8f603137f943fa7e76245030dc400d1ee234d03473c02d",
+    "web/favicon.ico": "06066223645ca911a91aa50fecd88622af820f70b9773d8f9672f0a8d6ff709f"
+  }
+}
