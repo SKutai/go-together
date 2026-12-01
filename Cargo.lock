@@ -2914,6 +2914,7 @@ dependencies = [
  "uuid",
  "wasm-bindgen",
  "web-sys",
+ "winit",
 ]
 
 [[package]]

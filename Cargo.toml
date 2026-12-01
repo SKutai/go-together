@@ -32,6 +32,7 @@ client = [
     "dep:js-sys",
     "dep:wasm-bindgen",
     "dep:web-sys",
+    "dep:winit",
 ]
 
 [dependencies]
@@ -42,6 +43,12 @@ serde_json = "1.0"
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 atomicwrites = { version = "0.4", optional = true }
 chrono = { version = "0.4", default-features = false, features = ["clock"], optional = true }
+# Bevy's own windowing library, at the version Bevy uses, named here for one
+# type: the `Icon` a window is given (`src/platform/window_icon.rs`), which
+# Bevy does not re-export. It adds no crate and switches on no feature. If
+# Bevy moves to another winit and this line does not follow, the two `Icon`
+# types differ and the build fails.
+winit = { version = "0.30.13", default-features = false, optional = true }
 uuid = { version = "1.18", features = ["v4"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
