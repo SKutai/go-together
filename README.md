@@ -387,8 +387,9 @@ and testing expectations.
 
 - **A bug** goes in an
   [issue](https://github.com/SKutai/go-together/issues/new/choose), where a
-  form asks for what a fix needs. An idea or a question can go in a blank
-  one.
+  form asks for what a fix needs, which includes the game's version: the
+  title screen shows it in its bottom-left corner. An idea or a question
+  can go in a blank issue.
 - **A suspected vulnerability** is reported privately instead:
   [docs/SECURITY.md](docs/SECURITY.md#reporting-a-vulnerability) says how.
 - **A coding agent** working on a contribution should start from
