@@ -326,7 +326,9 @@ so a change to `Cargo.lock` that does not bring the notices along cannot be
 merged. The script needs Python 3.11 or newer, the pinned `cargo-about`, and
 the crates already downloaded (`cargo fetch --locked`); it reads nothing from
 the network. It took about 20 seconds on an Apple silicon Mac on 2026-12-01,
-nearly all of it `cargo-about` reading the crates.
+nearly all of it `cargo-about` reading the crates, and 40 seconds as a step of
+CI's `web` job, where the file came out byte for byte as that Mac had written
+it.
 
 ### How the file is made
 

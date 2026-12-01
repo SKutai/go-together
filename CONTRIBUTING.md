@@ -277,9 +277,10 @@ building someone else's. It is set on **those steps only** - lifting it to the
 job would drop `-D warnings` from the wasm Clippy and documentation steps that
 need it. All three builds are skipped when the job restores its cache, which
 holds the three binaries. When the cache is new they are what the job waits
-for: on 2026-12-01, the first run after `cargo-deny` joined the job, building
-Trunk took 5 min 8 s and building `cargo-deny` 1 min 58 s, in a job of 15 min
-23 s, and the license check itself took 5 s.
+for: on 2026-12-01, the first run after `cargo-about` joined the job, building
+Trunk took 3 min 33 s, `cargo-deny` 1 min 19 s and `cargo-about` 1 min 17 s,
+in a job of 12 min 34 s. The license check itself took 3 s and the notices
+check 40 s.
 
 ## Architecture and terminology
 
