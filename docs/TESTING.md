@@ -20,8 +20,14 @@ cargo build --locked
 cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings
 python3 tools/generate_marimba.py --check
 python3 tools/check_markdown_links.py
+cargo deny --locked check -D warnings licenses sources
 scripts/build-web.sh
 ```
+
+`cargo deny` is the one command there that tests nothing in this repository:
+it holds the game's dependencies to the licenses and the source that
+`deny.toml` allows, with the pinned tool that
+[CONTRIBUTING.md](../CONTRIBUTING.md#setup) says how to install.
 
 Every configuration is linted the same way, with warnings denied: the Bevy
 client, the headless core alone (`--no-default-features`: no Bevy, no

@@ -581,14 +581,18 @@ trusted download channel.
 - [ ] Both CI jobs pass on the tagged commit: `native` (documentation links,
       formatting, Clippy with warnings denied and tests for both the default
       and `--no-default-features` configurations, private-item rustdoc, `cargo
-      build`, and the generated-audio check) and `web` (WASM Clippy, WASM
-      private-item rustdoc, and `scripts/build-web.sh`). CI runs on a push to
-      `main` and on a pull request; where the commit has no run, start one by
-      hand from the Actions tab's *Run workflow* button.
-- [ ] The advisory scan's latest findings have been read: dispatch
-      `.github/workflows/audit.yml` or run `cargo audit` locally. It gates
-      nothing, so a green CI run says nothing about it; see
-      [SECURITY.md](SECURITY.md#dependencies-and-automation).
+      build`, and the generated-audio check) and `web` (the dependency
+      license and source check, WASM Clippy, WASM private-item rustdoc, and
+      `scripts/build-web.sh`). CI runs on a push to `main` and on a pull
+      request; where the commit has no run, start one by hand from the
+      Actions tab's *Run workflow* button.
+- [ ] The advisory scan's result for the tagged commit has been read:
+      dispatch `.github/workflows/audit.yml` or run
+      `cargo deny --locked check -D warnings advisories` locally. A failure
+      is a finding to settle before publishing, and each entry `deny.toml`
+      lists as accepted is something the release ships with. The scan runs
+      weekly and on no commit, so a green CI run says nothing about it; see
+      [SECURITY.md](SECURITY.md#the-advisory-scan).
 - [ ] Each native executable was built by `scripts/build_native.py`, and
       `dist/` by `scripts/build-web.sh`.
 - [ ] `python3 scripts/machine_paths.py check` passes on every file that will
