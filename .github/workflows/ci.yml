@@ -116,6 +116,11 @@ jobs:
       - name: Verify generated audio
         run: python3 tools/generate_marimba.py --check
 
+      # Needs only Python: the icon files are rendered ahead of time and
+      # committed, and this holds them to their source without rendering.
+      - name: Verify the icon files
+        run: python3 tools/render_icons.py --check
+
       - name: Show disk use
         if: always()
         run: |

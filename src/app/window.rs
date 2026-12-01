@@ -1,5 +1,5 @@
-//! The game's window: how it is made, where and how large it opens, and
-//! fullscreen.
+//! The game's window: how it is made, its icon, where and how large it
+//! opens, and fullscreen.
 //!
 //! # The window
 //!
@@ -15,6 +15,28 @@
 //! lays out smaller than the minimum; winit writes the minimum on the
 //! canvas too, as its CSS `min-width` and `min-height`. Nothing about the
 //! window is remembered from one run to the next.
+//!
+//! # Its icon
+//!
+//! Where the game is what gives a window its icon, which is on Windows and
+//! under X11, [`give_the_window_its_icon`] has the host set it
+//! ([`WindowPlatformConfig::set_window_icon`]): on the first frame winit
+//! has the window, and again whenever the window's scale factor changes,
+//! as it does when the window is moved to a monitor of another density,
+//! since Windows asks for an icon by its size in pixels. A Mac takes the
+//! icon from the application's bundle and a browser from its page, and
+//! there this does nothing.
+//!
+//! It is also set again, twice, [`ICON_REPEATS`] after the first time. In a
+//! slow Windows 11 machine, a virtual one on an Arm host running the x86-64
+//! build under emulation, the title bar showed the icon on every run, and
+//! the taskbar showed it on four runs of eight without the repeats, Windows'
+//! default icon on the other four, and on six of six with them
+//! (2026-12-01). The reading that fits, which nothing here proves: the
+//! taskbar asks a window for its icon as it makes the window's button, a
+//! game that is slow to answer, as this one is in its first frames on a slow
+//! machine, gets the default there instead, and it is not asked again until
+//! it says its icon has changed. Setting the icon is how a window says so.
 //!
 //! # Where it opens
 //!
@@ -243,14 +265,16 @@ pub(crate) fn opening_on(primary: Option<Vec2>, listed: &[Vec2]) -> Option<Openi
     }
 }
 
-/// Places the window as it opens and shows it, and switches fullscreen on
-/// F11 and, on a Mac, Control-Command-F, each where the host leaves it to
-/// the game: the systems of the module docs, in `PreUpdate`.
+/// Places the window as it opens and shows it, gives it its icon, and
+/// switches fullscreen on F11 and, on a Mac, Control-Command-F, each where
+/// the host leaves it to the game: the systems of the module docs, in
+/// `PreUpdate`.
 pub(crate) struct GameWindowPlugin {
     placed_on_a_monitor: bool,
     fullscreen_key: bool,
     fullscreen_chord: bool,
     fullscreen_animates: bool,
+    set_window_icon: Option<fn(Entity, f32) -> bool>,
 }
 
 impl GameWindowPlugin {
@@ -261,12 +285,17 @@ impl GameWindowPlugin {
             fullscreen_key: platform.fullscreen_key,
             fullscreen_chord: platform.fullscreen_chord,
             fullscreen_animates: platform.fullscreen_animates,
+            set_window_icon: platform.set_window_icon,
         }
     }
 }
 
 impl Plugin for GameWindowPlugin {
     fn build(&self, app: &mut App) {
+        if let Some(set) = self.set_window_icon {
+            app.insert_resource(WindowIcon::new(set))
+                .add_systems(PreUpdate, give_the_window_its_icon);
+        }
         if self.placed_on_a_monitor {
             app.init_resource::<WindowOpening>().add_systems(
                 PreUpdate,
@@ -295,6 +324,74 @@ impl Plugin for GameWindowPlugin {
             if self.fullscreen_animates {
                 app.init_resource::<FullscreenHold>();
             }
+        }
+    }
+}
+
+/// How long after the window's icon is first set it is set again: 5 seconds,
+/// and 30, each measured from that first time. The first is for a start
+/// that was slow for a moment, and the second for a machine slow enough to
+/// miss the first. Both are guesses. On the machine the module docs
+/// describe, a trial build that set the icon again 10, 20 and 30 seconds
+/// after the first time showed the game's icon in the taskbar on four runs
+/// of five, the fifth a button that looked like two windows of the game;
+/// these two delays were then put in their place, and showed it on six
+/// runs of six (2026-12-01).
+pub(crate) const ICON_REPEATS: [Duration; 2] = [Duration::from_secs(5), Duration::from_secs(30)];
+
+/// How the host sets the window's icon, and what has been set so far.
+#[derive(Resource, Clone, Copy, Debug)]
+pub(crate) struct WindowIcon {
+    set: fn(Entity, f32) -> bool,
+    /// The scale factor the icon was last set for: `None` until it has been
+    /// set once.
+    set_for: Option<f32>,
+    /// How far into the run it was first set, in real time.
+    first_set: Option<Duration>,
+    /// How many of [`ICON_REPEATS`] have been made.
+    repeats: usize,
+}
+
+impl WindowIcon {
+    fn new(set: fn(Entity, f32) -> bool) -> Self {
+        Self {
+            set,
+            set_for: None,
+            first_set: None,
+            repeats: 0,
+        }
+    }
+}
+
+/// Has the host set the primary window's icon: the first time it can,
+/// whenever the window's scale factor is no longer the one the icon was set
+/// for, and again [`ICON_REPEATS`] after the first time. The host answers
+/// whether there was a window to set it on, and until there is, this asks
+/// again each frame. winit's windows live on the main thread, so this runs
+/// there. Without a clock, as in a test that has none, there are no
+/// repeats.
+fn give_the_window_its_icon(
+    windows: Query<(Entity, &Window), With<PrimaryWindow>>,
+    mut icon: ResMut<WindowIcon>,
+    time: Option<Res<Time<Real>>>,
+    _main_thread: NonSendMarker,
+) {
+    let Ok((entity, window)) = windows.single() else {
+        return;
+    };
+    let scale_factor = window.scale_factor();
+    let now = time.map(|time| time.elapsed());
+    let repeat_due = match (now, icon.first_set, ICON_REPEATS.get(icon.repeats)) {
+        (Some(now), Some(first), Some(after)) => now.saturating_sub(first) >= *after,
+        _ => false,
+    };
+    if (icon.set_for != Some(scale_factor) || repeat_due) && (icon.set)(entity, scale_factor) {
+        icon.set_for = Some(scale_factor);
+        if repeat_due {
+            icon.repeats += 1;
+        }
+        if icon.first_set.is_none() {
+            icon.first_set = now;
         }
     }
 }
@@ -1456,5 +1553,180 @@ mod tests {
                 "{host}"
             );
         }
+    }
+    thread_local! {
+        /// What [`recording_icon`] was asked to set, in order: the window,
+        /// and the scale factor. One list a thread, so one a test.
+        static ICONS_SET: std::cell::RefCell<Vec<(Entity, f32)>> =
+            const { std::cell::RefCell::new(Vec::new()) };
+        /// Whether the host has a window yet, for [`recording_icon`] to
+        /// answer with.
+        static HOST_HAS_THE_WINDOW: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+    }
+
+    /// A host's way of setting the icon that only writes down what it was
+    /// asked, and answers as a host whose window may not exist yet.
+    fn recording_icon(window: Entity, scale_factor: f32) -> bool {
+        if HOST_HAS_THE_WINDOW.get() {
+            ICONS_SET.with_borrow_mut(|set| set.push((window, scale_factor)));
+        }
+        HOST_HAS_THE_WINDOW.get()
+    }
+
+    /// An app with the window plugin and a primary window, on a host that
+    /// sets the icon with [`recording_icon`], before its first frame.
+    fn icon_app() -> (App, Entity) {
+        ICONS_SET.with_borrow_mut(Vec::clear);
+        HOST_HAS_THE_WINDOW.set(true);
+        let platform = WindowPlatformConfig {
+            set_window_icon: Some(recording_icon),
+            ..browser_window_platform_config(None)
+        };
+        let mut app = App::new();
+        app.init_resource::<Time<Real>>()
+            .add_plugins(GameWindowPlugin::new(&platform));
+        let window = app
+            .world_mut()
+            .spawn((primary_window(&platform), PrimaryWindow))
+            .id();
+        (app, window)
+    }
+
+    fn icons_set() -> Vec<(Entity, f32)> {
+        ICONS_SET.with_borrow(Vec::clone)
+    }
+
+    #[test]
+    fn the_window_is_given_its_icon_once_and_again_when_its_scale_changes() {
+        let (mut app, window) = icon_app();
+        app.update();
+        app.update();
+        app.update();
+        assert_eq!(
+            icons_set(),
+            [(window, 1.0)],
+            "set on the first frame, and not again while nothing changes"
+        );
+
+        // Moved to a monitor of twice the density: Windows now wants its
+        // icons at twice the size.
+        app.world_mut()
+            .get_mut::<Window>(window)
+            .expect("the primary window")
+            .resolution
+            .set_scale_factor(2.0);
+        app.update();
+        app.update();
+        assert_eq!(icons_set(), [(window, 1.0), (window, 2.0)]);
+    }
+
+    #[test]
+    fn the_icon_is_set_twice_more_for_a_taskbar_that_gave_up_asking() {
+        let (mut app, window) = icon_app();
+        app.update();
+        assert_eq!(icons_set(), [(window, 1.0)]);
+
+        // Short of the first repeat, nothing; at it, once, however many
+        // frames pass there.
+        wait(&mut app, ICON_REPEATS[0] - Duration::from_millis(1));
+        app.update();
+        assert_eq!(icons_set().len(), 1);
+        wait(&mut app, Duration::from_millis(1));
+        app.update();
+        app.update();
+        assert_eq!(icons_set(), [(window, 1.0); 2]);
+
+        // The second is measured from the first setting, not from the
+        // first repeat.
+        wait(&mut app, ICON_REPEATS[1] - ICON_REPEATS[0]);
+        app.update();
+        app.update();
+        assert_eq!(icons_set(), [(window, 1.0); 3]);
+
+        // And then no more.
+        wait(&mut app, Duration::from_secs(3600));
+        app.update();
+        app.update();
+        assert_eq!(icons_set().len(), 3);
+    }
+
+    #[test]
+    fn the_repeats_are_measured_from_the_first_setting_not_from_the_start() {
+        // The host has no window until well into the run, later than both
+        // delays, so a repeat counted from the start would be due at once.
+        let (mut app, window) = icon_app();
+        HOST_HAS_THE_WINDOW.set(false);
+        let late = ICON_REPEATS[1] + Duration::from_secs(60);
+        wait(&mut app, late);
+        app.update();
+        assert_eq!(icons_set(), []);
+
+        HOST_HAS_THE_WINDOW.set(true);
+        app.update();
+        app.update();
+        app.update();
+        assert_eq!(icons_set(), [(window, 1.0)], "set once, and no repeat yet");
+        assert_eq!(app.world().resource::<WindowIcon>().first_set, Some(late));
+
+        wait(&mut app, ICON_REPEATS[0] - Duration::from_millis(1));
+        app.update();
+        assert_eq!(icons_set().len(), 1, "a moment short of the first delay");
+        wait(&mut app, Duration::from_millis(1));
+        app.update();
+        assert_eq!(icons_set().len(), 2, "the first delay after the setting");
+    }
+
+    #[test]
+    fn a_repeat_waits_for_the_host_as_the_first_setting_does() {
+        let (mut app, window) = icon_app();
+        app.update();
+        HOST_HAS_THE_WINDOW.set(false);
+        wait(&mut app, ICON_REPEATS[0]);
+        app.update();
+        app.update();
+        assert_eq!(icons_set().len(), 1, "due, and nothing to set it on");
+
+        HOST_HAS_THE_WINDOW.set(true);
+        app.update();
+        app.update();
+        assert_eq!(icons_set(), [(window, 1.0); 2], "made once the host can");
+    }
+
+    #[test]
+    fn the_icon_waits_for_the_host_to_have_the_window() {
+        let (mut app, window) = icon_app();
+        HOST_HAS_THE_WINDOW.set(false);
+        app.update();
+        app.update();
+        assert_eq!(icons_set(), [], "nothing to set it on yet");
+        assert_eq!(
+            app.world().resource::<WindowIcon>().set_for,
+            None,
+            "and so it is still to be set"
+        );
+
+        HOST_HAS_THE_WINDOW.set(true);
+        app.update();
+        app.update();
+        assert_eq!(icons_set(), [(window, 1.0)]);
+    }
+
+    #[test]
+    fn a_host_that_takes_its_icon_from_elsewhere_is_left_alone() {
+        // A browser, whose icon is its page's, and a Mac, whose icon is the
+        // application bundle's, name no way to set one.
+        let platform = browser_window_platform_config(None);
+        assert!(platform.set_window_icon.is_none());
+        let mut app = App::new();
+        app.add_plugins(GameWindowPlugin::new(&platform));
+        app.world_mut()
+            .spawn((primary_window(&platform), PrimaryWindow));
+        app.update();
+        assert!(!app.world().contains_resource::<WindowIcon>());
+        assert_eq!(
+            window_platform_config().set_window_icon.is_none(),
+            cfg!(target_os = "macos"),
+            "of the desktops, only a Mac"
+        );
     }
 }

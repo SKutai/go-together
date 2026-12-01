@@ -2,3 +2,9 @@
 # writes (LF line endings), so they must check out identically on every
 # platform - see tests/fixtures/replays/README.md.
 tests/fixtures/replays/*.json text eol=lf
+# The icon's source is held to a checksum (tools/render_icons.py --check), so
+# it must check out as the same bytes on every platform.
+icons/go-together.svg text eol=lf
+# Raw pixels, with no header to say that they are not text: a byte among
+# them that looks like a line ending must never be converted.
+icons/window/*.rgba binary
