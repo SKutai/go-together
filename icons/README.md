@@ -18,15 +18,23 @@ with the rest of the project under the repository's
 | File | What it holds | What uses it |
 | --- | --- | --- |
 | `go-together.svg` | The source: twelve drawings, described in a comment at its top | `tools/render_icons.py` |
-| `png/go-together-<size>.png` | The full square at 16, 20, 24, 32, 40, 48, 64, 128, 256 and 512 pixels | Everything below is made from these; a Linux desktop entry will want them too |
+| `png/go-together-<size>.png` | The full square at 16, 20, 24, 32, 40, 48, 64, 128, 256 and 512 pixels | The window's pixels, the favicon and the `.ico` are made from these; a Linux desktop entry will want them too |
 | `window/go-together-<size>.rgba` | The same pictures up to 128 pixels as raw pixels: four bytes each, red, green, blue and alpha, rows from the top | Compiled into the game, which sets its window's icon from them on Windows and under X11 (`src/platform/window_icon.rs`) |
 | `../web/favicon.ico` | 16, 32 and 48 pixels | The browser page, `index.html` |
 | `go-together.ico` | 16, 20, 24, 32, 40, 48, 64 and 256 pixels | Nothing yet: it is for the Windows executable |
-| `go-together.icns` | A Mac's shape at 16, 32, 64, 128, 256, 512 and 1024 pixels | Nothing yet: it is for the macOS application bundle |
+| `go-together.icns` | A Mac's shape at 16, 32, 64, 128, 256, 512 and 1024 pixels, from renders of its own that are kept in no other file | Nothing yet: it is for the macOS application bundle |
 | `manifest.json` | The SHA-256 of the SVG and of every rendered file | `tools/render_icons.py --check` |
 
 The [distribution guide](../docs/DISTRIBUTION.md#icons) says what is still
-to do before the last two are used, and what a Linux package needs.
+to do before the `.ico` and the `.icns` are used, and what a Linux package
+needs.
+
+"The full square" means that the artwork reaches all four edges, where a
+Mac's shape stands inside a margin. Its corners are still rounded, by about
+a tenth of the side, so the very corners are not opaque in any of these
+files, the window's pixels, the two `.ico` files and the favicon included:
+the corner pixel is partly clear from 16 to 32 pixels and wholly clear from
+40 up.
 
 ## Why there are twelve drawings
 
@@ -42,6 +50,11 @@ whole pixels wide and centred on its stones. The grain of the board is left
 out below 128 pixels, where it would only be noise. From 128 pixels up, one
 detailed drawing serves every size.
 
+That makes eight drawings of the full square: the detailed one, and one
+fitted to each of 64, 48, 40, 32, 24, 20 and 16 pixels. The other four are
+a Mac's shape, below: a detailed one, and one fitted to each of 64, 32 and
+16 pixels, the three small sizes an `.icns` holds.
+
 The three stones and the board are four steps of lightness, so that the
 stones stay apart without colour. Measured in the rendered PNGs on
 2026-12-01, at each stone's centre and on bare board, by WCAG's
@@ -55,10 +68,13 @@ carries its edge.
 ## A Mac's shape
 
 `go-together.icns` holds the same artwork inside a rounded square with a
-margin and a soft shadow, where the other files fill their square. The tile
-is 824 pixels across in a 1024-pixel canvas with corners of radius 185, the
-size and corner radius of Apple's template for an application's icon from
-macOS 11 on, and 14 and 28 pixels across in the 16- and 32-pixel images.
+margin, where the other files fill their square. The tile is 824 pixels
+across in a 1024-pixel canvas with corners of radius 185, the size and
+corner radius of Apple's template for an application's icon from macOS 11
+on. In the three fitted drawings it is 56 pixels across of 64, 28 of 32 and
+14 of 16. A soft shadow lies under the tile in the detailed drawing, and a
+plain darker edge below it at 64 and 32 pixels; at 16 there is no room for
+one, and none is drawn.
 
 It is a plain rounded rectangle, which is close to the continuous curve
 Apple draws its own corners with and is not that curve, and it is one flat
@@ -84,11 +100,13 @@ Change the SVG and the rendered files in the same pull request. `--check`
 is one of the [required checks](../CONTRIBUTING.md#required-checks) and
 needs only Python: it fails if the SVG has changed since the files were
 rendered, if a rendered file has changed since, if a file made from a PNG
-no longer matches it, or if a PNG carries anything but its picture, such as
-the renderer's name, a time or a comment. Because a renderer's output
-differs from one machine to the next, it compares checksums and does not
-render again; the script's own documentation says how the pieces hold each
-other.
+no longer matches it, if a PNG carries anything but its picture, such as
+the renderer's name, a time or a comment, or if a file the script did not
+render stands in `png/` or `window/`. A file whose name begins with a dot
+is passed over there, since a file manager leaves its own when a folder is
+opened. Because a renderer's output differs from one machine to the next,
+it compares checksums and does not render again; the script's own
+documentation says how the pieces hold each other.
 
 A file here is published as it is, so nothing in one may say where it was
 made. Besides `--check`, run

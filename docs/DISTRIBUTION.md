@@ -400,7 +400,7 @@ Under X11 it is one 64-pixel image that each panel and switcher scales: on
 carried a 64 by 64 `_NET_WM_ICON` whose pixels were the compiled-in
 image's, read back with `xprop`. No desktop's panel was looked at. A
 Mac and a Wayland desktop take a window's icon from elsewhere, below, and
-show none of the game's until that exists.
+show none of the game's until the packaging there is done.
 
 **Ready, not yet used:**
 
@@ -430,9 +430,17 @@ show none of the game's until that exists.
 - **`icons/png/`, for a Linux desktop entry.** Install
   `go-together-<size>.png` as
   `share/icons/hicolor/<size>x<size>/apps/go-together.png` for each size a
-  package carries, beside a `.desktop` file with `Icon=go-together`. A
-  Wayland desktop finds a window's icon through that entry and no other
-  way.
+  package carries, beside a `.desktop` file with `Icon=go-together`. That
+  is not yet enough for the window to wear it. A desktop finds the entry
+  for a window by the window's own name, which has to equal the entry's
+  file name without `.desktop`, and the game's window has none: it is
+  Bevy's `Window::name`, which becomes the Wayland application ID and
+  X11's `WM_CLASS`, and `primary_window` does not set it. Setting it to
+  match the entry is a change for the packaging work, with the entry, and
+  not for this one. For this game as it is built, that entry is the only
+  way a Wayland desktop shows its icon: Wayland has a protocol by which a
+  window hands over an icon of its own, `xdg-toplevel-icon`, and winit does
+  not use it.
 
 ## HTML5 build for itch.io
 

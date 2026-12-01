@@ -590,9 +590,9 @@ application's bundle, a browser from its page. `app::window` calls it on the
 first frame winit has the window, again whenever the scale factor changes,
 since Windows asks for a small and a large icon by their size in pixels, and
 twice more, 5 and 30 seconds after the first time
-(`app::window::ICON_REPEATS`): on a slow machine the Windows taskbar showed
-its own default icon on half the runs without those two, and on none with
-them. It knows nothing else about the icon. The
+(`app::window::ICON_REPEATS`): on a slow Windows 11 machine on 2026-12-01
+the taskbar showed its own default icon on four runs of eight without those
+two, and on none of six with them. It knows nothing else about the icon. The
 function itself is `platform::window_icon`'s: the images, rendered ahead of
 time from `icons/go-together.svg` and compiled in as raw pixels so that nothing
 decodes one, the choice of an image for a size, and the call into winit, which
