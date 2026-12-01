@@ -241,6 +241,11 @@ tree would fail a required job; it has never failed. The hardening, if it
 ever does, is `env: RUSTFLAGS: ''` on **that step only** - lifting it to the
 job would drop `-D warnings` from the wasm Clippy and documentation steps
 that need it. The `cargo-deny` step has had that hardening from the start.
+Both builds are skipped when the job restores its cache, which holds the
+two binaries. When the cache is new they are what the job waits for: on
+2026-12-01, the first run after `cargo-deny` joined the job, building Trunk
+took 5 min 8 s and building `cargo-deny` 1 min 58 s, in a job of 15 min
+23 s, and the license check itself took 5 s.
 
 ## Architecture and terminology
 
