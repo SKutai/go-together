@@ -193,56 +193,185 @@ publishing. The checked-in build does not enable an automatically downloaded
 WebAssembly optimizer; adding a native build tool requires an immutable source
 and verified checksum.
 
+`cargo-deny`, which makes the two dependency checks described below, is fixed at
+version 0.22.2 in both workflows that run it. Nothing it produces goes into a
+build, but a required check rests on it, so it is held to the same bar. Each
+workflow installs it with `cargo install cargo-deny --locked --version 0.22.2`,
+which builds it from source and downloads no prebuilt binary: crates.io never
+lets a published version be replaced, Cargo verifies each crate it downloads
+against the checksum the registry records for it, and `--locked` holds the
+tool's own dependencies to the versions and checksums in the lockfile published
+inside the crate. Read the tool's changelog before changing the version, and
+change it everywhere this repository names it: 0.22.0, for one, narrowed what
+the advisory check reports unless it is told otherwise.
+
 **Rust dependency updates are not automated.** Dependabot's only configured
 ecosystem is `github-actions` (`.github/dependabot.yml`); crates.io
 dependency version bumps must be proposed manually. `cargo tree --duplicates`
 is a useful manual check for divergent transitive versions before adopting a
 new dependency. Every duplicate in `Cargo.lock` today is transitive, mostly
 Bevy-graph and platform-specific noise; none of this project's own direct
-dependencies appears there at two versions. No license-policy tool
-(`cargo-deny` or similar) is configured; this project's own license is MIT
-and its direct dependencies are drawn from the ordinary, permissively
-licensed Rust/Bevy ecosystem, but no automated check enforces that today.
+dependencies appears there at two versions.
 
-`cargo audit` runs from `.github/workflows/audit.yml` (installed via
-`cargo install cargo-audit --locked --version 0.22.2`, cached on that pinned
-version the way Trunk is in `ci.yml`'s `web` job), scanning `Cargo.lock`
-against the RustSec advisory database. The scan and the install that precedes
-it are both `continue-on-error: true`, so neither can turn a run red: a newly
-published advisory in a transitive dependency with no available fix yet is not
-a statement about this repository's code. The advisory set moves with the
-RustSec database and `Cargo.lock` independently of this repository, so that
-workflow's log is the live answer and a maintainer can run `cargo audit`
-locally at any time for the current, authoritative result.
+### Dependency licenses and sources
 
-It runs **weekly, and on manual dispatch** - never on a push or a pull
-request. Nothing gates on it, so running it per commit would spend a third
-runner on every push to produce a log nobody is required to read, and the
+A download of the game contains the compiled code of every crate it is built
+from, so a dependency is something the project redistributes and not only
+something it names. Each one therefore has to be under a license that has been
+read and accepted. `cargo-deny` enforces that from [`deny.toml`](../deny.toml):
+`cargo deny --locked check -D warnings licenses sources` is one of the [required
+checks](../CONTRIBUTING.md#required-checks) and a step of CI's `web` job, so a
+pull request that brings in a crate under any other license cannot be merged.
+
+Eight licenses are allowed. All are permissive: each lets a crate be
+redistributed inside a compiled game, under whatever license the game itself
+has, and none puts a condition on the game's own code. What each asks of a copy
+in a download, as this project reads it, and which crates are the reason it is
+on the list (2026-11-30):
+
+| License | What it asks of a compiled copy | Needed by |
+| --- | --- | --- |
+| MIT | The crate's copyright notice and the license text go with the copy. | Nearly every crate offers this or Apache-2.0, most of them both; 67 offer MIT alone. |
+| Apache-2.0 | A copy of the license goes with it, and so does the content of the crate's `NOTICE` file where it has one. | 14 crates offer nothing else. |
+| BSD-2-Clause | The copyright notice, the conditions and the disclaimer are reproduced in what accompanies the copy. | `arrayref` |
+| BSD-3-Clause | The same, and the authors' names are not used to endorse the game. | `tiny-skia`, `tiny-skia-path` |
+| ISC | The copyright and permission notice go with the copy. | `inotify`, `inotify-sys`, `libloading` |
+| Zlib | Nothing in a compiled copy, beyond not claiming to have written the crate; changed source has to be marked as changed. | `const_panic`, `foldhash`, `slotmap`, `typewit` |
+| Unicode-3.0 | The copyright and permission notice go with the copy or with its documentation. | The eleven ICU4X crates (`icu_*`), the eleven crates they are built on, and `unicode-ident` |
+| MIT-0 | Nothing: it is MIT without the notice condition. | `encase`, `encase_derive`, `encase_derive_impl` |
+
+The list is as short as the builds allow, because a shorter list catches more.
+Unlicense, CC0-1.0, 0BSD and the LLVM exception to Apache-2.0 all occur in the
+graph, but only as an alternative to MIT or Apache-2.0, so no crate needs them.
+BSL-1.0 is the license of two crates in `Cargo.lock` (`clipboard-win` and
+`error-code`) that none of the builds compiles. An allowed license that no crate
+needs any longer is an error too, so that the list stays a true account of what
+the builds need. Adding a license changes what every download has to carry,
+which makes it the project owner's decision; `deny.toml` says how to propose
+one.
+
+The check reads the builds the game ships for, not all of `Cargo.lock`: the
+browser build, macOS on Apple silicon and Intel, Linux, and Windows under both
+of its toolchains, so that a package built with either holds nothing unchecked.
+A crate that only some other platform would compile, or that sits behind a Bevy
+feature the game leaves off, is in the lockfile and in no download, and is not
+this check's business. Within those builds it reads everything: the crates
+compiled into the game, the ones its build scripts and procedural macros use,
+and the tests' own, which all pass under the same eight. On 2026-11-30 the six
+builds were made from 454 crates between them, and the check read 481 from
+crates.io, or 482 with the game's own crate: those 454, 21 more that only build
+scripts or tests use, and six that no build compiles, because the tool weighs
+each dependency against the six targets together where Cargo resolves each build
+alone. It reads a little more than is built, never less.
+
+Two limits are worth knowing. The check takes each crate's license from what its
+manifest declares, which all of them do, and does not look at what a crate
+bundles: `sctk-adwaita`, which draws window title bars in the Linux build,
+declares MIT and embeds a fallback font, Cantarell, that is under the SIL Open
+Font License 1.1. And it establishes which licenses apply to a build without
+putting their notices into one. `scripts/build-web.sh` copies the game's own
+`LICENSE` into `dist/` and nothing yet collects the dependencies' notices, which
+most of the licenses above ask a download to carry.
+
+The same command refuses a dependency from anywhere but crates.io. A version
+published there can be withdrawn but never replaced, and Cargo checks each
+download against the checksum in `Cargo.lock`; a git repository or another
+registry gives neither assurance by itself, so either is an error rather than a
+warning. All 586 crates in `Cargo.lock` came from crates.io on 2026-11-30.
+
+### The advisory scan
+
+`cargo deny --locked check -D warnings advisories` runs from
+`.github/workflows/audit.yml`, with the same pinned `cargo-deny`, and reads the
+same six builds against the RustSec advisory database. It fails on any advisory
+that applies to one of their crates - a vulnerability, or one of RustSec's three
+informational classes: a notice, a crate listed as unmaintained, or one listed
+as unsound - and on a version that has been yanked from crates.io, unless
+`deny.toml` lists that finding as accepted with the reason for accepting it. The
+tool reports a notice for the whole graph whatever it is told, and the
+unmaintained and unsound classes for direct dependencies only unless told
+otherwise; `deny.toml` asks for the whole graph, because a download contains the
+transitive crates as surely as the direct ones.
+
+**A new finding turns that run red**, by the owner's decision of 2026-11-30.
+Before then the scan and the install that precedes it were both
+`continue-on-error`, so that a run was green whatever it found, on the reasoning
+that a newly published advisory in a transitive dependency is not a statement
+about this repository's code. That reasoning still decides where the scan runs,
+below. What it cost was that a green run told nobody anything: on 2026-11-30 the
+weekly run was green and listed 14 warnings, two of them for yanked versions,
+while this document still named the single finding recorded when the scan was
+added. Once the game is downloaded, an advisory in something a download contains
+is worth hearing about, and a failed scheduled run is one GitHub sends a
+notification for.
+
+A run that could not do its work fails as well, so that a scan that did not
+happen cannot pass for a clean one. The tool's install is not guarded, and the
+scan denies warnings, which is what the tool gives when it cannot tell whether a
+version was yanked. An accepted finding that no longer applies fails the scan,
+and so does one that has since gained a fix the game could take: the list of
+what is accepted stays a list of what is still true.
+
+It runs **weekly, and on manual dispatch** - never on a push or a pull request,
+and it is not one of the required checks. A new advisory is not a statement
+about the change in front of a reviewer, so it should not block one, and the
 advisory database moves on its own timeline rather than with this repository's
-commits. A weekly answer is as current as a per-push one in every way that
-matters, and the Actions tab's *Run workflow* button is there for when it is
-not.
+commits, so a weekly answer is as current as a per-push one in every way that
+matters. The Actions tab's *Run workflow* button is there for when it is not.
+The command above, run on a contributor's own machine, answers for advisories,
+since the tool fetches the advisory database on every run. For yanked versions
+its answer is only as fresh as that machine's copy of the registry index, for
+the reason the paragraph on the workflow's cache gives below; run with
+`CARGO_HOME` set to an empty folder, it answers as the workflow does.
 
-It also runs on a runner of its own. `cargo install cargo-audit` compiles
-`rustls` and `aws-lc-rs` in release mode, and as the last step of `native`, on
-a runner that had already built Bevy with full debug information, built
-documentation and run the whole test suite, that exhausted the disk in
-September 2026. The install is guarded as well as the scan because a guard on
-the scan alone is never reached when the install fails first, and the check
-meant to be informational is then what fails the run. A fresh runner removes
-the disk pressure rather than masking it. `native` no longer builds debug
-information, and the room it saves is margin for its own growth, not space
-for an unrelated tool; see
-[CONTRIBUTING.md](../CONTRIBUTING.md#required-checks). The job also sets
-`RUSTFLAGS` empty: `-D warnings` is a rule about this repository's own code
-and has no business denying warnings in a third-party tool's dependency tree.
+It also runs on a runner of its own. A scheduled scan has no commit's job to
+ride on in any case; and in September 2026, when the scan was `cargo audit` and
+the last step of the `native` job, building that tool on a runner that had
+already built Bevy with full debug information, built documentation and run the
+whole test suite exhausted the disk. `native` no longer builds debug
+information, and the room that saves is margin for its own growth, not space for
+an unrelated tool; see [CONTRIBUTING.md](../CONTRIBUTING.md#required-checks).
+That is also why the license check's install is a step of `web` and not of
+`native`. Both jobs that install the tool set `RUSTFLAGS` empty for it:
+`-D warnings` is a rule about this repository's own code and has no business
+denying warnings in a third-party tool's dependency tree.
 
-The one finding recorded when this scan was added was an informational
-"unmaintained" warning (not a vulnerability) for
-`ttf-parser`, a transitive dependency of Bevy's text-rendering stack
-(`RUSTSEC-2026-0192`) - outside this project's control to fix directly, since
-it would require an upstream Bevy dependency change, and noted here rather
-than suppressed.
+Unlike `web`, the scan's workflow does not cache Cargo's registry, only the
+tool. `cargo-deny` learns that a version was yanked from Cargo's local copy of
+the registry index, and Cargo refreshes an entry there only for a crate it has
+to download. A registry restored from a cache has nothing left to download, so
+every later run would read the index as it stood when the cache was saved and
+would never see a version yanked since.
+
+The scan replaced `cargo audit`, which read the same database but not the same
+crates: every crate in `Cargo.lock`, whatever platform it was for. Most of what
+that tool listed on 2026-11-30 was in crates no build of the game compiles, nine
+"unsound" advisories for `heapless` among them, and the scan no longer reports
+those.
+
+What a red run cannot do is reach someone who is not listening. GitHub notifies
+one person about a scheduled workflow, the one who created it or last changed
+its schedule, and only as their own notification settings allow; and it stops
+running scheduled workflows in a public repository that has seen no activity for
+60 days. So the [release checklist](DISTRIBUTION.md#release-testing-checklist)
+still asks for the scan's latest result to be read, whatever color the last run
+was.
+
+What is accepted is in `deny.toml`, each entry with its reason, and accepting a
+finding is the project owner's decision. There are two entries (2026-11-30),
+both of them "unmaintained" advisories that report no flaw:
+
+- `ttf-parser`, `RUSTSEC-2026-0192`. The crate is in the Linux build alone,
+  through `winit`, which draws a window's title bar itself on a Wayland desktop
+  that provides none and reads a font with it to letter the title; replacing it
+  is a change for `winit` or the crates between.
+- `chrono`, `RUSTSEC-2026-0543`, accepted until 2027-03-01, after which the scan
+  reports it again. It is the game's own dependency in the native builds, where
+  `src/platform/native.rs` uses it for two things: to read the clock when a
+  Match starts and ends, which is the time its Replay records, and to show a
+  Replay's time in the player's own time zone. There is no newer version to move
+  to. Replacing it is a change to that file and its tests, planned as a change
+  of its own.
 
 ## Reporting a vulnerability
 
