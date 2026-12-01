@@ -4,11 +4,11 @@
 //! filesystem or browser APIs. Native builds select atomic files beneath the
 //! platform application-data directory; WASM builds select versioned,
 //! namespaced browser storage. The same split owns the few other host-specific
-//! concerns - the wall clock, the asset root, the window configuration, the
-//! settings-location sentence the Settings screen shows, and whether the host
-//! asks for reduced motion - so `settings`, `replay_library`, `gameplay`,
-//! `ui`, and `app` stay platform-neutral, reaching the host only through
-//! this module. [`crate::replay`] is more than
+//! concerns - the wall clock, the asset root, the window configuration and the
+//! window's icon, the settings-location sentence the Settings screen shows,
+//! and whether the host asks for reduced motion - so `settings`,
+//! `replay_library`, `gameplay`, `ui`, and `app` stay platform-neutral,
+//! reaching the host only through this module. [`crate::replay`] is more than
 //! platform-neutral: it is headless core and never sees this module at all -
 //! it defines the format and the validation these adapters must satisfy, and
 //! they depend on it.
@@ -20,8 +20,12 @@ mod browser_storage;
 mod native;
 #[cfg(target_arch = "wasm32")]
 mod web;
+#[cfg(not(target_arch = "wasm32"))]
+mod window_icon;
 
 use std::fmt;
+
+use bevy::prelude::Entity;
 
 use crate::replay::{Replay, ReplayError};
 use crate::replay_library::ReplayCatalogEntry;
@@ -109,6 +113,13 @@ pub(crate) struct WindowPlatformConfig {
     /// drops (`crate::app::window` says how this was seen). Elsewhere the
     /// switch is immediate, and every press acts at once.
     pub(crate) fullscreen_animates: bool,
+    /// How the window is given its icon, where the game is what gives it
+    /// one: a function that sets the icon of the window an entity names for
+    /// the scale factor that window is drawn at, and answers whether there
+    /// was such a window yet. It is the game's to do on Windows and under
+    /// X11. `None` where the host takes the icon from elsewhere: a Mac from
+    /// the application's bundle, and a browser from its page.
+    pub(crate) set_window_icon: Option<fn(Entity, f32) -> bool>,
 }
 
 /// The browser adapter's window: drawn into the page's `#go-together`
@@ -130,6 +141,7 @@ pub(crate) fn browser_window_platform_config(
         fullscreen_key: false,
         fullscreen_chord: false,
         fullscreen_animates: false,
+        set_window_icon: None,
     }
 }
 

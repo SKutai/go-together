@@ -86,6 +86,7 @@ RUSTDOCFLAGS='-D warnings' cargo doc --locked --target wasm32-unknown-unknown --
 cargo build --locked
 cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings
 python3 tools/generate_marimba.py --check
+python3 tools/render_icons.py --check
 python3 tools/check_markdown_links.py
 scripts/build-web.sh
 ```
@@ -167,7 +168,7 @@ or audio. Confirm that the Home screen opens and that the terminal reports no
 asset errors.
 
 The package list in Setup above is enough to *build* the client but not to
-*run* it, which is easy to miss because every one of the twelve required
+*run* it, which is easy to miss because every one of the thirteen required
 checks passes without the difference. On a bare Debian or Ubuntu machine
 `cargo run` needs two more: `libxkbcommon-x11-0`, without which startup
 panics with "Library libxkbcommon-x11.so could not be loaded", and a Vulkan
@@ -377,9 +378,10 @@ Browser values are attacker-controlled input just like native JSON files.
 Bevy canvas. Keep scripts and styles external and local, preserve
 `public_url = "./"`, and do not add CDNs, analytics, a PWA manifest, or a service
 worker. `scripts/build-web.sh` must leave a self-contained `dist/` with
-`index.html`, root JavaScript/WebAssembly, `assets/`, `web/`, and a copy of
-`LICENSE` (`scripts/verify_web_build.py` checks for each of these); it must
-never upload or publish. No file in `dist/` may hold a path of the machine
+`index.html`, root JavaScript/WebAssembly, `assets/`, `web/` with the page's
+icon in it, and a copy of `LICENSE` (`scripts/verify_web_build.py` checks for
+each of these, and that the page names its icon); it must never upload or
+publish. No file in `dist/` may hold a path of the machine
 that built it, which the same verification checks: see
 [If the check reports a path](docs/DISTRIBUTION.md#if-the-check-reports-a-path)
 if it reports one.
@@ -410,6 +412,31 @@ headless core, and a `GameCue` variant's `snake_case` name is part of the
 Replay format from schema v3 on, so variants are never renamed or reordered -
 and the mapping from cues to notes in `src/audio.rs`; Replays store semantic
 Game cues rather than raw sample paths.
+
+## Updating the icon
+
+The icon is drawn in `icons/go-together.svg`, and every other icon file -
+the PNGs, the two `.ico` files, the `.icns` and the raw pixels the game
+compiles in for its window - is rendered from it by `tools/render_icons.py`
+and committed. [`icons/README.md`](icons/README.md) says what each file is
+for, why each small size has a drawing of its own, and where the artwork
+comes from.
+
+```sh
+python3 tools/render_icons.py
+python3 tools/render_icons.py --check
+python3 scripts/machine_paths.py check icons web/favicon.ico
+cargo test window_icon
+```
+
+Rendering needs Inkscape 1.x and is not a build step: the game builds from
+the committed files. Change the SVG and the rendered files in the same pull
+request, and never edit a rendered file by hand; `--check`, which needs
+only Python, fails on either. A renderer's output differs between machines
+and versions, so expect every rendered file to change when you render, not
+only the size you worked on, and look at the small sizes enlarged before
+committing them: at 16 pixels a stone is seven pixels across, and the rule
+the icon was drawn to is that all three stay visible.
 
 ## Testing expectations
 

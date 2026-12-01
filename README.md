@@ -201,6 +201,7 @@ RUSTDOCFLAGS='-D warnings' cargo doc --locked --target wasm32-unknown-unknown --
 cargo build --locked
 cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings
 python3 tools/generate_marimba.py --check
+python3 tools/render_icons.py --check
 python3 tools/check_markdown_links.py
 scripts/build-web.sh
 ```
@@ -253,6 +254,8 @@ compiles only the core - no rendering, windowing, audio, or storage backend.
 | `tests/fixtures/replays/` | Literal on-disk Replays, one per schema version plus richer shapes, pinned to the builders that produced them | - |
 | `assets/audio/` | Committed original marimba WAV files and provenance | - |
 | `tools/generate_marimba.py` | Deterministic audio generator and `--check` mode | - |
+| `icons/` | The icon: its SVG source, the files rendered from it for each platform, and their origin | - |
+| `tools/render_icons.py` | Renders the icon files from the SVG, and holds them to it in `--check` mode | - |
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the headless/client
 boundary, plugin composition, state flow, dependency direction, and safe
@@ -302,6 +305,8 @@ you read individual systems.
   `src/settings/schema.rs` with a new migration in `src/settings/compat.rs`.
 - **Change sounds:** map semantic cues in `src/audio.rs` and regenerate original
   samples with `tools/generate_marimba.py`.
+- **Change the icon:** edit `icons/go-together.svg` and render every icon
+  file again with `tools/render_icons.py`.
 - **Add a screen:** add an `AppScreen` variant in `src/app/mod.rs`, create a
   focused plugin under `src/ui/`, and tag each independently spawned root with
   `DespawnOnExit(that screen)` - Bevy's own built-in state-scoped despawn.

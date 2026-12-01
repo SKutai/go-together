@@ -370,7 +370,8 @@ reads into it and fails on an owner's name as it does on a path. See
 
 Platform finishing remains future work:
 
-- **macOS:** package an `.app`, sign its nested code and bundle with a Developer
+- **macOS:** package an `.app` with `icons/go-together.icns` as its icon (see
+  [Icons](#icons)), sign its nested code and bundle with a Developer
   ID certificate, submit it to Apple notarization, staple the ticket, and test
   Gatekeeper on a clean machine. Asset resolution looks for `assets/` only in
   the directory holding the executable (`src/platform/native.rs`), so an `.app`
@@ -378,16 +379,96 @@ Platform finishing remains future work:
   under the conventional `Contents/Resources/`, unless that resolution is first
   taught about bundle layouts. A universal build requires both macOS targets
   and a tested universal executable.
-- **Windows:** sign the executable and final installer/archive with an
+- **Windows:** give the executable `icons/go-together.ico` as its icon (see
+  [Icons](#icons)), then sign the executable and final installer/archive with an
   Authenticode certificate and timestamp the signature. Test SmartScreen and
   launch from a standard user account.
 - **Linux:** preserve the executable bit (`chmod 755 go-together`), state the
   supported distribution/runtime assumptions, and test the archive after
-  extraction. Packaging as AppImage, Flatpak, or distribution packages would be
+  extraction. A desktop entry and the icons it names (see [Icons](#icons)),
+  and packaging as AppImage, Flatpak, or distribution packages, would be
   separate future work.
 
 Do not describe a native package as signed or notarized until the final,
 downloadable bytes have been verified.
+
+## Icons
+
+The icon is drawn once, in `icons/go-together.svg`, and
+`tools/render_icons.py` renders every file a platform wants from it;
+[`icons/README.md`](../icons/README.md) lists them and says how they are
+checked. Two are in use, and three wait for packaging that does not exist
+yet.
+
+**In use: the browser page.** `index.html` names `web/favicon.ico`, which
+holds the icon at 16, 32 and 48 pixels. Trunk copies it into `dist/web/`
+with the rest of `web/`, `scripts/verify_web_build.py` fails a distribution
+that lacks it or a page that does not name it, and the page's Content
+Security Policy needed no change, since it already allows an image from the
+page's own origin. A browser shows the icon of the page in its tab, not of
+a frame inside that page: on itch.io the tab keeps itch.io's icon, and the
+game's shows where `index.html` is opened on its own.
+
+**In use: the window, on Windows and under X11.** The game sets its own
+window's icon there, from pixels compiled into the executable
+(`src/platform/window_icon.rs`), so a package carries nothing extra for it.
+On Windows that is the title bar's icon and the running game's taskbar
+button and Alt-Tab entry, each at the size the monitor's scale asks for.
+On 2026-12-01, in a Windows 11 virtual machine at a scale of 200%, the
+title bar showed the 32-pixel image and the taskbar the 64-pixel one on six
+runs of six. The Alt-Tab list was not looked at. That machine is a slow
+one, on an Arm host and running the x86-64 build under emulation, and there
+the taskbar had shown Windows' default icon on four runs of eight before
+the game learned to set its icon a second and a third time. The reading that fits is that the taskbar asks a window
+for its icon once, gives up on one that is slow to answer, and falls back
+to the icon of the executable, which has none yet; `app::window`'s
+documentation has the account.
+Under X11 it is one 64-pixel image that each panel and switcher scales: on
+2026-12-01, under Xvfb in an Ubuntu 24.04 container, the game's window
+carried a 64 by 64 `_NET_WM_ICON` whose pixels were the compiled-in
+image's, read back with `xprop`. No desktop's panel was looked at. A
+Mac and a Wayland desktop take a window's icon from elsewhere, below, and
+show none of the game's until the packaging there is done.
+
+**Ready, not yet used:**
+
+- **`icons/go-together.ico`, for the Windows executable.** Explorer, the
+  Start menu, a shortcut and a pinned taskbar button show the icon stored
+  in the `.exe` as a resource, which is not the window's icon: until one is
+  stored, they show Windows' own default. Storing it is a step for the
+  packaging work to choose, either a resource compiled in when the game is
+  built for Windows or a tool that writes it into the finished file, and
+  that step comes before signing.
+- **`icons/go-together.icns`, for the macOS application bundle.** Copy it
+  to `Contents/Resources/` and name it in `Info.plist` as
+  `CFBundleIconFile`. It holds the artwork in a Mac's rounded square;
+  `icons/README.md` says what that shape is held to and what it is not. On
+  2026-12-01 `iconutil` read the file back and unpacked all ten of its
+  images, and macOS 26.6.2 was asked for the icon of a bare bundle that
+  carried it. It did not draw the file's images as they are. At 128 and 512
+  points it drew the artwork in its own shape, a tile 87% of the canvas
+  across where the file's is 80%, with the three stones whole inside it. At
+  16 and 32 points it set the image, smaller, on a pale tile of its own,
+  and did the same to a file whose small images kept the large one's
+  proportions. An icon made for macOS 26 is a layered file built with
+  Apple's Icon Composer and Xcode, which the packaging work may weigh;
+  earlier versions of macOS draw an `.icns` as it is. It has not been seen
+  in the Finder or the Dock themselves, since nothing here builds the
+  game's bundle.
+- **`icons/png/`, for a Linux desktop entry.** Install
+  `go-together-<size>.png` as
+  `share/icons/hicolor/<size>x<size>/apps/go-together.png` for each size a
+  package carries, beside a `.desktop` file with `Icon=go-together`. That
+  is not yet enough for the window to wear it. A desktop finds the entry
+  for a window by the window's own name, which has to equal the entry's
+  file name without `.desktop`, and the game's window has none: it is
+  Bevy's `Window::name`, which becomes the Wayland application ID and
+  X11's `WM_CLASS`, and `primary_window` does not set it. Setting it to
+  match the entry is a change for the packaging work, with the entry, and
+  not for this one. For this game as it is built, that entry is the only
+  way a Wayland desktop shows its icon: Wayland has a protocol by which a
+  window hands over an icon of its own, `xdg-toplevel-icon`, and winit does
+  not use it.
 
 ## HTML5 build for itch.io
 
@@ -417,6 +498,7 @@ assets/
     ├── README.md
     └── *.wav
 web/
+├── favicon.ico
 ├── shell.js
 └── styles.css
 ```
@@ -619,7 +701,7 @@ trusted download channel.
 - [ ] Both CI jobs pass on the tagged commit: `native` (documentation links,
       formatting, Clippy with warnings denied and tests for both the default
       and `--no-default-features` configurations, private-item rustdoc, `cargo
-      build`, and the generated-audio check) and `web` (WASM Clippy, WASM
+      build`, and the generated-audio and icon checks) and `web` (WASM Clippy, WASM
       private-item rustdoc, and `scripts/build-web.sh`). CI runs on a push to
       `main` and on a pull request; where the commit has no run, start one by
       hand from the Actions tab's *Run workflow* button.
@@ -640,6 +722,10 @@ trusted download channel.
       itself was not read (see
       [Checking what is published](#checking-what-is-published)).
 - [ ] Each native package starts with `assets/` beside the executable.
+- [ ] Each platform shows the game's icon where it has one to show: the
+      browser tab, the window on Windows and under X11, and, once packaging
+      stores them, the `.exe`, the `.app` and a Linux desktop entry (see
+      [Icons](#icons)).
 - [ ] Home, Settings, Match, Replay Library, and Replay Viewer work on each OS.
 - [ ] Keyboard and two-controller behavior are tested where supported.
 - [ ] Native settings and Replays survive restart; corrupt data fails safely.
