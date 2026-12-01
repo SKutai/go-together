@@ -106,13 +106,13 @@ on a commit: the advisory scan described further down this section lives in its
 own weekly workflow and touches no push or pull request, so the list above is
 the whole of what a green run asserts.
 
-`cargo deny` is the one command there that says nothing about this repository's
-code. It reads `deny.toml` and fails if a crate that any build the game ships
-for would compile is under a license that file does not allow, or comes from
-anywhere but crates.io. It compiles nothing and takes about a second once the
-crates are downloaded, so it only has something new to say when `Cargo.toml` or
-`Cargo.lock` changes; it is in the list because a download of the game
-redistributes every one of those crates.
+`cargo deny` is the one command there that checks other people's work and not
+this repository's. It reads `deny.toml` and fails if a crate that any build the
+game ships for would compile is under a license that file does not allow, or
+comes from anywhere but crates.io. It compiles nothing and takes about a second
+once the crates are downloaded, so it only has something new to say when
+`Cargo.toml` or `Cargo.lock` changes; it is in the list because a download of
+the game redistributes every one of those crates.
 [docs/SECURITY.md](docs/SECURITY.md#dependency-licenses-and-sources) says which
 licenses are allowed and why, and `deny.toml` says what to do when the check
 refuses a crate you are adding. It needs the pinned `cargo-deny` from
