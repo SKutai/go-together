@@ -725,7 +725,17 @@ panel where it always has beside the panel and the diamond, moving with
 them in a taller window, wherever its bars - measured where they are
 drawn, not by the instrument's node - stand at least 12 px above the
 window's bottom there, which is in windows at least 848 px tall; in a
-shorter one it stands upright beside the panel.
+shorter one it stands upright beside the panel. The game's version stands
+in the window's bottom-left corner, 12 px in from both edges, on Home alone:
+Home is the first screen of every launch, so a player asked which build
+they have reads it there without pressing a key. It is the package's
+version, read from Cargo when the game is compiled and shown as written,
+with no commit beside it - a release is a tag that matches it, and a source
+archive has no commit to ask for. `bevy_ui` places the line out of the
+flow that centres the panel, so nothing else on Home moves for it, and the
+tests hold it clear of the panel, the diamond and the marimba at every
+size; `ui::home::geometry` says why that corner, and how long a line it
+has room for.
 
 **The Replay Viewer** (`ui::replay::viewer::geometry`) has two
 arrangements too, chosen by the same rule from its own margins. *Tall* is
@@ -3477,7 +3487,9 @@ for why each step is the way it is.
    nodes its pass does not place. Have each arrangement set every field it
    owns, so a node moved into one arrangement and back is the node it was,
    and test that a change of size moves every node to where a fresh entry
-   at the new size puts it.
+   at the new size puts it. A node `bevy_ui` keeps in its place by itself
+   needs none of this: Home's version line is positioned absolutely from
+   the window's bottom-left corner, and follows the window with no pass.
 5. Place a world-space board through the main camera: write
    `WorldFraming::placing(board_centre_in_world, board_centre_in_window,
    size, zoom)` from the screen's first frame on, since every change of

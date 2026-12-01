@@ -32,15 +32,59 @@
 //!   was 28 pt, it was 1440x848 and kept the opening window's place. The
 //!   tests hold the switch to 848 px exactly, and the inset to what
 //!   `bevy_ui` lays out.
+//!
+//! One thing answers to the window's corner instead, and `bevy_ui` places
+//! it without [`home_layout`]: **the version line**, which says which build
+//! is running so that a bug report can name it. It stands in the window's
+//! bottom-left corner, [`EDGE`] in from both edges, out of the flow the
+//! panel is centred in, so nothing else on Home moves for it. The corner is
+//! empty at every size. The right-hand one is not chosen because a page
+//! that embeds the browser build may draw a control of its own there:
+//! itch.io has a setting that shows a fullscreen button on a game embedded
+//! in its page, and says the button is overlaid at the bottom right, which
+//! was read from its own account of that setting on 2026-11-30 and not
+//! measured against this game's frame.
+//!
+//! Two things round that corner off: the page the browser build runs in
+//! clips its canvas to a radius of up to 0.65rem, 10.4 px at the usual
+//! 16 px root size (`.canvas-frame` in `web/styles.css`), and a macOS window
+//! has rounded corners of its own. A corner of radius r hides nothing that
+//! lies about 0.29 r or more in from both of its edges, 3 px for the page's
+//! largest, and the line starts [`EDGE`] in from both. A page too small for
+//! the game draws it scaled down, and the line's inset with it, so that
+//! radius could reach the line only with the game drawn at less than about
+//! a quarter of its size. The line was seen whole in a Chromium browser on
+//! 2026-11-30 at four page sizes, the largest radius and a page drawn at
+//! about half size among them. It was not looked at in a macOS window,
+//! whose corners would have to be rounder than about 41 px to reach it.
+//!
+//! What comes nearest the line is the panel. In a window under 614 px tall
+//! the panel's foot comes down level with the line, and under 638 px within
+//! [`EDGE`] of it; at the 1040 px minimum width the panel's left edge is
+//! 225 px from the window's, 213 px from where the line starts. So the line
+//! has room for 23 characters, which keep [`EDGE`] clear of the panel there
+//! as one more would not: `Version`, a space and a version of 15, where
+//! `1.0.0-rc.1` is 10. The marimba's lowest bar is the next nearest, level
+//! with the line in windows 848 to 881 px tall and 368.5 px from the
+//! window's left edge at the minimum width. The diamond's bottom corner
+//! ends above the line at every size, by a fraction of a pixel in the
+//! smallest window, and it is in the middle of the window, 315 px past
+//! where a line of that length ends. The tests hold a line of that length
+//! [`EDGE`] clear of all three at every size, hold the room to the
+//! character, and fail on a version too long for it, so that one is found
+//! by `cargo test` and not on a screen.
 
 use bevy::prelude::*;
 
 use crate::app::visuals::WorldFraming;
+#[cfg(test)]
+use crate::ui::text_metrics::line_width;
 use crate::ui::text_metrics::text_height;
 
-/// The margin the diamond's corners keep from the window's edges, and the
-/// marimba's bars, under the panel, from its bottom.
-const EDGE: f32 = 12.0;
+/// The margin the diamond's corners keep from the window's edges, the
+/// marimba's bars, under the panel, from its bottom, and the version line
+/// from its left and bottom edges and from everything else on Home.
+pub(super) const EDGE: f32 = 12.0;
 
 /// The diamond: two squares turned on their corners, the orange frame and
 /// the panel-coloured face inside it, both centred this far above the
@@ -65,6 +109,14 @@ pub(super) const TAGLINE_SIZE: f32 = 15.0;
 pub(super) const TAGLINE_MARGIN_BELOW: f32 = 20.0;
 pub(super) const SUBTITLE_SIZE: f32 = 14.0;
 pub(super) const SUBTITLE_MARGIN_ABOVE: f32 = 12.0;
+/// The version line's size: the smallest the game sets text at, since the
+/// line is secondary by its colour and its corner.
+pub(super) const VERSION_SIZE: f32 = 14.0;
+/// The longest version line Home has room for, in characters; the module
+/// docs say what sets it. One more would come closer than [`EDGE`] to the
+/// panel in the smallest window.
+#[cfg(test)]
+pub(super) const VERSION_LINE_ROOM: usize = 23;
 /// Each menu button's height, from `ui::widgets`.
 const MENU_BUTTON_HEIGHT: f32 = 54.0;
 const MENU_BUTTONS: usize = 4;
@@ -217,16 +269,34 @@ impl HomeLayout {
         Rect::from_center_half_size(centre, Vec2::splat(reach))
     }
 
+    /// The box of a version line `chars` characters long: [`EDGE`] in from
+    /// the window's left and bottom edges, one line of [`VERSION_SIZE`].
+    #[cfg(test)]
+    pub(super) fn version_rect(&self, chars: usize) -> Rect {
+        let size = Vec2::new(
+            line_width(chars, VERSION_SIZE),
+            text_height(1, VERSION_SIZE),
+        );
+        let min = Vec2::new(EDGE, self.window.y - EDGE - size.y);
+        Rect::from_corners(min, min + size)
+    }
+
     /// Whether the marimba's bars meet the diamond itself rather than only
-    /// the box around it: the diamond is a square turned on its corners, so
-    /// a box's corner nearest the diamond's centre is inside it exactly when
-    /// its distance in x and y, added, is under the half-diagonal.
+    /// the box around it.
     #[cfg(test)]
     pub(super) fn marimba_meets_the_diamond(&self) -> bool {
+        self.meets_the_diamond(self.marimba_bars_rect())
+    }
+
+    /// Whether `rect` meets the diamond itself rather than only the box
+    /// around it: the diamond is a square turned on its corners, so the
+    /// point of a box nearest the diamond's centre is inside it exactly
+    /// when its distance in x and y, added, is under the half-diagonal.
+    #[cfg(test)]
+    pub(super) fn meets_the_diamond(&self, rect: Rect) -> bool {
         let diamond = self.diamond_rect();
-        let bars = self.marimba_bars_rect();
         let centre = diamond.center();
-        let nearest = centre.clamp(bars.min, bars.max);
+        let nearest = centre.clamp(rect.min, rect.max);
         let reach = (nearest - centre).abs();
         reach.x + reach.y < DIAMOND_HALF_DIAGONAL * self.zoom
     }
@@ -369,6 +439,57 @@ mod tests {
                 assert!(zoom < 1.0, "{size}");
             }
         }
+    }
+
+    /// At every size a version line as long as Home has room for, in the
+    /// box [`HomeLayout::version_rect`] reckons for it, keeps [`EDGE`] clear
+    /// of the panel, of the marimba's bars in either stance and of the
+    /// diamond. The room is exact: in the smallest window one character more
+    /// comes closer than that to the panel. And what says the line is clear
+    /// of the diamond can say otherwise: at every size it finds the panel
+    /// over the diamond, and a box just inside the diamond's bottom corner
+    /// meeting it where one just below that corner does not. `ui::home`'s
+    /// own tests hold the line `bevy_ui` draws to the box reckoned here.
+    #[test]
+    fn the_version_line_keeps_clear_of_the_panel_the_diamond_and_the_marimba() {
+        for size in layout_sweep() {
+            let layout = home_layout(size);
+            assert!(
+                layout.meets_the_diamond(layout.panel_rect()),
+                "{size}: the panel stands over the diamond"
+            );
+            let diamond = layout.diamond_rect();
+            let bottom_corner = Vec2::new(diamond.center().x, diamond.max.y);
+            let beside = |offset: f32| {
+                Rect::from_center_size(bottom_corner + Vec2::new(0.0, offset), Vec2::ONE)
+            };
+            assert!(layout.meets_the_diamond(beside(-2.0)), "{size}");
+            assert!(!layout.meets_the_diamond(beside(2.0)), "{size}");
+            let line = layout.version_rect(VERSION_LINE_ROOM);
+            let kept = line.inflate(EDGE - 1e-3);
+            for (what, rect) in [
+                ("panel", layout.panel_rect()),
+                ("marimba's bars", layout.marimba_bars_rect()),
+            ] {
+                assert!(
+                    kept.intersect(rect).is_empty(),
+                    "{size}: the version line {line:?} comes within {EDGE} px of the {what} \
+                     {rect:?}"
+                );
+            }
+            assert!(
+                !layout.meets_the_diamond(kept),
+                "{size}: the version line {line:?} comes within {EDGE} px of the diamond"
+            );
+        }
+        let smallest = home_layout(WindowSize::MINIMUM.0);
+        let longer = smallest
+            .version_rect(VERSION_LINE_ROOM + 1)
+            .inflate(EDGE - 1e-3);
+        assert!(
+            !longer.intersect(smallest.panel_rect()).is_empty(),
+            "one more character has room too: {VERSION_LINE_ROOM} is not the room"
+        );
     }
 
     /// A window below the minimum is laid out at it.

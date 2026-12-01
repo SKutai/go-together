@@ -448,7 +448,8 @@ that matter, from the 1040x600 minimum and a 1280x720 laptop's maximised window
 up to 2560x1440, and the Match screen, Home, Settings, the Replay Library, the
 Replay Viewer and the Help modal run their real-layout tests at all of them -
 every button reached by the pointer, every text inside the window, on the Match
-and the Viewer nothing drawn meeting anything else, and on Settings and the
+and the Viewer nothing drawn meeting anything else, on Home the version line in
+its corner and clear of the panel and the marimba, and on Settings and the
 Library no two texts meeting. Settings runs them on every tab and with its reset
 confirmation open, at the heights either side of its change of arrangement
 too; the Library with no Replays, one, a page, more than a page, the longest
@@ -825,7 +826,8 @@ asset changes:
 1. run `cargo run`;
 2. confirm the Home screen opens in a 1040x900 window centred on the screen,
    or maximised on a screen without room for that (shorter than 1060
-   logical pixels);
+   logical pixels), with the version from `Cargo.toml` in its bottom-left
+   corner;
 3. navigate Home -> Settings -> Home -> Match -> Home -> Replays;
 4. confirm each screen appears once and no previous entities remain;
 5. confirm Round 0 dots/cursor privacy and countdown/clack/marimba sounds behave
@@ -1749,6 +1751,27 @@ tab takes a small system there - reading an environment variable and
 setting `ControlMappingState::tab` - registered in `SettingsPlugin::build`
 and removed with the rest. Two cursors on one point, which no fixture
 holds, is a frame built as above with `cursors: [point, point]`.
+
+**Showing that a change moved nothing else.** A change that adds one thing
+to a screen and should leave the rest alone is settled by two captures and
+a subtraction. Capture the screen with the change and without it - the same
+probe, the same size and the same scratch `HOME` - and have ImageMagick
+print the box that holds every pixel in which the two differ:
+
+```sh
+magick with.png without.png -compose difference -composite -threshold 0 -format '%@' info:
+```
+
+When Home gained its version line, on 2026-11-30, that printed `217x22+24+1746`
+for the opening window, captured at twice its size: the line's own ink, 108.5 by
+11 px and 12 px in from the window's left edge, and no pixel anywhere else. At
+1040x600 and at 1920x1080 it printed a box of the same size, as far from the
+left edge and from the foot. A box larger than what was added is what moved. Two
+captures with no difference at all print a box of no size, `0x0+2080+1800` for
+that capture, and a warning that the geometry does not contain the image. The
+subtraction reads what one capture draws, at one size, so it stands beside the
+layout tests and not in place of them: it cannot see a node that is hidden, as
+Home's marimba is, or a size that was not captured.
 
 For a packaged-native smoke test, move the bundle to a directory unrelated to
 the checkout, start it from another working directory, and confirm it loads the

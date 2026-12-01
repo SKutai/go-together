@@ -318,7 +318,7 @@ fn pairs() -> Vec<Pair> {
             ink!(APP_BACKGROUND),
             14.0,
             "the Match end-gesture hint and end-reason line, the Viewer result line, the Library's \
-             retention and page lines",
+             retention and page lines, Home's version line",
         ),
         text(
             ink!(DANGER),
