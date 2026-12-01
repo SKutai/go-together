@@ -22,9 +22,9 @@ The checked-in toolchain configuration also installs
 `wasm32-unknown-unknown`. To work on the HTML5 build, install the pinned builder
 with `cargo install trunk --locked --version 0.21.14`, then run `trunk serve`.
 One of the [required checks](#required-checks) needs a second pinned tool:
-`cargo install cargo-deny --locked --version 0.22.2`. Install that version
-and not a newer one, since an older or newer `cargo-deny` can read
-`deny.toml` differently from CI.
+`cargo install cargo-deny --locked --version 0.22.2`. Install that version and
+not a newer one, since an older or newer `cargo-deny` can read `deny.toml`
+differently from CI.
 
 On Debian or Ubuntu, CI installs:
 
@@ -100,21 +100,21 @@ client, the headless core (`--no-default-features`), and the `wasm32` build
 each get one Clippy run with warnings denied. Clippy is a rustc wrapper and
 reports the same compiler warnings, so there is no separate `cargo check`
 beside any of them; `client` is the only feature, which makes `--all-features`
-and the default feature set the same set. It is also the whole of what CI
-runs on a commit: the advisory scan described further down this section lives
-in its own weekly workflow and touches no push or pull request, so the list
-above is the whole of what a green run asserts.
+and the default feature set the same set. It is also the whole of what CI runs
+on a commit: the advisory scan described further down this section lives in its
+own weekly workflow and touches no push or pull request, so the list above is
+the whole of what a green run asserts.
 
-`cargo deny` is the one command there that says nothing about this
-repository's code. It reads `deny.toml` and fails if a crate that any build
-the game ships for would compile is under a license that file does not
-allow, or comes from anywhere but crates.io. It compiles nothing and takes
-about a second once the crates are downloaded, so it only has something new
-to say when `Cargo.toml` or `Cargo.lock` changes; it is in the list because
-a download of the game redistributes every one of those crates.
-[docs/SECURITY.md](docs/SECURITY.md#dependency-licenses-and-sources) says
-which licenses are allowed and why, and `deny.toml` says what to do when the
-check refuses a crate you are adding. It needs the pinned `cargo-deny` from
+`cargo deny` is the one command there that says nothing about this repository's
+code. It reads `deny.toml` and fails if a crate that any build the game ships
+for would compile is under a license that file does not allow, or comes from
+anywhere but crates.io. It compiles nothing and takes about a second once the
+crates are downloaded, so it only has something new to say when `Cargo.toml` or
+`Cargo.lock` changes; it is in the list because a download of the game
+redistributes every one of those crates.
+[docs/SECURITY.md](docs/SECURITY.md#dependency-licenses-and-sources) says which
+licenses are allowed and why, and `deny.toml` says what to do when the check
+refuses a crate you are adding. It needs the pinned `cargo-deny` from
 [Setup](#setup).
 
 Because warnings are denied in the headless configuration too, "no unused
@@ -168,20 +168,20 @@ compiles and runs it in both configurations, and Clippy never sees it.
 `Replay`'s fields stay private and that it gains no `Serialize` impl, so a
 change there can fail `cargo test` through a doc comment.
 
-If touching `Cargo.toml`'s dependency graph, also consider running `cargo tree
---duplicates` and the advisory scan,
-`cargo deny --locked check -D warnings advisories`, which reads the same
-crates against the RustSec advisory database and fails on an advisory or a
-yanked version that `deny.toml` does not list as accepted. CI runs that scan
-too, but not on your commit: it lives in `.github/workflows/audit.yml`, which
-runs weekly and on manual dispatch, and gates no pull request, because a
-newly published advisory is not a statement about the change under review.
-So a green CI run on a pull request says nothing about advisories. The
-weekly run does, and since 2026-11-30 it is red when it finds something new
-or cannot run at all; its log, a dispatch from the Actions tab, or the
-command above gives the answer when it matters. Do not add an advisory to
-`deny.toml` to turn it green: accepting one is the project owner's decision.
-See [docs/SECURITY.md](docs/SECURITY.md#the-advisory-scan).
+If touching `Cargo.toml`'s dependency graph, also consider running
+`cargo tree --duplicates` and the advisory scan,
+`cargo deny --locked check -D warnings advisories`, which reads the same crates
+against the RustSec advisory database and fails on an advisory or a yanked
+version that `deny.toml` does not list as accepted. CI runs that scan too, but
+not on your commit: it lives in `.github/workflows/audit.yml`, which runs weekly
+and on manual dispatch, and gates no pull request, because a newly published
+advisory is not a statement about the change under review. So a green CI run on
+a pull request says nothing about advisories. The weekly run does, and since
+2026-11-30 it is red when it finds something new or cannot run at all; its log,
+a dispatch from the Actions tab, or the command above gives the answer when it
+matters. Do not add an advisory to `deny.toml` to turn it green: accepting one
+is the project owner's decision. See
+[docs/SECURITY.md](docs/SECURITY.md#the-advisory-scan).
 
 Run `cargo run` when changing startup, assets, plugins, screen transitions, UI,
 or audio. Confirm that the Home screen opens and that the terminal reports no
@@ -232,20 +232,19 @@ would recover much now. `CARGO_INCREMENTAL: 0` is already set.
 
 Two blocking steps of the `web` job can fail without that being a statement
 about this repository's code: `Install Trunk 0.21.14` and
-`Install cargo-deny 0.22.2`, each a from-source `cargo install` of a
-third-party tool. Both have to block, because a required check cannot run
-without its tool: `scripts/build-web.sh` needs Trunk, and the license check
-needs `cargo-deny`. Trunk's step also inherits the workflow-wide
-`RUSTFLAGS: -D warnings`, so a new warning anywhere in Trunk's dependency
-tree would fail a required job; it has never failed. The hardening, if it
-ever does, is `env: RUSTFLAGS: ''` on **that step only** - lifting it to the
-job would drop `-D warnings` from the wasm Clippy and documentation steps
-that need it. The `cargo-deny` step has had that hardening from the start.
-Both builds are skipped when the job restores its cache, which holds the
-two binaries. When the cache is new they are what the job waits for: on
-2026-12-01, the first run after `cargo-deny` joined the job, building Trunk
-took 5 min 8 s and building `cargo-deny` 1 min 58 s, in a job of 15 min
-23 s, and the license check itself took 5 s.
+`Install cargo-deny 0.22.2`, each a from-source `cargo install` of a third-party
+tool. Both have to block, because a required check cannot run without its tool:
+`scripts/build-web.sh` needs Trunk, and the license check needs `cargo-deny`.
+Trunk's step also inherits the workflow-wide `RUSTFLAGS: -D warnings`, so a new
+warning anywhere in Trunk's dependency tree would fail a required job; it has
+never failed. The hardening, if it ever does, is `env: RUSTFLAGS: ''` on **that
+step only** - lifting it to the job would drop `-D warnings` from the wasm
+Clippy and documentation steps that need it. The `cargo-deny` step has had that
+hardening from the start. Both builds are skipped when the job restores its
+cache, which holds the two binaries. When the cache is new they are what the job
+waits for: on 2026-12-01, the first run after `cargo-deny` joined the job,
+building Trunk took 5 min 8 s and building `cargo-deny` 1 min 58 s, in a job of
+15 min 23 s, and the license check itself took 5 s.
 
 ## Architecture and terminology
 

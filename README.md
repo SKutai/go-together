@@ -209,14 +209,14 @@ scripts/build-web.sh
 The two `--no-default-features` commands lint and test the headless core
 alone - no Bevy, no window, including the `tests/headless_*.rs` integration
 tests that drive it through the public API. Every configuration denies
-warnings; see [docs/TESTING.md](docs/TESTING.md) for what that constrains
-about where a helper may live. `cargo deny` holds every dependency to the
-licenses `deny.toml` allows, and needs one more pinned tool, installed once
-with `cargo install cargo-deny --locked --version 0.22.2`;
-[docs/SECURITY.md](docs/SECURITY.md#dependency-licenses-and-sources) says
-what is allowed and why. docs/TESTING.md also documents the
-property-test layer (`cargo test rules::properties`), the two deterministic
-size/timing measurement tools (`cargo test replay_size_measurements`,
+warnings; see [docs/TESTING.md](docs/TESTING.md) for what that constrains about
+where a helper may live. `cargo deny` holds every dependency to the licenses
+`deny.toml` allows, and needs one more pinned tool, installed once with
+`cargo install cargo-deny --locked --version 0.22.2`;
+[docs/SECURITY.md](docs/SECURITY.md#dependency-licenses-and-sources) says what
+is allowed and why. docs/TESTING.md also documents the property-test layer
+(`cargo test rules::properties`), the two deterministic size/timing measurement
+tools (`cargo test replay_size_measurements`,
 `cargo test --release replay_save_timing_measurements`), and how to fuzz a
 parsing boundary manually if you have the nightly toolchain and `cargo-fuzz`
 installed.

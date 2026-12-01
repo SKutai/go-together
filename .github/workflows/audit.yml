@@ -1,27 +1,27 @@
 name: Advisory scan
 
-# Reads the crates the game is built from against the RustSec advisory
-# database, and fails when it finds something `deny.toml` does not already
-# list as known: an advisory, or a version withdrawn from crates.io.
+# Reads the crates the game is built from against the RustSec advisory database,
+# and fails when it finds something `deny.toml` does not already list as known:
+# an advisory, or a version withdrawn from crates.io.
 #
 # Deliberately a workflow of its own, and deliberately not on `push` or
-# `pull_request`. A newly published advisory is not a statement about the
-# change in front of a reviewer, so this gates no pull request and is not
-# one of the required checks. The advisory database also moves on its own
-# timeline, not with this repository's commits, so a weekly answer is as
-# current as a per-push one in every way that matters.
+# `pull_request`. A newly published advisory is not a statement about the change
+# in front of a reviewer, so this gates no pull request and is not one of the
+# required checks. The advisory database also moves on its own timeline, not
+# with this repository's commits, so a weekly answer is as current as a per-push
+# one in every way that matters.
 #
-# What it does do is fail. A run that is green whatever it finds tells
-# nobody anything, and once the game is downloaded an advisory in something
-# a download contains is worth hearing about: a failed scheduled run is one
-# GitHub can send a notification for. So neither step below is guarded.
-# When this run is red, read its log. The answer is a dependency update, or
-# an entry in `deny.toml` with the reason the finding is accepted; see
+# What it does do is fail. A run that is green whatever it finds tells nobody
+# anything, and once the game is downloaded an advisory in something a download
+# contains is worth hearing about: a failed scheduled run is one GitHub can send
+# a notification for. So neither step below is guarded. When this run is red,
+# read its log. The answer is a dependency update, or an entry in `deny.toml`
+# with the reason the finding is accepted; see
 # docs/SECURITY.md#dependencies-and-automation.
 #
-# `workflow_dispatch` is there for when the answer matters now, on any
-# branch: it is what `cargo deny --locked check -D warnings advisories`
-# gives you locally.
+# `workflow_dispatch` is there for when the answer matters now, on any branch:
+# it is what `cargo deny --locked check -D warnings advisories` gives you
+# locally.
 
 on:
   schedule:
@@ -36,11 +36,11 @@ env:
   CARGO_INCREMENTAL: 0
 
 jobs:
-  # On a runner of its own, not as a step of one of `ci.yml`'s jobs. A
-  # scheduled scan has no commit's job to ride on in any case, and the last
-  # time an advisory scan was a step of `native`, in September 2026, building
-  # its tool there, after Bevy, the documentation and the whole test suite,
-  # filled that runner's disk.
+  # On a runner of its own, not as a step of one of `ci.yml`'s jobs. A scheduled
+  # scan has no commit's job to ride on in any case, and the last time an
+  # advisory scan was a step of `native`, in September 2026, building its tool
+  # there, after Bevy, the documentation and the whole test suite, filled that
+  # runner's disk.
   audit:
     name: Advisory scan (weekly, fails on a new finding)
     runs-on: ubuntu-latest
@@ -63,16 +63,16 @@ jobs:
 
       # Only the tool is cached, keyed on its pinned version: the binary does
       # not depend on this project's dependency graph, so a `Cargo.lock` edit
-      # must not force it to be rebuilt from source. The two `.crates` files
-      # are how `cargo install` knows the restored binary is already the
-      # version asked for.
+      # must not force it to be rebuilt from source. The two `.crates` files are
+      # how `cargo install` knows the restored binary is already the version
+      # asked for.
       #
-      # `~/.cargo/registry` is deliberately not cached, unlike in `ci.yml`.
-      # The scan learns that a version was yanked from Cargo's local copy of
-      # the registry index, which Cargo refreshes only for a crate it has to
-      # download. A registry restored from a cache has nothing left to
-      # download, so every later run would read the index as it stood when
-      # the cache was saved and would never see a version yanked since.
+      # `~/.cargo/registry` is deliberately not cached, unlike in `ci.yml`. The
+      # scan learns that a version was yanked from Cargo's local copy of the
+      # registry index, which Cargo refreshes only for a crate it has to
+      # download. A registry restored from a cache has nothing left to download,
+      # so every later run would read the index as it stood when the cache was
+      # saved and would never see a version yanked since.
       - name: Cache cargo-deny
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
@@ -82,14 +82,14 @@ jobs:
             ~/.cargo/.crates2.json
           key: ${{ runner.os }}-cargo-deny-0.22.2-v1
 
-      # The same version `ci.yml`'s `web` job installs: change both together.
-      # If this fails, the run fails: a scan that did not happen must not
-      # look like one that found nothing.
+      # The same version `ci.yml`'s `web` job installs: change both together. If
+      # this fails, the run fails: a scan that did not happen must not look like
+      # one that found nothing.
       - name: Install cargo-deny 0.22.2
         run: cargo install cargo-deny --locked --version 0.22.2
 
-      # `-D warnings` matters here beyond tidiness: the tool only warns when
-      # it cannot read a crate's index entry to see whether it was yanked,
-      # and that too is a scan that did not happen.
+      # `-D warnings` matters here beyond tidiness: the tool only warns when it
+      # cannot read a crate's index entry to see whether it was yanked, and that
+      # too is a scan that did not happen.
       - name: Scan the dependencies for advisories and yanked versions
         run: cargo deny --locked check -D warnings advisories

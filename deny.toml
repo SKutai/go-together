@@ -1,42 +1,41 @@
 # What `cargo-deny` holds this game's dependencies to.
 #
-# A download of the game contains the code of every crate it is built from,
-# so each of those crates has to come under a license that has been read
-# and accepted, from a source that can be trusted to stay what it was. Two
-# commands read this file:
+# A download of the game contains the code of every crate it is built from, so
+# each of those crates has to come under a license that has been read and
+# accepted, from a source that can be trusted to stay what it was. Two commands
+# read this file:
 #
 #   cargo deny --locked check -D warnings licenses sources
 #     runs on every pull request, as a step of the `web` job in
 #     `.github/workflows/ci.yml`, and is one of CONTRIBUTING.md's required
-#     checks. It fails on a dependency whose license is not on the list
-#     below, and on one that does not come from crates.io.
+#     checks. It fails on a dependency whose license is not on the list below,
+#     and on one that does not come from crates.io.
 #
 #   cargo deny --locked check -D warnings advisories
-#     runs once a week, in `.github/workflows/audit.yml`, and never on a
-#     pull request. It fails on a RustSec advisory, or a version withdrawn
-#     from crates.io, that is not listed below as known.
+#     runs once a week, in `.github/workflows/audit.yml`, and never on a pull
+#     request. It fails on a RustSec advisory, or a version withdrawn from
+#     crates.io, that is not listed below as known.
 #
-# Both deny warnings, so nothing either check reports is passed over. The
-# tool is pinned: both workflows install the same version, and so should
-# you (CONTRIBUTING.md, "Required checks"). docs/SECURITY.md, "Dependencies
-# and automation", has the reasoning behind all of it.
+# Both deny warnings, so nothing either check reports is passed over. The tool
+# is pinned: both workflows install the same version, and so should you
+# (CONTRIBUTING.md, "Required checks"). docs/SECURITY.md, "Dependencies and
+# automation", has the reasoning behind all of it.
 #
-# `cargo-deny` has a fourth check, `bans`, which neither command runs and
-# this file does not configure. Its main use is refusing two versions of
-# one crate, and every duplicate in this graph arrives through Bevy.
+# `cargo-deny` has a fourth check, `bans`, which neither command runs and this
+# file does not configure. Its main use is refusing two versions of one crate,
+# and every duplicate in this graph arrives through Bevy.
 
 [graph]
-# The platforms the game is built for. Only crates that at least one of
-# them compiles are read: `Cargo.lock` also names what Bevy would need on
-# Android, iOS and other systems, or with features this game leaves off,
-# and a crate that reaches no build is neither shipped nor checked.
+# The platforms the game is built for. Only crates that at least one of them
+# compiles are read: `Cargo.lock` also names what Bevy would need on Android,
+# iOS and other systems, or with features this game leaves off, and a crate that
+# reaches no build is neither shipped nor checked.
 #
 # These are the browser build and the four native packages that
-# docs/DISTRIBUTION.md lists, and Windows a second time under the GNU
-# toolchain: the two Windows toolchains do not pull in quite the same
-# crates, and reading both means a package built with either holds
-# nothing unchecked. When the game gains a platform, add its target here
-# in the same pull request.
+# docs/DISTRIBUTION.md lists, and Windows a second time under the GNU toolchain:
+# the two Windows toolchains do not pull in quite the same crates, and reading
+# both means a package built with either holds nothing unchecked. When the game
+# gains a platform, add its target here in the same pull request.
 targets = [
     "wasm32-unknown-unknown",
     "aarch64-apple-darwin",
@@ -45,35 +44,33 @@ targets = [
     "x86_64-pc-windows-gnu",
     "x86_64-unknown-linux-gnu",
 ]
-# Read every optional dependency, whether or not its feature is on by
-# default. `client` is the only feature today and it is on by default, so
-# this changes nothing yet; it is here so that a dependency added behind a
-# new feature is checked from the day it is added.
+# Read every optional dependency, whether or not its feature is on by default.
+# `client` is the only feature today and it is on by default, so this changes
+# nothing yet; it is here so that a dependency added behind a new feature is
+# checked from the day it is added.
 all-features = true
 
 [licenses]
-# The licenses a dependency may be used under. A crate passes if its
-# license expression can be satisfied from this list alone: `MIT OR
-# Unlicense` passes on MIT, and `(MIT OR Apache-2.0) AND Unicode-3.0` needs
-# both halves.
+# The licenses a dependency may be used under. A crate passes if its license
+# expression can be satisfied from this list alone: `MIT OR Unlicense` passes on
+# MIT, and `(MIT OR Apache-2.0) AND Unicode-3.0` needs both halves.
 #
 # All eight are permissive. Each lets the crate be redistributed inside a
-# compiled game, under whatever license the game has, and asks at most
-# that its copyright notice and license text go along with the copy. None
-# puts a condition on the game's own code. docs/SECURITY.md says what each
-# one asks.
+# compiled game, under whatever license the game has, and asks at most that its
+# copyright notice and license text go along with the copy. None puts a
+# condition on the game's own code. docs/SECURITY.md says what each one asks.
 #
-# The list is as short as the builds allow, on purpose: a shorter list
-# catches more. Unlicense, CC0-1.0, 0BSD and the LLVM exception to
-# Apache-2.0 all occur in this graph, but only as an alternative to MIT or
-# Apache-2.0, so no crate needs them and they are left off.
+# The list is as short as the builds allow, on purpose: a shorter list catches
+# more. Unlicense, CC0-1.0, 0BSD and the LLVM exception to Apache-2.0 all occur
+# in this graph, but only as an alternative to MIT or Apache-2.0, so no crate
+# needs them and they are left off.
 #
-# If the check fails on a crate you are adding, it has named a license
-# that is not here. Look first for a crate that does the same job under
-# one that is. Adding a license is the project owner's decision, because
-# it changes what every download has to carry: propose it in the pull
-# request, with the crate that needs it and what the license asks, and add
-# it here and to docs/SECURITY.md together.
+# If the check fails on a crate you are adding, it has named a license that is
+# not here. Look first for a crate that does the same job under one that is.
+# Adding a license is the project owner's decision, because it changes what
+# every download has to carry: propose it in the pull request, with the crate
+# that needs it and what the license asks, and add it here and to
+# docs/SECURITY.md together.
 allow = [
     # Nearly every crate here offers one of these two, most of them both.
     "MIT",
@@ -94,23 +91,23 @@ allow = [
 ]
 # A license on the list that no crate needs any longer is an error, not a
 # warning, so the list stays a true account of what the builds need. When
-# removing a dependency trips this, delete the license it names, here and
-# in docs/SECURITY.md.
+# removing a dependency trips this, delete the license it names, here and in
+# docs/SECURITY.md.
 unused-allowed-license = "deny"
-# Build scripts and procedural macros run while the game is compiled and
-# shape what comes out, and the tests' own dependencies are compiled by
-# everyone who works on it. All of them pass under the same eight
-# licenses, so all of them are checked: there is one list, and no reason
-# to explain why something is outside it.
+# Build scripts and procedural macros run while the game is compiled and shape
+# what comes out, and the tests' own dependencies are compiled by everyone who
+# works on it. All of them pass under the same eight licenses, so all of them
+# are checked: there is one list, and no reason to explain why something is
+# outside it.
 include-build = true
 include-dev = true
 
 [sources]
 # Every dependency comes from crates.io, where a published version can be
 # withdrawn but never replaced, and Cargo checks each download against the
-# checksum in `Cargo.lock`. A git repository or another registry gives
-# neither assurance by itself, so both are errors. A fix that exists only
-# in a fork's branch waits for a release on crates.io.
+# checksum in `Cargo.lock`. A git repository or another registry gives neither
+# assurance by itself, so both are errors. A fix that exists only in a fork's
+# branch waits for a release on crates.io.
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
@@ -120,47 +117,46 @@ allow-git = []
 # What the weekly scan reports, read over the same six targets.
 #
 # `cargo-deny` reports a vulnerability whatever is set here. The other two
-# classes RustSec publishes are informational, a crate declared
-# unmaintained and one declared unsound, and by default the tool reports
-# those for direct dependencies only. A download contains the transitive
-# crates as surely as the direct ones, so both are reported for the whole
-# graph.
+# classes RustSec publishes are informational, a crate declared unmaintained and
+# one declared unsound, and by default the tool reports those for direct
+# dependencies only. A download contains the transitive crates as surely as the
+# direct ones, so both are reported for the whole graph.
 unmaintained = "all"
 unsound = "all"
-# A version its author has withdrawn from crates.io is an error too. That
-# is usually done for a serious bug, the lockfile goes on using the
-# version regardless, and this scan is the only thing that would say so.
+# A version its author has withdrawn from crates.io is an error too. That is
+# usually done for a serious bug, the lockfile goes on using the version
+# regardless, and this scan is the only thing that would say so.
 # `cargo update -p <crate>` is nearly always the whole cure.
 yanked = "deny"
-# The findings that are known and accepted, each with the reason it is
-# accepted. Anything else fails the scan. An entry is not a way to quiet
-# the scan: accepting an advisory is the project owner's decision, and the
-# reason has to say why the game can ship with it.
+# The findings that are known and accepted, each with the reason it is accepted.
+# Anything else fails the scan. An entry is not a way to quiet the scan:
+# accepting an advisory is the project owner's decision, and the reason has to
+# say why the game can ship with it.
 #
-# An entry that no longer matches anything fails the scan as well, and so
-# does one whose advisory has since gained a fix the game can take, so
-# that this stays a list of what is still true. In either case delete the
-# entry, and in the second take the fix. An entry may carry an `expiry`
-# date, after which it stops applying and the finding is reported again.
+# An entry that no longer matches anything fails the scan as well, and so does
+# one whose advisory has since gained a fix the game can take, so that this
+# stays a list of what is still true. In either case delete the entry, and in
+# the second take the fix. An entry may carry an `expiry` date, after which it
+# stops applying and the finding is reported again.
 ignore = [
-    # Checked 2026-11-30: `ttf-parser` is in the Linux build alone. It is
-    # there through `winit`, which draws a window's title bar itself on a
-    # Wayland desktop that provides none, and parses a font with this
-    # crate to letter the title: the desktop's own, or one built into the
-    # crate that does the drawing. Nothing the game loads or a player
-    # supplies reaches it. Replacing it is a change for `winit` or the
-    # crates between; the notice is about maintenance, not a known flaw.
+    # Checked 2026-11-30: `ttf-parser` is in the Linux build alone. It is there
+    # through `winit`, which draws a window's title bar itself on a Wayland
+    # desktop that provides none, and parses a font with this crate to letter
+    # the title: the desktop's own, or one built into the crate that does the
+    # drawing. Nothing the game loads or a player supplies reaches it. Replacing
+    # it is a change for `winit` or the crates between; the notice is about
+    # maintenance, not a known flaw.
     { id = "RUSTSEC-2026-0192", reason = """\
         ttf-parser is unmaintained, with no flaw reported. Only the Linux \
         build has it, through winit's own title bars on Wayland; replacing \
         it is a change for winit or the crates between.""" },
-    # Accepted on 2026-11-30, until 2027-03-01: after that day the scan
-    # reports it again, so that the decision is looked at afresh and not
-    # left standing. `chrono` is the game's own dependency, in the native
-    # builds, and `src/platform/native.rs` is the one file that uses it.
-    # The crate has been declared unmaintained with no flaw reported, and
-    # there is no newer version to move to. Replacing it means changing
-    # that file and its tests, which is planned as a change of its own.
+    # Accepted on 2026-11-30, until 2027-03-01: after that day the scan reports
+    # it again, so that the decision is looked at afresh and not left standing.
+    # `chrono` is the game's own dependency, in the native builds, and
+    # `src/platform/native.rs` is the one file that uses it. The crate has been
+    # declared unmaintained with no flaw reported, and there is no newer version
+    # to move to. Replacing it means changing that file and its tests, which is
+    # planned as a change of its own.
     { id = "RUSTSEC-2026-0543", expiry = "2027-03-01", reason = """\
         chrono is unmaintained, with no flaw reported and no newer version. \
         The game uses it only to show a Replay's time in the player's own \
