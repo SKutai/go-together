@@ -204,6 +204,7 @@ python3 tools/generate_marimba.py --check
 python3 tools/render_icons.py --check
 python3 tools/check_markdown_links.py
 cargo deny --locked check -D warnings licenses sources
+python3 tools/generate_notices.py --check
 scripts/build-web.sh
 ```
 
@@ -215,7 +216,13 @@ where a helper may live. `cargo deny` holds every dependency to the licenses
 `deny.toml` allows, and needs one more pinned tool, installed once with
 `cargo install cargo-deny --locked --version 0.22.2`;
 [docs/SECURITY.md](docs/SECURITY.md#dependency-licenses-and-sources) says what
-is allowed and why. docs/TESTING.md also documents the property-test layer
+is allowed and why. `tools/generate_notices.py --check` holds
+`THIRD-PARTY-NOTICES.txt`, the notices those licenses ask every copy of the
+game to carry, to what the dependencies are now; it needs Python 3.11 and a
+third pinned tool,
+`cargo install cargo-about --locked --features cli --version 0.9.3`, and
+[CONTRIBUTING.md](CONTRIBUTING.md#updating-the-third-party-notices) says what
+to do when it fails. docs/TESTING.md also documents the property-test layer
 (`cargo test rules::properties`), the two deterministic size/timing measurement
 tools (`cargo test replay_size_measurements`,
 `cargo test --release replay_save_timing_measurements`), and how to fuzz a
@@ -405,5 +412,11 @@ and testing expectations.
 Repository code and assets, including the original generated WAV files, are
 distributed under the [MIT License](LICENSE), so you may learn from them, modify
 them, reuse parts, and make the project your own subject to that license.
+A build of the game also contains other people's work, under licenses of their
+own: the Rust crates it is compiled from, two fonts that two of those crates
+embed, the Rust standard library, code from elsewhere inside three of Bevy's
+shaders, and, in the Linux build, the protocol descriptions that one crate is
+generated from. [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) holds their
+notices, and goes into every package beside `LICENSE`.
 Release and trust boundaries are documented in
 [Distribution](docs/DISTRIBUTION.md) and [Security](docs/SECURITY.md).

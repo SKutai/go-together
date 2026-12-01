@@ -24,7 +24,12 @@ with `cargo install trunk --locked --version 0.21.14`, then run `trunk serve`.
 One of the [required checks](#required-checks) needs a second pinned tool:
 `cargo install cargo-deny --locked --version 0.22.2`. Install that version and
 not a newer one, since an older or newer `cargo-deny` can read `deny.toml`
-differently from CI.
+differently from CI. Another needs a third:
+`cargo install cargo-about --locked --features cli --version 0.9.3`. The
+`--features cli` matters: without it Cargo warns that the package has no binary
+to install, installs nothing, and exits as if it had. That check's script,
+`tools/generate_notices.py`, also needs Python 3.11 or newer, where the
+project's other scripts run on 3.9, and says so when started on an older one.
 
 On Debian or Ubuntu, CI installs:
 
@@ -93,6 +98,7 @@ python3 tools/generate_marimba.py --check
 python3 tools/render_icons.py --check
 python3 tools/check_markdown_links.py
 cargo deny --locked check -D warnings licenses sources
+python3 tools/generate_notices.py --check
 scripts/build-web.sh
 ```
 
@@ -102,9 +108,11 @@ each get one Clippy run with warnings denied. Clippy is a rustc wrapper and
 reports the same compiler warnings, so there is no separate `cargo check`
 beside any of them; `client` is the only feature, which makes `--all-features`
 and the default feature set the same set. It is also the whole of what CI runs
-on a commit: the advisory scan described further down this section lives in its
-own weekly workflow and touches no push or pull request, so the list above is
-the whole of what a green run asserts.
+on a commit: the advisory scan described further down this section lives in a
+weekly workflow of its own, beside a comparison of the Rust standard library's
+crates with the list the third-party notices were written against, and that
+workflow touches no push or pull request. So the list above is the whole of
+what a green run asserts.
 
 `cargo deny` is the one command there that checks other people's work and not
 this repository's. It reads `deny.toml` and fails if a crate that any build the
@@ -117,6 +125,19 @@ the game redistributes every one of those crates.
 licenses are allowed and why, and `deny.toml` says what to do when the check
 refuses a crate you are adding. It needs the pinned `cargo-deny` from
 [Setup](#setup).
+
+`python3 tools/generate_notices.py --check` is its companion. Those licenses
+ask that their notices travel with every copy of the game, and
+`THIRD-PARTY-NOTICES.txt` is where they are collected: the command regenerates
+that file from the crates in `Cargo.lock` and fails if the committed one
+differs by a byte, or if it finds something that would make the file wrong,
+such as a crate whose license text it cannot find. Like `cargo deny` it has
+something new to say only when the dependency graph changes, and then it nearly
+always does: see
+[Updating the third-party notices](#updating-the-third-party-notices). It needs
+the pinned `cargo-about` from [Setup](#setup), Python 3.11, and the crates
+downloaded (`cargo fetch --locked`, which the `cargo deny` command before it
+has already done).
 
 Because warnings are denied in the headless configuration too, "no unused
 code" has to hold there separately: an item in a core module (`rules`,
@@ -169,7 +190,10 @@ compiles and runs it in both configurations, and Clippy never sees it.
 `Replay`'s fields stay private and that it gains no `Serialize` impl, so a
 change there can fail `cargo test` through a doc comment.
 
-If touching `Cargo.toml`'s dependency graph, also consider running
+If touching `Cargo.toml`'s dependency graph, regenerate the third-party
+notices in the same pull request, as
+[Updating the third-party notices](#updating-the-third-party-notices) sets
+out; the check above fails until you do. Also consider running
 `cargo tree --duplicates` and the advisory scan,
 `cargo deny --locked check -D warnings advisories`, which reads the same crates
 against the RustSec advisory database and fails on an advisory or a yanked
@@ -192,7 +216,7 @@ or audio. Confirm that the Home screen opens and that the terminal reports no
 asset errors.
 
 The package list in Setup above is enough to *build* the client but not to
-*run* it, which is easy to miss because every one of the fourteen required
+*run* it, which is easy to miss because every one of the fifteen required
 checks passes without the difference. On a bare Debian or Ubuntu machine
 `cargo run` needs two more: `libxkbcommon-x11-0`, without which startup
 panics with "Library libxkbcommon-x11.so could not be loaded", and a Vulkan
@@ -234,25 +258,28 @@ which every configuration needs. The headless pair adds about 0.15GB, so
 neither `cargo clean` between configurations nor a job of its own for that pair
 would recover much now. `CARGO_INCREMENTAL: 0` is already set.
 
-Two blocking steps of the `web` job can fail without that being a statement
-about this repository's code: `Install Trunk 0.21.14` and
-`Install cargo-deny 0.22.2`, each a from-source `cargo install` of a third-party
-tool. Both have to block, because a required check cannot run without its tool:
-`scripts/build-web.sh` needs Trunk, and the license check needs `cargo-deny`.
+Three blocking steps of the `web` job can fail without that being a statement
+about this repository's code: `Install Trunk 0.21.14`,
+`Install cargo-deny 0.22.2` and `Install cargo-about 0.9.3`, each a from-source
+`cargo install` of a third-party tool. All three have to block, because a
+required check cannot run without its tool: `scripts/build-web.sh` needs Trunk,
+the license check needs `cargo-deny`, and the notices check needs
+`cargo-about`.
 Trunk's step also inherits the workflow-wide `RUSTFLAGS: -D warnings`. That
 cannot fail the install as things stand: Cargo caps lints on every crate it
 builds from the registry, and the cap overrides `-D`. It was checked on
 2026-12-01 by installing `cargo-deny` this way with the flag set: all 150
 compiler invocations carried `--cap-lints allow`, and `rustc` given both flags
-compiles code that warns. The step has never failed. The `cargo-deny` step sets
-`env: RUSTFLAGS: ''` all the same, because `-D warnings` is a rule about this
-repository's code and is not applied to building someone else's. It is set on
-**that step only** - lifting it to the job would drop `-D warnings` from the
-wasm Clippy and documentation steps that need it. Both builds are skipped when
-the job restores its cache, which holds the two binaries. When the cache is new
-they are what the job waits for: on 2026-12-01, the first run after `cargo-deny`
-joined the job, building Trunk took 5 min 8 s and building `cargo-deny` 1 min 58
-s, in a job of 15 min 23 s, and the license check itself took 5 s.
+compiles code that warns. The step has never failed. The `cargo-deny` and
+`cargo-about` steps set `env: RUSTFLAGS: ''` all the same, because
+`-D warnings` is a rule about this repository's code and is not applied to
+building someone else's. It is set on **those steps only** - lifting it to the
+job would drop `-D warnings` from the wasm Clippy and documentation steps that
+need it. All three builds are skipped when the job restores its cache, which
+holds the three binaries. When the cache is new they are what the job waits
+for: on 2026-12-01, the first run after `cargo-deny` joined the job, building
+Trunk took 5 min 8 s and building `cargo-deny` 1 min 58 s, in a job of 15 min
+23 s, and the license check itself took 5 s.
 
 ## Architecture and terminology
 
@@ -408,10 +435,14 @@ Bevy canvas. Keep scripts and styles external and local, preserve
 `public_url = "./"`, and do not add CDNs, analytics, a PWA manifest, or a service
 worker. `scripts/build-web.sh` must leave a self-contained `dist/` with
 `index.html`, root JavaScript/WebAssembly, `assets/`, `web/` with the page's
-icon in it, and a copy of `LICENSE` (`scripts/verify_web_build.py` checks for
-each of these, and that the page names its icon); it must never upload or
-publish. No file in `dist/` may hold a path of the machine
-that built it, which the same verification checks: see
+icon in it, and copies of `LICENSE` and `THIRD-PARTY-NOTICES.txt`
+(`scripts/verify_web_build.py` checks for each of these, and that the page
+names its icon); it must never upload or publish. The page has one link out
+of itself, to those notices under the canvas, and the same script holds it to
+two rules: a link may only lead to a file of the distribution, and that one
+opens a new tab (`target="_blank"`, `rel="noopener"`), because following it in
+place would end a Match in progress. No file in `dist/` may hold a path of the
+machine that built it, which the same verification checks: see
 [If the check reports a path](docs/DISTRIBUTION.md#if-the-check-reports-a-path)
 if it reports one.
 
@@ -466,6 +497,31 @@ and versions, so expect every rendered file to change when you render, not
 only the size you worked on, and look at the small sizes enlarged before
 committing them: at 16 pixels a stone is seven pixels across, and the rule
 the icon was drawn to is that all three stay visible.
+
+## Updating the third-party notices
+
+`THIRD-PARTY-NOTICES.txt` holds the notices of everything in a build that the
+game's own license does not cover, and is generated by
+`tools/generate_notices.py` from the crates in `Cargo.lock`. Any change to the
+dependency graph changes it, so regenerate it in the same pull request:
+
+```sh
+cargo fetch --locked
+python3 tools/generate_notices.py
+python3 tools/generate_notices.py --check
+```
+
+Read what changed in the file before committing it: a new crate's license
+text should be there under the crate's name, with its own copyright line if it
+has one. When the script stops instead of writing, it has found something that
+would make the file wrong, and says what: a crate whose license text the tool
+could not find, a file in a crate that looks like a notice and is not
+accounted for, a font file nobody has looked at. Each needs a person to read
+the file in question and record a decision in `tools/notices/notices.toml`;
+[Third-party notices](docs/DISTRIBUTION.md#when-the-check-fails) says how to
+decide. Do not settle a crate with a text you have not read, and do not edit
+`THIRD-PARTY-NOTICES.txt` by hand: the check compares it byte for byte with
+what the script writes.
 
 ## Testing expectations
 

@@ -26,6 +26,12 @@ most easily got wrong here, most with the place that explains them.
   one in a string. Read
   [Tests that read the crate's own source](docs/TESTING.md#tests-that-read-the-crates-own-source)
   before rewording UI copy.
+- **A dependency change brings its notices along.** `THIRD-PARTY-NOTICES.txt`
+  is generated from `Cargo.lock`, and a required check compares it byte for
+  byte with what `tools/generate_notices.py` writes. Regenerate it, never
+  edit it, and when the script stops on a crate, read the file it names
+  before recording anything:
+  [Updating the third-party notices](CONTRIBUTING.md#updating-the-third-party-notices).
 - **A failing check is information.** Fix what it found. Do not reach for
   `#[allow(...)]`, a new exemption or a loosened assertion to get past one;
   where an exemption is the honest answer, CONTRIBUTING.md says what it has
