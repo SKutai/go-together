@@ -40,19 +40,20 @@
 //! panel is centred in, so nothing else on Home moves for it. The corner is
 //! empty at every size. The right-hand one is not chosen because a page
 //! that embeds the browser build may draw a control of its own there:
-//! itch.io says it overlays its fullscreen button at the bottom right when
-//! a game is embedded in its page, which was read from its own account of
-//! that option on 2026-11-30 and not measured against this game's frame.
+//! itch.io has a setting that shows a fullscreen button on a game embedded
+//! in its page, and says the button is overlaid at the bottom right, which
+//! was read from its own account of that setting on 2026-11-30 and not
+//! measured against this game's frame.
 //!
 //! Two things round that corner off: the page the browser build runs in
 //! clips its canvas to a radius of up to 0.65rem, 10.4 px at the usual
 //! 16 px root size (`.canvas-frame` in `web/styles.css`), and a macOS window
-//! has rounded corners of its own. A corner of radius r hides only what
-//! lies within about 0.29 r of both of its edges at once, 3 px for the
-//! page's largest, and the line starts [`EDGE`] in from both. A page too
-//! small for the game draws it scaled down, and the line's inset with it,
-//! so that radius would reach the line only with the game drawn at about a
-//! quarter of its size. The line was seen whole in a Chromium browser on
+//! has rounded corners of its own. A corner of radius r hides nothing that
+//! lies about 0.29 r or more in from both of its edges, 3 px for the page's
+//! largest, and the line starts [`EDGE`] in from both. A page too small for
+//! the game draws it scaled down, and the line's inset with it, so that
+//! radius could reach the line only with the game drawn at less than about
+//! a quarter of its size. The line was seen whole in a Chromium browser on
 //! 2026-11-30 at four page sizes, the largest radius and a page drawn at
 //! about half size among them. It was not looked at in a macOS window,
 //! whose corners would have to be rounder than about 41 px to reach it.
@@ -444,12 +445,26 @@ mod tests {
     /// box [`HomeLayout::version_rect`] reckons for it, keeps [`EDGE`] clear
     /// of the panel, of the marimba's bars in either stance and of the
     /// diamond. The room is exact: in the smallest window one character more
-    /// comes closer than that to the panel. `ui::home`'s own tests hold the
-    /// line `bevy_ui` draws to that box.
+    /// comes closer than that to the panel. And what says the line is clear
+    /// of the diamond can say otherwise: at every size it finds the panel
+    /// over the diamond, and a box just inside the diamond's bottom corner
+    /// meeting it where one just below that corner does not. `ui::home`'s
+    /// own tests hold the line `bevy_ui` draws to the box reckoned here.
     #[test]
     fn the_version_line_keeps_clear_of_the_panel_the_diamond_and_the_marimba() {
         for size in layout_sweep() {
             let layout = home_layout(size);
+            assert!(
+                layout.meets_the_diamond(layout.panel_rect()),
+                "{size}: the panel stands over the diamond"
+            );
+            let diamond = layout.diamond_rect();
+            let bottom_corner = Vec2::new(diamond.center().x, diamond.max.y);
+            let beside = |offset: f32| {
+                Rect::from_center_size(bottom_corner + Vec2::new(0.0, offset), Vec2::ONE)
+            };
+            assert!(layout.meets_the_diamond(beside(-2.0)), "{size}");
+            assert!(!layout.meets_the_diamond(beside(2.0)), "{size}");
             let line = layout.version_rect(VERSION_LINE_ROOM);
             let kept = line.inflate(EDGE - 1e-3);
             for (what, rect) in [

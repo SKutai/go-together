@@ -602,29 +602,19 @@ mod tests {
         );
     }
 
-    /// Every text `app` draws that reads `expected`: its box in logical
-    /// pixels from the window's top-left, as `bevy_ui` laid it out, its
-    /// font and its colour.
-    fn lines_reading(app: &mut App, expected: &str) -> Vec<(Rect, TextFont, TextColor)> {
-        use bevy::ui::{ComputedNode, UiGlobalTransform};
+    /// The box of the one text `app` draws that reads `expected`, in logical
+    /// pixels from the window's top-left, as `bevy_ui` laid it out: a text
+    /// that is hidden, or laid out with no size, is not drawn.
+    fn the_line_reading(app: &mut App, expected: &str, context: &str) -> Rect {
+        use crate::ui::focus::laid_out_texts;
 
-        let world = app.world_mut();
-        world
-            .query::<(
-                &Text,
-                &TextFont,
-                &TextColor,
-                &ComputedNode,
-                &UiGlobalTransform,
-            )>()
-            .iter(world)
-            .filter(|(text, ..)| text.0 == expected)
-            .map(|(_, font, colour, node, transform)| {
-                let scale = node.inverse_scale_factor;
-                let rect = Rect::from_center_size(transform.translation * scale, node.size * scale);
-                (rect, font.clone(), *colour)
-            })
-            .collect()
+        let lines: Vec<Rect> = laid_out_texts(app)
+            .into_iter()
+            .filter(|(text, _)| text == expected)
+            .map(|(_, rect)| rect)
+            .collect();
+        assert_eq!(lines.len(), 1, "{context}: one version line");
+        lines[0]
     }
 
     /// Home draws the game's version once, at every named size, under real
@@ -652,11 +642,19 @@ mod tests {
 
         for window in NAMED_WINDOW_SIZES {
             let mut app = home_layout_app(window);
-            let lines = lines_reading(&mut app, &expected);
-            assert_eq!(lines.len(), 1, "{window}: one version line");
-            let (line, font, colour) = &lines[0];
-            assert_eq!(font.font_size, FontSize::Px(VERSION_SIZE), "{window}");
-            assert_eq!(colour.0, TEXT_MUTED, "{window}");
+            let line = the_line_reading(&mut app, &expected, &window.to_string());
+            let world = app.world_mut();
+            let styles: Vec<(FontSize, Color)> = world
+                .query::<(&Text, &TextFont, &TextColor)>()
+                .iter(world)
+                .filter(|(text, ..)| text.0 == expected)
+                .map(|(_, font, colour)| (font.font_size, colour.0))
+                .collect();
+            assert_eq!(
+                styles,
+                [(FontSize::Px(VERSION_SIZE), TEXT_MUTED)],
+                "{window}"
+            );
 
             // Where the layout reckons it, within a pixel: `bevy_ui` rounds
             // the node to whole pixels.
@@ -716,9 +714,7 @@ mod tests {
             }
             app.update();
             app.update();
-            let lines = lines_reading(&mut app, &expected);
-            assert_eq!(lines.len(), 1, "{size}: one version line");
-            let line = lines[0].0;
+            let line = the_line_reading(&mut app, &expected, &size.to_string());
             let reckoned = home_layout(size).version_rect(expected.len());
             assert!(
                 (line.min - reckoned.min).abs().max_element() <= 1.0
@@ -729,6 +725,44 @@ mod tests {
         }
         assert_ne!(places[0], places[1], "the line moved with the window");
         assert_ne!(places[1], places[2], "and moved back");
+    }
+
+    /// The version line is Home's and no other screen's: entering Home
+    /// spawns it once, leaving Home takes it away with the rest of the
+    /// screen, and coming back spawns it once again, not a second one. The
+    /// same line spawned outside Home's root would stay over every screen.
+    #[test]
+    fn the_version_line_is_on_home_and_on_no_other_screen() {
+        use crate::app::visuals::WindowSize;
+
+        let expected = format!("Version {}", env!("CARGO_PKG_VERSION"));
+        let mut app = App::new();
+        app.add_plugins(bevy::state::app::StatesPlugin)
+            .insert_state(AppScreen::ControlMapping)
+            .init_resource::<WindowSize>()
+            .init_resource::<WorldFraming>()
+            .add_systems(OnEnter(AppScreen::Home), spawn_home_screen);
+        let go_to = |app: &mut App, screen: AppScreen| {
+            app.world_mut()
+                .resource_mut::<NextState<AppScreen>>()
+                .set(screen);
+            app.update();
+        };
+        let lines = |app: &mut App| {
+            let world = app.world_mut();
+            world
+                .query::<&Text>()
+                .iter(world)
+                .filter(|text| text.0 == expected)
+                .count()
+        };
+        app.update();
+        for entry in ["first", "second"] {
+            go_to(&mut app, AppScreen::Home);
+            assert_eq!(lines(&mut app), 1, "{entry} entry");
+            go_to(&mut app, AppScreen::ControlMapping);
+            assert_eq!(lines(&mut app), 0, "{entry} exit");
+        }
     }
 
     #[test]

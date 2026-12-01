@@ -1732,17 +1732,16 @@ print the box that holds every pixel in which the two differ:
 magick with.png without.png -compose difference -composite -threshold 0 -format '%@' info:
 ```
 
-When Home gained its version line, on 2026-11-30, that printed
-`217x22+24+1746` for the opening window, captured at twice its size: the
-line's own ink, 108.5 by 11 px and 12 px in from the window's left edge,
-and no pixel anywhere else. At 1040x600 and at 1920x1080 it printed a box
-of the same size, as far from the left edge and from the foot. A box larger
-than what was added is what moved. Two captures with no difference at all
-print a box of no size, `0x0+2080+1800` for that capture, and a warning
-that the geometry does not contain the image.
-The subtraction reads what one capture draws, at one size, so it stands
-beside the layout tests and not in place of them: it cannot see a node
-that is hidden, as Home's marimba is, or a size that was not captured.
+When Home gained its version line, on 2026-11-30, that printed `217x22+24+1746`
+for the opening window, captured at twice its size: the line's own ink, 108.5 by
+11 px and 12 px in from the window's left edge, and no pixel anywhere else. At
+1040x600 and at 1920x1080 it printed a box of the same size, as far from the
+left edge and from the foot. A box larger than what was added is what moved. Two
+captures with no difference at all print a box of no size, `0x0+2080+1800` for
+that capture, and a warning that the geometry does not contain the image. The
+subtraction reads what one capture draws, at one size, so it stands beside the
+layout tests and not in place of them: it cannot see a node that is hidden, as
+Home's marimba is, or a size that was not captured.
 
 For a packaged-native smoke test, move the bundle to a directory unrelated to
 the checkout, start it from another working directory, and confirm it loads the
