@@ -772,9 +772,11 @@ that is made from a PNG and compares it, and refuses a PNG that carries
 anything but its picture. It cannot render again and compare, as the audio
 check regenerates and compares, because a renderer's output differs between
 machines. So that it cannot quietly stop failing, it ends each run by
-planting nine faults in a copy of the files, each of which it must report:
-a changed source, a missing, an added and a changed file, and five changes
-made with the manifest written again to hide them.
+planting ten faults in a copy of the files, each of which it must report:
+a changed source, a missing, an added and a changed file, a line of the
+manifest reworded by hand, and five changes made with the manifest written
+again to hide them. Beside them stand two copies it must pass: the files as
+they are, and the same with a file manager's own dotfile left in a folder.
 
 `platform::window_icon`'s tests read the pixels compiled into the game for
 its window's icon: each image is the length its size says and one winit
@@ -783,7 +785,8 @@ of zeros fails where a test of length alone would pass, and the image
 picked for a size is never smaller than asked. `app::window`'s tests drive
 the system that sets the icon with a stand-in for the host: it is set once,
 again when the window's scale factor changes, twice more at the two delays
-of `ICON_REPEATS` and never after, not before the host has a window, and
+of `ICON_REPEATS`, each counted from the first setting and not from the
+start of the run, and never after, not before the host has a window, and
 not at all on a host that takes its icon from elsewhere.
 
 `scripts/verify_web_build.py` requires the page's icon in a web

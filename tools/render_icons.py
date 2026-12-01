@@ -34,7 +34,8 @@ of the generated audio does. It holds the files together another way:
 
 A check that had quietly stopped failing would pass everything it was
 shown, so `--check` ends by planting each of those faults in a copy of the
-files and failing itself if any of them goes unnoticed.
+files and failing itself if any of them goes unnoticed, or if it fails a
+copy with nothing wrong in it.
 """
 
 from __future__ import annotations
@@ -292,15 +293,29 @@ def rendered_paths() -> list[str]:
                   + [ICO_PATH, FAVICON_PATH, ICNS_PATH])
 
 
-def write_manifest(root: Path, version: str) -> None:
+def manifest_text(root: Path, version: str) -> str:
+    """The manifest for the files under `root`, as this script writes it."""
     manifest = {
-        "about": "Written by tools/render_icons.py and read by its --check. "
+        "about": "Written by tools/render_icons.py, and read by its --check. "
                  "Do not edit by hand.",
         "rendered_with": version,
         "source": {SOURCE: sha256((root / SOURCE).read_bytes())},
         "rendered": {path: sha256((root / path).read_bytes()) for path in rendered_paths()},
     }
-    (root / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    return json.dumps(manifest, indent=2) + "\n"
+
+
+def write_manifest(root: Path, version: str) -> None:
+    (root / MANIFEST).write_text(manifest_text(root, version), encoding="utf-8")
+
+
+def rendered_folders(root: Path) -> list[str]:
+    """What stands in the folders that hold nothing but rendered files. A
+    name that begins with a dot is passed over: a file manager leaves its
+    own there, `.DS_Store` on a Mac, when someone opens the folder to look."""
+    return sorted(found.relative_to(root).as_posix()
+                  for folder in RENDERED_FOLDERS for found in (root / folder).glob("*")
+                  if not found.name.startswith("."))
 
 
 # --- Rendering ----------------------------------------------------------------
@@ -366,10 +381,9 @@ def render(root: Path) -> None:
     files = {PNG_PATH.format(size=size): data for size, data in pngs.items()}
     files.update(made_from(pngs))
     files[ICNS_PATH] = icns_from(mac_pngs)
-    for folder in RENDERED_FOLDERS:
-        for stale in sorted((root / folder).glob("*")):
-            if stale.relative_to(root).as_posix() not in files:
-                stale.unlink()
+    for stale in rendered_folders(root):
+        if stale not in files:
+            (root / stale).unlink()
     for path, data in sorted(files.items()):
         (root / path).parent.mkdir(parents=True, exist_ok=True)
         (root / path).write_bytes(data)
@@ -412,13 +426,17 @@ def check(root: Path) -> list[str]:
         files[path] = (root / path).read_bytes()
         if path in recorded and sha256(files[path]) != recorded[path]:
             problems.append(f"{path} is not the file that was rendered: {again}")
-    for folder in RENDERED_FOLDERS:
-        for found in sorted((root / folder).glob("*")):
-            if found.relative_to(root).as_posix() not in expected:
-                problems.append(f"{found.relative_to(root).as_posix()} is not a file this "
-                                "script renders: remove it")
+    for found in rendered_folders(root):
+        if found not in expected:
+            problems.append(f"{found} is not a file this script renders: remove it")
     if len(files) != len(expected):
         return problems
+    # With every checksum right, the file is this script's own or it is not:
+    # a line reworded by hand would otherwise wait for the next render to
+    # change it back.
+    if not problems and (root / MANIFEST).read_text(encoding="utf-8") != manifest_text(
+            root, str(manifest.get("rendered_with"))):
+        problems.append(f"{MANIFEST} is not as this script writes it: {again}")
 
     try:
         pngs = {size: files[PNG_PATH.format(size=size)] for size in FULL}
@@ -495,6 +513,10 @@ def prove(root: Path) -> list[str]:
         ("a file added beside the rendered ones",
          lambda copy: (copy / "icons/png/extra.png").write_bytes(b"extra")),
         ("a rendered file changed", lambda copy: changed(copy / raw)),
+        ("a line of the manifest reworded by hand",
+         lambda copy: (copy / MANIFEST).write_text(
+             (copy / MANIFEST).read_text(encoding="utf-8").replace("Do not edit", "Don't edit"),
+             encoding="utf-8")),
         ("raw pixels changed, and the manifest written again",
          covered(lambda copy: changed(copy / raw))),
         ("the favicon changed, and the manifest written again",
@@ -509,18 +531,25 @@ def prove(root: Path) -> list[str]:
              copy / ICNS_PATH,
              (copy / ICNS_PATH).read_bytes().index(b"ic05") + 8 + len(b"ARGB") + 300))),
     ]
+    # Two copies that must pass stand beside the faults: the files as they
+    # are, and the same with what a file manager leaves behind.
+    sound = [
+        ("a plain copy of the files", lambda copy: None),
+        ("a folder a file manager has left its own file in",
+         lambda copy: (copy / RENDERED_FOLDERS[0] / ".DS_Store").write_bytes(b"left behind")),
+    ]
     missed = []
     with tempfile.TemporaryDirectory(prefix="go-together-icons-") as scratch:
-        for number, (what, fault) in enumerate([("nothing", lambda copy: None)] + faults):
+        for number, (what, fault) in enumerate(sound + faults):
             copy = Path(scratch) / str(number)
             for path in [SOURCE, MANIFEST] + rendered_paths():
                 (copy / path).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(root / path, copy / path)
             fault(copy)
             found = check(copy)
-            if what == "nothing" and found:
-                missed.append(f"it fails a plain copy of the files: {found[0]}")
-            elif what != "nothing" and not found:
+            if number < len(sound) and found:
+                missed.append(f"it fails {what}: {found[0]}")
+            elif number >= len(sound) and not found:
                 missed.append(f"it passes {what}")
     return missed
 
