@@ -19,11 +19,16 @@ as success:
   to be printed or be listed in `notices.toml` with the reason it is left
   out, because the tool prints the chosen license's text and drops
   everything else. One kind of file needs no entry: the whole Apache
-  License and nothing else, in a crate that offers it and was taken under
-  another license;
+  License and nothing else, at the top of a crate that offers it and was
+  taken under another license;
+- a file that is left out has to be printed after all when it carries a
+  copyright line that nothing printed for its crate carries: a crate's
+  only copyright line can be in the text of a license it was not taken
+  under;
 - a notice that a crate needs and does not carry is asked for by the
   crate's name, so that the need outlives the version it was first met for;
-- every crate has to be printed, under a license its manifest offers;
+- every crate has to be printed under each license the tool took it
+  under, and under none that its manifest does not offer;
 - every font file in a crate has to be listed in `notices.toml`, so that a
   dependency cannot start embedding one unnoticed;
 - a part of the notices written by hand from files in crates has to name
@@ -140,6 +145,21 @@ APPENDIX_LINES = (
     ),
 )
 
+# A line that names who holds the copyright: "Copyright" at its start, after
+# any comment marks, or "(c)" or the sign with a year. The words a license's
+# own sentences begin with ("Copyright notice", "Copyright holders") are not
+# such a line, and neither is one that a template still leaves to fill in.
+COPYRIGHT_LINE = re.compile(
+    r"^[\s/*#;>-]*(?:Copyright\b(?! (?:notice|holders?|owners?|license|law|and|or)\b)"
+    r"|\([cC]\) ?[12]\d{3}|© ?[12]\d{3})"
+)
+
+
+def names_a_holder(text: str) -> bool:
+    """Whether a text carries a copyright line that is filled in."""
+    return any(COPYRIGHT_LINE.match(line) and not TEMPLATE_FIELD.search(line) for line in text.split("\n"))
+
+
 # Names that mark license or notice material, at any depth of a crate. A
 # file's name is split at its dots, dashes, underscores and spaces, and one
 # of these words among the pieces is enough; so is any file in a folder
@@ -183,6 +203,10 @@ def apache_recogniser(standard: str):
     A file that holds anything more - a second license, the notices of
     other people's code, a sentence of its own - does not pass, and has to
     be printed or explained in the table like any other.
+
+    The test answers None for a text that is not the license, and otherwise
+    the copyright line the text fills in, or "" when it fills in none. That
+    line can be the only place a crate names its copyright holder.
     """
     text = squeeze(standard)
     head = "apache license version 2.0, january 2004 http://www.apache.org/licenses/ "
@@ -203,10 +227,18 @@ def apache_recogniser(standard: str):
 
     # A copyright line as people fill it in: short, and one statement, which
     # may end with a full stop.
-    owner = r"copyright (?:(?!\. )(?!licensed under the apache license).){1,100}?\.? "
+    owner = r"(?P<owner>copyright (?:(?!\. )(?!licensed under the apache license).){1,100}?\.?) "
     whole = re.compile(allowing(head + terms) + "(?: " + allowing(intro) + owner + allowing(notice) + ")?")
     alone = re.compile("(?:" + owner + ")?" + allowing(notice))
-    return lambda squeezed: bool(whole.fullmatch(squeezed) or alone.fullmatch(squeezed))
+
+    def test(squeezed: str) -> str | None:
+        found = whole.fullmatch(squeezed) or alone.fullmatch(squeezed)
+        if found is None:
+            return None
+        line = found.group("owner") or ""
+        return "" if TEMPLATE_FIELD.search(line) else line
+
+    return test
 
 # A font is known by how its file begins, and by its name as well, so that
 # one under an unusual name is still found.
@@ -483,6 +515,15 @@ def build(args: argparse.Namespace) -> str:
                     " published from: read it there, keep it, and record where it came from."
                 )
                 return None
+            # The folder a kept file lies in is named for the commit it was
+            # read at, so that `path` cannot point at another commit's copy.
+            if f"@{commit[:12]}/" not in entry["path"]:
+                problems.append(
+                    f"{what}: `source` names commit {commit[:12]}, and `path` ({entry['path']}) is not in a folder"
+                    " named for it. Keep the file under tools/notices/upstream/<owner>__<repository>@<first twelve"
+                    " digits of the commit>/."
+                )
+                return None
             return read_checked(kept / entry["path"], entry["sha256"], what, problems)
         problems.append(f"{what}: unknown source {origin!r}")
         return None
@@ -516,6 +557,9 @@ def build(args: argparse.Namespace) -> str:
         for crate in crates_of(entry, "settle"):
             settlements[(crate, entry["license"])] = entry
     used_settlements = set()
+    failed_settlements: set[tuple[str, str]] = set()
+    # (crate, license the tool chose) -> the license the crate is printed under.
+    wanted: dict[tuple[str, str], str] = {}
     license_terms: dict[str, str | None] = {}
     # license -> statement -> the crates that statement is about.
     under_standard: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
@@ -531,6 +575,10 @@ def build(args: argparse.Namespace) -> str:
         used_settlements.add((crate, license_id))
         what = f"[[settle]] {crate}"
         shown_as = entry.get("list_as", license_id)
+        wanted[(crate, license_id)] = shown_as
+        # Reported below if anything stops this entry, so that the crate's
+        # missing text is not put down to something else as well.
+        failed_settlements.add((crate, license_id))
         if shown_as not in graph.expression_ids(crate):
             problems.append(
                 f"{what}: `list_as` puts the crate under {shown_as}, which its manifest"
@@ -545,6 +593,7 @@ def build(args: argparse.Namespace) -> str:
                 continue
             under_standard[shown_as][wrap(entry["statement"])].add(crate)
             listed_under[crate].add(shown_as)
+            failed_settlements.discard((crate, license_id))
             continue
         if entry["from"] == "declared":
             if license_id not in license_terms:
@@ -560,6 +609,7 @@ def build(args: argparse.Namespace) -> str:
         check_template_lines(text, what, problems)
         groups[(shown_as, normalise(text))].add(crate)
         listed_under[crate].add(shown_as)
+        failed_settlements.discard((crate, license_id))
     for crate, license_id in sorted(set(settlements) - used_settlements):
         problems.append(f"notices.toml [[settle]] for {crate} ({license_id}) is not needed any more: remove it")
     for license_id, statements in under_standard.items():
@@ -602,11 +652,13 @@ def build(args: argparse.Namespace) -> str:
                         " keep it under tools/notices/upstream/, and add an [[extra]] entry for it. If this"
                         " version no longer needs it, remove the crate's name from that [[needs]] entry."
                     )
+    # crate -> SHA-256 of a file left out on purpose -> the entry that says so.
+    left_out: dict[str, dict[str, dict]] = defaultdict(dict)
     for entry in table.get("unprinted", []):
         for crate in crates_of(entry, "unprinted"):
             path = graph.root(crate) / entry["path"]
             if read_checked(path, entry["sha256"], f"[[unprinted]] {crate}", problems) is not None:
-                accounted[crate].add(entry["sha256"])
+                left_out[crate][entry["sha256"]] = entry
     # A part written by hand from files in crates names them. If one has
     # changed, or its crate has left the builds, the part describes
     # something that is no longer there, and only a reader can say what.
@@ -625,6 +677,34 @@ def build(args: argparse.Namespace) -> str:
                 )
             else:
                 accounted[crate].add(source["sha256"])
+
+    # What is printed for each crate, and whether any of it names a
+    # copyright holder. A file of the crate that is left out may be the only
+    # place the crate names one.
+    names_holder: set[str] = set()
+    printed_for: dict[str, list[str]] = defaultdict(list)
+    for (_, text), crates in groups.items():
+        for crate in crates:
+            printed_for[crate].append(text)
+        if names_a_holder(text):
+            names_holder |= crates
+    for text, (_, crates) in extras.items():
+        for crate in crates:
+            printed_for[crate].append(text)
+        if names_a_holder(text):
+            names_holder |= crates
+
+    def words(line: str) -> str:
+        """A copyright line with its signs and punctuation taken out, for comparing."""
+        return " ".join(re.sub(r"[^a-z0-9]+", " ", re.sub(r"\(c\)|©", " ", line.lower())).split())
+
+    def only_line(crate: str, relative: str, line: str) -> None:
+        problems.append(
+            f"{crate}: {relative} is left out, and it carries a copyright line ({line.strip()!r}) that nothing"
+            " printed for the crate carries. Print it: add an [[extra]] entry for the file. If the file is"
+            " listed as [[unprinted]] and the line is not the crate's own, say so there with"
+            " `not_the_crates = true`."
+        )
 
     # 4. Every license-like file of every crate is accounted for, and
     # 5. every font file in a crate is known.
@@ -645,16 +725,31 @@ def build(args: argparse.Namespace) -> str:
                 if not is_material(name, above):
                     continue
                 data = path.read_bytes()
-                if sha256(data) in accounted[crate]:
-                    continue
+                digest = sha256(data)
                 try:
-                    squeezed = squeeze(data.decode("utf-8"))
+                    text = data.decode("utf-8")
                 except UnicodeDecodeError:
-                    squeezed = ""
+                    text = ""
+                if digest in left_out[crate]:
+                    # Left out on purpose. If it holds the only copyright
+                    # line the crate ships, it is printed all the same.
+                    line = next((each for each in text.split("\n") if names_a_holder(each)), None)
+                    if line and crate not in names_holder and not left_out[crate][digest].get("not_the_crates"):
+                        only_line(crate, relative, line)
+                    continue
+                if digest in accounted[crate]:
+                    continue
                 # The one kind of file passed without an entry: the whole
-                # Apache License and nothing else, in a crate that offers it
-                # and was taken under another.
-                if "Apache-2.0" in offered and is_apache_text(squeezed):
+                # Apache License and nothing else, at the top of a crate
+                # that offers it and was taken under another. Only its place
+                # says whose license it is, the text being the same for
+                # every work, so a copy deeper in the crate is not passed.
+                filled = is_apache_text(squeeze(text)) if "Apache-2.0" in offered and not above else None
+                if filled is not None:
+                    # A copy that fills in the appendix names somebody. That
+                    # is passed when the same line is printed for the crate.
+                    if filled and not any(words(filled) in words(each) for each in printed_for[crate]):
+                        only_line(crate, relative, filled)
                     continue
                 problems.append(
                     f"{crate}: {relative} looks like license or notice material and is neither printed nor"
@@ -694,14 +789,23 @@ def build(args: argparse.Namespace) -> str:
             check_template_lines(text, what, problems)
             hand_parts.append((section["title"], normalise(text)))
 
-    # Every crate is printed, and under a license its manifest offers.
-    unsettled = {crate for crate, license_id in fallbacks if (crate, license_id) not in used_settlements}
-    for crate in sorted(graph.packages):
-        if not listed_under[crate] and crate not in unsettled:
+    # Every crate is printed under each license the tool chose for it (two,
+    # where its expression joins them with AND), and under none that its
+    # manifest does not offer. A crate whose text is missing for a reason
+    # already given above is not reported again.
+    unsettled = {pair for pair in fallbacks if pair not in used_settlements}
+    dropped = {crate for crate, _ in used_drops}
+    for crate, license_id in sorted(graph.found):
+        if (crate, license_id) in unsettled or (crate, license_id) in failed_settlements:
+            continue
+        if wanted.get((crate, license_id), license_id) not in listed_under[crate]:
             problems.append(
-                f"{crate} is printed under no license: every text found for it is dropped by a [[drop]] entry."
-                " The contents list would still count it."
+                f"{crate} has no {license_id} text printed, which its license ({graph.packages[crate]['license']})"
+                " calls for"
+                + (": a [[drop]] entry drops the only one found for it." if crate in dropped else ".")
+                + " The contents list would still count the crate."
             )
+    for crate in sorted(graph.packages):
         for license_id in sorted(listed_under[crate] - graph.expression_ids(crate)):
             problems.append(
                 f"{crate} is listed under {license_id}, which its manifest ({graph.packages[crate]['license']})"

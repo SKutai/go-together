@@ -40,9 +40,11 @@
 #                  [[extra]] entry that meets it for one version.
 #   [[unprinted]]  license-like files deliberately not printed, and why.
 #                  The script passes one kind of file without an entry: the
-#                  whole Apache License 2.0 and nothing else, in a crate
-#                  that offers it and was taken under another license. Every
-#                  other text of a license not taken is listed here.
+#                  whole Apache License 2.0 and nothing else, at the top of
+#                  a crate that offers it and was taken under another
+#                  license, and only if the copyright line its appendix is
+#                  filled in with, where it is, is printed for the crate.
+#                  Every other text of a license not taken is listed here.
 #   [[font]]       every font file in every crate of the builds, embedded
 #                  in a build or not.
 #   [standard]     a license's text as its steward publishes it.
@@ -75,10 +77,12 @@ the MIT License when it offers that. Each text is reproduced as the crate
 itself ships it, or, for a crate that ships none, as its repository holds
 it at the commit the crate was published from; only line endings and
 trailing spaces are changed. Some crates ship no copyright line, and none
-has been added. A few crates publish no text of their license anywhere,
-and for those the rule above could not hold: each is listed with a note
-above the text, saying what is printed for it and why. Parts 3, 4 and 5
-are written by hand, from sources they name.
+has been added. For a few crates no text of the license could be found
+that is the crate's own, in the crate or in its repository at the commit
+the crate was published from, and for those the rule above could not hold:
+each is listed with a note above the text, saying what is there, what is
+printed and why. Parts 3, 4 and 5 are written by hand, from sources they
+name.
 
 What is collected here is the license and notice files that crates carry,
 and what those files point to. A copyright line kept only in a comment
@@ -103,7 +107,9 @@ the notices of other projects whose code a crate includes, and statements
 of copyright. Most are files the crates carry, named by their place in the
 crate. A few are files that only a crate's repository holds, which the
 crate's source files point to or which carry the copyright statement that
-its license text lacks; the heading of each says so.
+its license text lacks; the heading of each says so. Three are the text of
+a license that the crate offers and was not taken under, printed whole
+because it holds the only copyright line the crate ships.
 All are reproduced whole, including what they say about code that is in no
 build.
 """
@@ -134,11 +140,11 @@ source = "https://www.apache.org/licenses/LICENSE-2.0.txt"
 # `from = "license"` and the text.
 listed_note = """
 None of the crates above is taken under the MIT License, as other crates
-in this file are when they offer it, because there is no text of it for
-them to reproduce. They are listed under the Apache License 2.0 instead,
-whose text is the same for every work under it. The text that follows is
-the one the Apache Software Foundation publishes, not a file of any of
-these crates.
+in this file are when they offer it, because no text of it could be found
+that is theirs to reproduce. They are listed under the Apache License 2.0
+instead, whose text is the same for every work under it. The text that
+follows is the one the Apache Software Foundation publishes, not a file of
+any of these crates.
 """
 
 
@@ -421,8 +427,12 @@ list_as = "Apache-2.0"
 from = "license"
 statement = """
 winapi-x86_64-pc-windows-gnu offers a choice of the MIT License and the
-Apache License 2.0. It comes with no text of either and no copyright line,
-and it records no commit that a text in its repository could be tied to.
+Apache License 2.0, and carries no text of either. Its two source files
+begin with a copyright line each, "Copyright © 2016 winapi-rs developers"
+and "Copyright © 2016-2018 winapi-rs developers", above a sentence that
+licenses them under the two. The crate records no commit, so the license
+text in its repository, which is printed above for winapi, cannot be tied
+to this version.
 """
 reason = "MIT OR Apache-2.0. The crate ships no license file and records no commit, so no text can be tied to this version."
 
@@ -571,6 +581,30 @@ path = "COPYRIGHT"
 sha256 = "c30152c94a6d75e021adbc52b3a52470366a46edb917e17deae3259251af244c"
 reason = "The crate's copyright notice, which its MIT text does not repeat."
 
+# Three crates whose MIT text names nobody, and whose only copyright line is
+# in the text of a license they were not taken under. That text is printed
+# whole for the line it carries.
+[[extra]]
+crates = ["adler2 2.0.1"]
+from = "crate"
+path = "LICENSE-0BSD"
+sha256 = "861399f8c21c042b110517e76dc6b63a2b334276c8cf17412fc3c8908ca8dc17"
+reason = "The crate's MIT text has no copyright line. This file, the BSD Zero Clause License, begins with the only one the crate ships."
+
+[[extra]]
+crates = ["ctrlc 3.5.2"]
+from = "crate"
+path = "LICENSE-APACHE"
+sha256 = "3481c338b8e2760b5a58e129339501c01e640f7597767f91d1a84e25e68fbdb4"
+reason = "The crate's MIT text has no copyright line. This file, the Apache License 2.0, fills in its appendix with the only one the crate ships: Copyright 2017 CtrlC developers."
+
+[[extra]]
+crates = ["glam 0.33.12"]
+from = "crate"
+path = "LICENSE-APACHE"
+sha256 = "be33ddb87a30fd321ab100e2d922cba512e50ec7a63d8e62e5bfc0798dd4b585"
+reason = "The crate's MIT text has no copyright line. This file, the Apache License 2.0, fills in its appendix with the only one the crate ships: Copyright 2020 Cameron Hart."
+
 [[extra]]
 crates = ["linebender_resource_handle 0.1.1"]
 from = "crate"
@@ -696,14 +730,18 @@ reason = "For that project's own build files, which the crate does not use."
 
 # ---------------------------------------------------------------------------
 # Texts of a license that a crate offers and was not taken under. The script
-# knows one such text by itself, the whole Apache License 2.0; these are the
-# others, and the Apache copies that differ from the published text.
+# knows one such text by itself, the whole Apache License 2.0 at the top of
+# a crate; these are the others, and the Apache copies that differ from the
+# published text. A file listed here is still asked for when it carries a
+# copyright line and nothing printed for its crate names a holder, unless
+# the entry says `not_the_crates = true`: it may be the only place the
+# crate names one.
 
 [[unprinted]]
-crates = ["adler2 2.0.1"]
-path = "LICENSE-0BSD"
-sha256 = "861399f8c21c042b110517e76dc6b63a2b334276c8cf17412fc3c8908ca8dc17"
-reason = "The text of the BSD Zero Clause License, which the crate offers and was not taken under."
+crates = ["iana-time-zone 0.1.65"]
+path = "LICENSE-APACHE"
+sha256 = "696759d65dfe558ff7d9f031c76db19ec5c0767470fb67c4e8d990820d1e99c9"
+reason = "The Apache License 2.0, which the crate offers and was not taken under. Its appendix is filled in with \"Copyright 2020 Andrew Straw\"; the MIT text printed for the crate names the same holder as \"Andrew D. Straw\", so the line as written here is not in the notices."
 
 [[unprinted]]
 crates = ["adler2 2.0.1"]
@@ -926,12 +964,12 @@ reason = "Part of an example, which no build of the game compiles."
 [[section]]
 title = "The Rust standard library"
 path = "sections/rust-std.txt"
-sha256 = "4f76b3ac590438faed030cbacb59b3fc373079d6cccf900365a5373ab20bdfa8"
+sha256 = "df06e78c43c5a9142d22b6cc7250a8654f50a6f1062f5996efed7f28ab253b03"
 
 [[section]]
 title = "Code from elsewhere inside Bevy's shaders"
 path = "sections/bevy-shaders.txt"
-sha256 = "a60da88dd86bedc7af97e384103ab3e78ade41c2db70d7e7b00327e97d1e27ec"
+sha256 = "762c1b98d5e926b9fc6b521eac3eef51f3944ec86f297dc985d73ef108572848"
 rests_on = [
     { crate = "bevy_core_pipeline 0.20.0", path = "src/mip_generation/downsample.wesl", sha256 = "1869308add3f4a81fcdffce73fb588415e2bfe76e46212fbb1b3bcbe06acebcc" },
     { crate = "bevy_core_pipeline 0.20.0", path = "src/mip_generation/experimental/downsample_depth.wesl", sha256 = "b6af6beaee45da0968df79aac22b72588c77cdcdd52c558af81ed89e8c009f34" },

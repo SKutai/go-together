@@ -11,8 +11,10 @@ for a method or a formula, nothing is reproduced here either: the citation is
 in the shader's own text, which the build carries.
 
 The files below are in the crate `bevy_core_pipeline`, except the last, which
-is in `bevy_render`. Both crates are in every build. Which of these shaders
-the linker keeps in a given build was not established, so all are listed.
+is in `bevy_render`. Both crates are in every build. The text of all five
+files was looked for on 2026-12-01 in the browser build and in a macOS build,
+and found whole in both, comments included. The Windows and Linux builds
+were not looked at.
 
 1. Downsampling: AMD's FidelityFX
 
@@ -24,7 +26,7 @@ sdk/include/FidelityFX/gpu/spd/ffx_spd.h of
 https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK, at the commits
 c16b1d286b5b438b75da159ab51ff426bacea3d1 and
 d7531ae47d8b36a5d4025663e731a47a38be882f. That file begins with this notice at
-the first commit, and with the same notice dated 2023 at the second:
+the first commit, and with the same words, dated 2023, at the second:
 
     Copyright (C) 2024 Advanced Micro Devices, Inc.
 

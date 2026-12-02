@@ -73,9 +73,9 @@ build; `libc` and `memchr` in the macOS and Linux builds; `miniz_oxide`
 and `adler2` in the Linux build; and `libm`, whose code is the
 mathematics inside `compiler-builtins`. Their notices are in Part 1 under
 those names and are not repeated here. One routine in `core`'s string
-search, in every build, says it is adapted from the same `memchr` crate
-and carries no notice of its own; that crate's notice in Part 1 is
-"Copyright (c) 2015 Andrew Gallant".
+search, in the macOS, Windows and Linux builds, says it is adapted from
+the same `memchr` crate and carries no notice of its own; that crate's
+notice in Part 1 is "Copyright (c) 2015 Andrew Gallant".
 
 The tables in `core` that describe Unicode characters are generated from
 the Unicode Character Database, copyright (c) 1991-2024 Unicode, Inc., and
