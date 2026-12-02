@@ -46,7 +46,7 @@ Contents
       zlib License: 5 crates, 4 texts
       Unicode License v3: 23 crates, 2 texts
       MIT No Attribution: 3 crates, 1 text
-      Further notices that crates carry: 17 texts
+      Further notices that belong with crates: 17 texts
   Part 2. Fonts (2)
   Part 3. The Rust standard library
   Part 4. Code from elsewhere inside Bevy's shaders
@@ -6849,7 +6849,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ==============================================================================
-Further notices that crates carry
+Further notices that belong with crates
 ==============================================================================
 
 Notices that belong with crates besides their license: lists of authors, the

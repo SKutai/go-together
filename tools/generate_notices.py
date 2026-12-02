@@ -568,7 +568,7 @@ def build(args: argparse.Namespace) -> str:
         crates = set().union(*statements.values())
         groups[(license_id, normalise(text + "\n\n" + standard[license_id]))] |= crates
 
-    # 3. Further notices that crates carry, which the tool leaves out.
+    # 3. Further notices that belong with crates, which the tool leaves out.
     extras: dict[str, tuple[dict, set[str]]] = {}
     printed_extra: set[tuple[str, str]] = set()
     for entry in table.get("extra", []):
@@ -728,7 +728,7 @@ def build(args: argparse.Namespace) -> str:
             crates = {crate for names, _ in by_license[license_id] for crate in names}
             texts = len(by_license[license_id])
             out.append(f"      {LICENSE_NAMES[license_id]}: {count(len(crates), 'crate')}, {count(texts, 'text')}")
-    out.append(f"      Further notices that crates carry: {count(len(extras), 'text')}")
+    out.append(f"      Further notices that belong with crates: {count(len(extras), 'text')}")
     out.append(f"  Part 2. Fonts ({len(font_parts)})")
     for number, (title, _) in enumerate(hand_parts, 3):
         out.append(f"  Part {number}. {title}")
@@ -741,7 +741,7 @@ def build(args: argparse.Namespace) -> str:
         out += ["", RULE, f"{LICENSE_NAMES[license_id]} ({license_id})", RULE]
         for crates, text in by_license[license_id]:
             out += ["", THIN, name_list(crates), THIN, "", text.rstrip("\n")]
-    out += ["", RULE, "Further notices that crates carry", RULE, "", wrap(table["extras_intro"])]
+    out += ["", RULE, "Further notices that belong with crates", RULE, "", wrap(table["extras_intro"])]
     for text, (entry, crates) in sorted(extras.items(), key=lambda item: (sorted(item[1][1]), item[1][0]["path"])):
         # A crate's own file is named by its path in the crate. A file that
         # only the repository holds is said to be that.
