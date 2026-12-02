@@ -313,9 +313,10 @@ of it fails the check, and none of it could:
   names no file. The shader's text, that comment included, is in the browser
   build and in a macOS build, where it was looked for on 2026-12-01; the
   Windows and Linux builds were not looked at. The compositor's source is
-  under the GNU General Public License, version 2 or later. The notices state
-  this and reproduce nothing for it, and what follows from it has not been
-  decided.
+  under the GNU General Public License, version 2 or later. The project owner
+  decided on 2026-12-01 that the notices record it in those terms: they quote
+  the comment, say that it names no file and what license Blender's source is
+  under, reproduce no notice for it, and claim nothing either way.
 - **Things under licenses of the list, in manifests that do not name them**:
   files derived from Chromium under its BSD-3-Clause license in four AccessKit
   crates, a controller database under the zlib license compiled into `gilrs`,

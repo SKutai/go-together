@@ -515,8 +515,8 @@ new file that should have been read as well.
   one, and says so where a source publishes none. One comment names no file:
   it says the colour grading's formulas "are taken from Blender's compositor",
   whose source is under the GNU General Public License, version 2 or later.
-  The part states that and reproduces nothing for it; what follows from it is
-  not something this document answers. Where a shader cites an article, a
+  The part states that, reproduces nothing for it and claims nothing either
+  way, as the owner decided on 2026-12-01. Where a shader cites an article, a
   paper, a talk or a specification for a method, nothing is reproduced: the
   citation is in the shader's text, which the build carries. The statements
   were found by reading the comments of every shader file in the builds'
@@ -544,7 +544,21 @@ It collects the license and notice files that crates carry, and what those
 files point to. **A copyright line kept only in a comment inside a source
 file**, above code taken from elsewhere, is found by none of the checks. The
 shader files and the standard library's sources were read for such lines by
-hand, as above; the other source files of 469 crates were not.
+hand, as above; the other source files of 469 crates were not, and the owner
+decided on 2026-12-01 that this stays a stated limit and is not audited now.
+
+How much lies behind that limit was counted once, on 2026-12-01, by one
+method. Of the 14,433 Rust, C, C++, assembly and shader files of the 469
+crates, outside each crate's top-level `tests`, `benches`, `examples`, `fuzz`
+and documentation folders, 1,411 files in 101 crates hold a comment line that
+begins with "Copyright" and a year, "(c)" or the sign, or one of a handful of
+phrases that open or name a license (the MIT grant, the BSD conditions, the
+Apache header and the like). Most repeat the crate's own notice file by file
+(`winapi` alone has 400). Some are somebody else's: Tailwind Labs' MIT notice
+above the palette in `bevy_color`, the Android Open Source Project's lines
+that `tiny-skia` keeps from Skia. Which are which was not sorted. The figure
+is that search's count and not a property of the crates: a rougher search by
+another reader found 1,662 files in 103 crates.
 
 It covers what the builds are compiled from. It says nothing yet about
 anything a package might add beside the executable, such as a runtime library
