@@ -38,9 +38,10 @@
 # reports that license's text alone. MIT is first because it is the game's
 # own license, and because a crate's MIT text is its own, with its own
 # copyright line. Apache-2.0 first would print the same eleven kilobytes
-# some forty times over, and for most crates would not find the text at
-# all: the tool does not recognise the Apache License without its appendix,
-# which is how most crates ship it.
+# some forty times over, and for 151 of the 363 crates it would then be
+# taken under the tool found no text at all (2026-12-01): it does not
+# recognise the Apache License without its appendix, which is how many
+# crates ship it.
 accepted = [
     "MIT",
     "Apache-2.0",

@@ -18,19 +18,34 @@
 #                                       from the crate's repository at the
 #                                       commit it was published from, which
 #                                       `.cargo_vcs_info.json` in the crate
-#                                       names; `source` is where
-#                    from = "declared"  neither the crate nor its repository
-#                                       holds a text: the license's terms,
+#                                       names; `source` is where, and has
+#                                       to name that commit
+#                    from = "license"   neither holds a text of the license
+#                                       the tool chose, and the crate also
+#                                       offers one whose text is the same
+#                                       for every work: `list_as` names it,
+#                                       and its [standard] text is printed
 #                                       under a statement saying so
-#                  `list_as` puts the crates under another license they
-#                  offer, when the one the tool chose has no text anywhere.
+#                    from = "declared"  neither holds a text and the crate
+#                                       offers nothing else: the license's
+#                                       terms, under a statement saying so
 #                  Try the kinds in that order. Never settle a crate with a
 #                  text you have not read, or with one from another version.
 #   [[drop]]       a text the tool found that is not a notice.
-#   [[extra]]      notice material a crate carries that the tool leaves out.
+#   [[extra]]      notice material that belongs with a crate and that the
+#                  tool leaves out: a file the crate carries, or one that
+#                  only its repository holds.
+#   [[needs]]      which crates need a notice they do not carry, named
+#                  without a version, so that the need outlives the
+#                  [[extra]] entry that meets it for one version.
 #   [[unprinted]]  license-like files deliberately not printed, and why.
+#                  The script passes one kind of file without an entry: the
+#                  whole Apache License 2.0 and nothing else, in a crate
+#                  that offers it and was taken under another license. Every
+#                  other text of a license not taken is listed here.
 #   [[font]]       every font file in every crate of the builds, embedded
 #                  in a build or not.
+#   [standard]     a license's text as its steward publishes it.
 #   [[section]]    the parts of the notices that are written by hand.
 #                  `rests_on` names the files of crates that a part was
 #                  written from, so that the script stops when a crate's
@@ -45,9 +60,9 @@ opening = """
 This file holds the copyright notices and license texts of other people's
 work that a copy of Go Together contains: the Rust crates it is built from,
 two fonts that two of those crates embed, the Rust standard library, code
-from elsewhere inside three of Bevy's shaders, and, in the Linux build, the
-protocol descriptions that one crate is generated from. Go Together's own
-license is in the file LICENSE and covers none of this.
+from elsewhere inside Bevy's shaders, and, in the Linux build, the protocol
+descriptions that one crate is generated from. Go Together's own license is
+in the file LICENSE and covers none of this.
 
 One file serves every build: the browser build and the downloads for
 macOS, Windows and Linux. It lists what any of them contains, so any one
@@ -60,8 +75,18 @@ the MIT License when it offers that. Each text is reproduced as the crate
 itself ships it, or, for a crate that ships none, as its repository holds
 it at the commit the crate was published from; only line endings and
 trailing spaces are changed. Some crates ship no copyright line, and none
-has been added. Parts 3, 4 and 5 are written by hand, from sources they
-name.
+has been added. A few crates publish no text of their license anywhere,
+and for those the rule above could not hold: each is listed with a note
+above the text, saying what is printed for it and why. Parts 3, 4 and 5
+are written by hand, from sources they name.
+
+What is collected here is the license and notice files that crates carry,
+and what those files point to. A copyright line kept only in a comment
+inside a source file, above code taken from elsewhere, is found by none of
+the checks that keep this file current. The shader files of the crates,
+whose text a build carries as it is, were read for such lines by hand, and
+so were the standard library's sources: parts 3 and 4. The other source
+files of the crates were not.
 
 This is a record of what was found and reproduced. It is not legal advice.
 """
@@ -73,10 +98,14 @@ under both.
 """
 
 extras_intro = """
-Notices that crates ship besides their license: lists of authors, the
-notices of other projects whose code a crate includes, and statements of
-copyright. They are reproduced whole, including what they say about code
-that is in no build.
+Notices that belong with crates besides their license: lists of authors,
+the notices of other projects whose code a crate includes, and statements
+of copyright. Most are files the crates carry, named by their place in the
+crate. A few are files that only a crate's repository holds, which the
+crate's source files point to or which carry the copyright statement that
+its license text lacks; the heading of each says so.
+All are reproduced whole, including what they say about code that is in no
+build.
 """
 
 fonts_intro = """
@@ -91,6 +120,26 @@ reproduced with it below.
 [terms.MIT]
 path = "texts/MIT-terms.txt"
 sha256 = "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d"
+
+# A license as its steward publishes it, where every work under it has the
+# same text. The Apache License 2.0 is printed for the crates settled as
+# `from = "license"`, and it is what a file in a crate is compared with,
+# whole, before the script takes the file for that license and nothing
+# more.
+[standard."Apache-2.0"]
+path = "texts/Apache-2.0.txt"
+sha256 = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+source = "https://www.apache.org/licenses/LICENSE-2.0.txt"
+# Printed once, between the statements of the entries settled as
+# `from = "license"` and the text.
+listed_note = """
+None of the crates above is taken under the MIT License, as other crates
+in this file are when they offer it, because there is no text of it for
+them to reproduce. They are listed under the Apache License 2.0 instead,
+whose text is the same for every work under it. The text that follows is
+the one the Apache Software Foundation publishes, not a file of any of
+these crates.
+"""
 
 
 # ---------------------------------------------------------------------------
@@ -330,7 +379,8 @@ reason = "The crates ship no license file."
 # the commit it was published from, but the crate also offers Apache-2.0,
 # whose text is the same for every work and has no line of the crate's own
 # to fill in. These are listed under Apache-2.0 on purpose (decided
-# 2026-12-01).
+# 2026-12-01), and the file says so: they make one group, headed by each
+# entry's statement and the [standard] text's note, with that text below.
 
 [[settle]]
 crates = [
@@ -341,30 +391,39 @@ crates = [
 ]
 license = "MIT"
 list_as = "Apache-2.0"
-from = "kept"
-path = "texts/Apache-2.0.txt"
-sha256 = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
-source = "https://www.apache.org/licenses/LICENSE-2.0.txt"
-reason = "Zlib OR Apache-2.0 OR MIT. The repository (madsmtm/objc2) holds no license text at these commits, only LICENSE.md, which names the three licenses by link and gives no copyright line."
+from = "license"
+statement = """
+dispatch2 and the eight objc2 crates named with it offer a choice of the
+zlib License, the Apache License 2.0 and the MIT License. They come with no
+text of any of the three and no copyright line, in the crate or in its
+repository (https://github.com/madsmtm/objc2) at the commit each was
+published from.
+"""
+reason = "Zlib OR Apache-2.0 OR MIT. The repository holds no license text at these commits, only LICENSE.md, which names the three licenses by link and gives no copyright line."
 
 [[settle]]
 crates = ["constgebra 0.1.4"]
 license = "MIT"
 list_as = "Apache-2.0"
-from = "kept"
-path = "texts/Apache-2.0.txt"
-sha256 = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
-source = "https://www.apache.org/licenses/LICENSE-2.0.txt"
-reason = "MIT OR Apache-2.0. The repository (knickish/constgebra) holds no license file at the published commit."
+from = "license"
+statement = """
+constgebra offers a choice of the MIT License and the Apache License 2.0.
+It comes with no text of either and no copyright line, in the crate or in
+its repository (https://github.com/knickish/constgebra) at the commit it
+was published from.
+"""
+reason = "MIT OR Apache-2.0. The repository holds no license file at the published commit."
 
 [[settle]]
 crates = ["winapi-x86_64-pc-windows-gnu 0.4.0"]
 license = "MIT"
 list_as = "Apache-2.0"
-from = "kept"
-path = "texts/Apache-2.0.txt"
-sha256 = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
-source = "https://www.apache.org/licenses/LICENSE-2.0.txt"
+from = "license"
+statement = """
+winapi-x86_64-pc-windows-gnu offers a choice of the MIT License and the
+Apache License 2.0. It comes with no text of either and no copyright line,
+and it records no commit that a text in its repository could be tied to.
+"""
 reason = "MIT OR Apache-2.0. The crate ships no license file and records no commit, so no text can be tied to this version."
 
 # ---------------------------------------------------------------------------
@@ -459,6 +518,26 @@ path = "upstream/webgpu-tools__wesl-rs@3ab716c0910e/COPYRIGHT"
 sha256 = "ccef2f8fb35b3f36bc94b4084a188f7a20243c6eb6f94f48be9767115cbb763d"
 source = "https://github.com/webgpu-tools/wesl-rs/blob/3ab716c0910e77f30c20415c9263cfaf6994f777/COPYRIGHT"
 reason = "As for wesl-core."
+
+# The six entries above print files that are in no crate, so nothing a crate
+# carries asks for them. These say which crates need them, by name alone:
+# when one of the crates changes version, its entry above goes stale and is
+# removed, and the script stops here until the file has been read again in
+# the repository at the new version's commit.
+[[needs]]
+crates = ["accesskit", "accesskit_consumer", "accesskit_macos", "accesskit_windows", "accesskit_winit"]
+file = "AUTHORS"
+reason = "The MIT text in the crates' repository gives no copyright line; the repository's AUTHORS file is its list of authors for copyright purposes."
+
+[[needs]]
+crates = ["accesskit", "accesskit_consumer", "accesskit_macos", "accesskit_windows"]
+file = "LICENSE.chromium"
+reason = "Source files in the crate say they derive from Chromium and are governed by LICENSE.chromium, a file of the crates' repository."
+
+[[needs]]
+crates = ["wesl-core", "wesl", "wesl-macros", "wgsl-parse", "wgsl-types"]
+file = "COPYRIGHT"
+reason = "The MIT text in the crates' repository gives no copyright line; the repository's COPYRIGHT file is its statement of copyright."
 
 [[extra]]
 crates = ["parking 2.2.1"]
@@ -596,11 +675,12 @@ path = "docs/res/ATTRIBUTION.md"
 sha256 = "cce791f4d42357649754427331e9a0e0d4ff21f7e49919708991c71a70b7b132"
 reason = "Attribution for images used in the crate's documentation."
 
-# The KDE folder this crate carries holds five license files. Part 5 of the
-# notices prints three of them for the protocol descriptions the crate is
+# The KDE folder this crate carries holds six license files. Part 5 of the
+# notices prints four of them for the protocol descriptions the crate is
 # generated from, and the [[section]] entry for that part accounts for
-# those; the fourth there is the blank MIT template under [[drop]] above.
-# These are the two left.
+# those; one of the four, the blank MIT template, is also under [[drop]]
+# above, because the tool takes it for a text of the crate. These are the
+# two left.
 [[unprinted]]
 crates = ["wayland-protocols-plasma 0.3.12"]
 path = "plasma-wayland-protocols/COPYING.LIB"
@@ -613,6 +693,143 @@ path = "plasma-wayland-protocols/LICENSES/CC0-1.0.txt"
 sha256 = "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499"
 reason = "For that project's own build files, which the crate does not use."
 
+
+# ---------------------------------------------------------------------------
+# Texts of a license that a crate offers and was not taken under. The script
+# knows one such text by itself, the whole Apache License 2.0; these are the
+# others, and the Apache copies that differ from the published text.
+
+[[unprinted]]
+crates = ["adler2 2.0.1"]
+path = "LICENSE-0BSD"
+sha256 = "861399f8c21c042b110517e76dc6b63a2b334276c8cf17412fc3c8908ca8dc17"
+reason = "The text of the BSD Zero Clause License, which the crate offers and was not taken under."
+
+[[unprinted]]
+crates = ["adler2 2.0.1"]
+path = "LICENSE-APACHE"
+sha256 = "8ada45cd9f843acf64e4722ae262c622a2b3b3007c7310ef36ac1061a30f6adb"
+reason = "The Apache License 2.0, which the crate offers and was not taken under. It differs from the published text in the address under its title, which is written https://www.apache.org/licenses/LICENSE-2.0."
+
+[[unprinted]]
+crates = ["aho-corasick 1.1.5", "byteorder-lite 0.1.0", "memchr 2.8.3"]
+path = "UNLICENSE"
+sha256 = "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+reason = "The text of the Unlicense, which the crates offer and were not taken under."
+
+[[unprinted]]
+crates = ["ash 0.38.0+1.3.281"]
+path = "LICENSE-APACHE"
+sha256 = "0e8a410375e1ee5c75c6198b08b534fec6e5edef766cf971bab4a404542636ab"
+reason = "The Apache License 2.0, which the crate offers and was not taken under. It differs from the published text: section 4 has lost its labels (a) to (d), and the appendix is reduced to its notice, filled in."
+
+[[unprinted]]
+crates = ["async-broadcast 0.7.2"]
+path = "LICENSE-APACHE"
+sha256 = "e4705ddab847449a2cdcb3c88b005ea10330aa249d9148ca2eef9c84c5d29895"
+reason = "The Apache License 2.0, which the crate offers and was not taken under. It differs from the published text: the appendix is reduced to its notice, filled in."
+
+[[unprinted]]
+crates = ["blake3 1.8.7"]
+path = "LICENSE_A2LLVM"
+sha256 = "a5695f57ea0c221e0e8b7d784ff774c35e88c3d3270353646a925880bb3492cc"
+reason = "The Apache License 2.0 with the LLVM Exceptions, which the crate offers and was not taken under."
+
+[[unprinted]]
+crates = ["blake3 1.8.7"]
+path = "LICENSE_CC0"
+sha256 = "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499"
+reason = "The text of CC0 1.0 Universal, which the crate offers and was not taken under."
+
+[[unprinted]]
+crates = ["bytemuck 1.25.2", "bytemuck_derive 1.12.0"]
+path = "LICENSE-ZLIB"
+sha256 = "84b34dd7608f7fb9b17bd588a6bf392bf7de504e2716f024a77d89f1b145a151"
+reason = "The text of the zlib License, which the crates offer and were not taken under."
+
+[[unprinted]]
+crates = ["constant_time_eq 0.4.2"]
+path = "LICENSE-CC0"
+sha256 = "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499"
+reason = "The text of CC0 1.0 Universal, which the crate offers and was not taken under."
+
+[[unprinted]]
+crates = ["constant_time_eq 0.4.2"]
+path = "LICENSE-MIT0"
+sha256 = "9a3aeb3f63659c4c6302d315e1d98784d1e8559858a47ff9562e091bb922d28d"
+reason = "The text of MIT No Attribution, which the crate offers and was not taken under."
+
+[[unprinted]]
+crates = ["cursor-icon 1.2.0"]
+path = "LICENSE-ZLIB"
+sha256 = "01e533bd94e8f1c32b2c2531e2c398de7d35d7804add3d574b4e1fe581d53537"
+reason = "The text of the zlib License, which the crate offers and was not taken under."
+
+[[unprinted]]
+crates = ["font-types 0.12.4", "read-fonts 0.41.0", "skrifa 0.44.0"]
+path = "LICENSE-APACHE"
+sha256 = "eba684204073ed715c4abb48129acdfd2bff8ae48339e6a7da3b341d3027b7f0"
+reason = "The Apache License 2.0, which the crates offer and were not taken under. It differs from the published text: section 4 has lost its labels (a) to (d), and the appendix is reduced to its notice, filled in."
+
+[[unprinted]]
+crates = ["glow 0.17.0"]
+path = "LICENSE-ZLIB"
+sha256 = "636f644f1e149eb62961657c0e34953681eff64435653912e7bd19992666faa5"
+reason = "The text of the zlib License, which the crate offers and was not taken under."
+
+[[unprinted]]
+crates = ["linux-raw-sys 0.12.1", "linux-raw-sys 0.4.15", "rustix 0.38.44", "rustix 1.1.6"]
+path = "LICENSE-Apache-2.0_WITH_LLVM-exception"
+sha256 = "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5"
+reason = "The Apache License 2.0 with the LLVM Exceptions, which the crates offer and were not taken under."
+
+[[unprinted]]
+crates = ["mach2 0.5.0"]
+path = "LICENSE-BSD"
+sha256 = "044983df14c97f2f9570766aaf977b3cdfc4a06cf1f36b776331c5ff89b4fb89"
+reason = "The text of the BSD 2-Clause License, which the crate offers and was not taken under."
+
+[[unprinted]]
+crates = ["miniz_oxide 0.8.9"]
+path = "LICENSE-ZLIB.md"
+sha256 = "0a54e647fe54104658b5e563c04c6f9edf251710e47bce692e0bd990a4ddaa39"
+reason = "The text of the zlib License, which the crate offers and was not taken under."
+
+[[unprinted]]
+crates = ["moxcms 0.8.1", "pxfm 0.1.30"]
+path = "LICENSE.md"
+sha256 = "2aa92cada6431e75615e3fe6cb1a9082c98f777d48ae1c087c0da0e37f7b8bff"
+reason = "The text of the BSD 3-Clause License, which the crates offer and were not taken under."
+
+[[unprinted]]
+crates = ["nonmax 0.5.5"]
+path = "LICENSE-APACHE"
+sha256 = "c8b25bb75fd899b6f16794dc8173400f3221a204afb79cd39c3659c955029381"
+reason = "The Apache License 2.0, which the crate offers and was not taken under. It differs from the published text by a stray letter before its first word."
+
+[[unprinted]]
+crates = ["rand_core 0.10.1", "rand_distr 0.6.0"]
+path = "LICENSE-APACHE"
+sha256 = "6df43f6f4b5d4587f3d8d71e45532c688fd168afa5fe89d571cb32fa09c4ef51"
+reason = "The Apache License 2.0, which the crates offer and were not taken under. It differs from the published text: the appendix stops after its instructions, without the notice."
+
+[[unprinted]]
+crates = ["raw-window-handle 0.6.2"]
+path = "LICENSE-ZLIB.md"
+sha256 = "ae895c8576e682f310fb70d93d9f99b1dd82872094c54a8f6cdfe2ca5c2d6ecb"
+reason = "The text of the zlib License, which the crate offers and was not taken under."
+
+[[unprinted]]
+crates = ["xkeysym 0.2.1"]
+path = "LICENSE-ZLIB"
+sha256 = "319736510aa7dbd6f49546f6ee57c787dbe2c7dfa0507dfbd543375f86a4416d"
+reason = "The text of the zlib License, which the crate offers and was not taken under."
+
+[[unprinted]]
+crates = ["zerocopy 0.8.56", "zerocopy-derive 0.8.56"]
+path = "LICENSE-BSD"
+sha256 = "83c1763356e822adde0a2cae748d938a73fdc263849ccff6b27776dff213bd32"
+reason = "The text of the BSD 2-Clause License, which the crates offer and were not taken under."
 
 # ---------------------------------------------------------------------------
 # Every font file in every crate of the builds.
@@ -702,23 +919,26 @@ reason = "Part of an example, which no build of the game compiles."
 # script stops: read the part again against the files as they are now,
 # correct it, and record the new checksums. That catches a change to a
 # file the part was written from. It cannot catch a new file that should
-# have been read as well, in either crate below, except where a listed file
-# names it: `src/lib.rs` of `wayland-protocols-plasma` names every
-# description that crate is generated from.
+# have been read as well, except where a listed file names it: `src/lib.rs`
+# of `wayland-protocols-plasma` names every description that crate is
+# generated from.
 
 [[section]]
 title = "The Rust standard library"
 path = "sections/rust-std.txt"
-sha256 = "f834aeb5f45cbd699301c8a702d493755fb1abcfc6d8ad00acc98835488d7c17"
+sha256 = "4f76b3ac590438faed030cbacb59b3fc373079d6cccf900365a5373ab20bdfa8"
 
 [[section]]
 title = "Code from elsewhere inside Bevy's shaders"
 path = "sections/bevy-shaders.txt"
-sha256 = "dacfc51fa6efe582bf572df8b7c99dd80889fdf47325339d33dcc69e1ccbb07e"
+sha256 = "a60da88dd86bedc7af97e384103ab3e78ade41c2db70d7e7b00327e97d1e27ec"
 rests_on = [
     { crate = "bevy_core_pipeline 0.20.0", path = "src/mip_generation/downsample.wesl", sha256 = "1869308add3f4a81fcdffce73fb588415e2bfe76e46212fbb1b3bcbe06acebcc" },
     { crate = "bevy_core_pipeline 0.20.0", path = "src/mip_generation/experimental/downsample_depth.wesl", sha256 = "b6af6beaee45da0968df79aac22b72588c77cdcdd52c558af81ed89e8c009f34" },
     { crate = "bevy_core_pipeline 0.20.0", path = "src/tonemapping.wesl", sha256 = "7d02c03429e608041cb831214cca6dec727da34c7ead741dc62ae84288edb58a" },
+    { crate = "bevy_core_pipeline 0.20.0", path = "src/oit/resolve/oit_resolve.wesl", sha256 = "fc3bd0694d3bdd26e6a3fd7a6b369ddf8502695223fc52420eec6316125eb836" },
+    { crate = "bevy_render 0.20.0", path = "src/color_operations.wesl", sha256 = "861cb9fdc1256ce1fc3db917a52cb7b21236a2463745a84520177ec02234a9d1" },
+    { crate = "bevy_color 0.20.0", path = "src/okcolor_convert.rs", sha256 = "b06f6490bc051fcd439db244044f0b448c0556f915a64040859c93791655a00c" },
 ]
 
 # Written once from the files below, by taking each description's copyright

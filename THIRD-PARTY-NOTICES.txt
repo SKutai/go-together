@@ -1,13 +1,13 @@
-==============================================================================
+﻿==============================================================================
 THIRD-PARTY NOTICES FOR GO TOGETHER
 ==============================================================================
 
 This file holds the copyright notices and license texts of other people's work
 that a copy of Go Together contains: the Rust crates it is built from, two
 fonts that two of those crates embed, the Rust standard library, code from
-elsewhere inside three of Bevy's shaders, and, in the Linux build, the
-protocol descriptions that one crate is generated from. Go Together's own
-license is in the file LICENSE and covers none of this.
+elsewhere inside Bevy's shaders, and, in the Linux build, the protocol
+descriptions that one crate is generated from. Go Together's own license is in
+the file LICENSE and covers none of this.
 
 One file serves every build: the browser build and the downloads for macOS,
 Windows and Linux. It lists what any of them contains, so any one build
@@ -19,8 +19,19 @@ tests use. Where a crate offers a choice of licenses it is taken under the MIT
 License when it offers that. Each text is reproduced as the crate itself ships
 it, or, for a crate that ships none, as its repository holds it at the commit
 the crate was published from; only line endings and trailing spaces are
-changed. Some crates ship no copyright line, and none has been added. Parts 3,
-4 and 5 are written by hand, from sources they name.
+changed. Some crates ship no copyright line, and none has been added. A few
+crates publish no text of their license anywhere, and for those the rule above
+could not hold: each is listed with a note above the text, saying what is
+printed for it and why. Parts 3, 4 and 5 are written by hand, from sources
+they name.
+
+What is collected here is the license and notice files that crates carry, and
+what those files point to. A copyright line kept only in a comment inside a
+source file, above code taken from elsewhere, is found by none of the checks
+that keep this file current. The shader files of the crates, whose text a
+build carries as it is, were read for such lines by hand, and so were the
+standard library's sources: parts 3 and 4. The other source files of the
+crates were not.
 
 This is a record of what was found and reproduced. It is not legal advice.
 
@@ -28,7 +39,7 @@ Contents
 
   Part 1. Rust crates (469)
       MIT License: 404 crates, 147 texts
-      Apache License 2.0: 30 crates, 8 texts
+      Apache License 2.0: 30 crates, 9 texts
       BSD 2-Clause "Simplified" License: 1 crate, 1 text
       BSD 3-Clause "New" or "Revised" License: 2 crates, 1 text
       ISC License: 3 crates, 2 texts
@@ -5032,13 +5043,8 @@ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 END OF TERMS AND CONDITIONS
 
 ------------------------------------------------------------------------------
-approx 0.5.1, codespan-reporting 0.13.1, constgebra 0.1.4, cpal 0.17.3,
-dispatch2 0.3.1, gl_generator 0.14.0, hound 3.5.1, khronos_api 3.1.0,
-objc2-audio-toolbox 0.3.2, objc2-core-audio 0.3.2,
-objc2-core-audio-types 0.3.2, objc2-core-foundation 0.3.2,
-objc2-core-graphics 0.3.2, objc2-io-kit 0.3.2, objc2-metal 0.3.2,
-objc2-quartz-core 0.3.2, spirv 0.4.0+sdk-1.4.341.0,
-winapi-x86_64-pc-windows-gnu 0.4.0
+approx 0.5.1, codespan-reporting 0.13.1, cpal 0.17.3, gl_generator 0.14.0,
+hound 3.5.1, khronos_api 3.1.0, spirv 0.4.0+sdk-1.4.341.0
 ------------------------------------------------------------------------------
 
                                  Apache License
@@ -5436,6 +5442,236 @@ blake3 1.8.7
       identification within third-party archives.
 
    Copyright 2019 Jack O'Connor and Samuel Neves
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+------------------------------------------------------------------------------
+constgebra 0.1.4, dispatch2 0.3.1, objc2-audio-toolbox 0.3.2,
+objc2-core-audio 0.3.2, objc2-core-audio-types 0.3.2,
+objc2-core-foundation 0.3.2, objc2-core-graphics 0.3.2, objc2-io-kit 0.3.2,
+objc2-metal 0.3.2, objc2-quartz-core 0.3.2, winapi-x86_64-pc-windows-gnu 0.4.0
+------------------------------------------------------------------------------
+
+constgebra offers a choice of the MIT License and the Apache License 2.0. It
+comes with no text of either and no copyright line, in the crate or in its
+repository (https://github.com/knickish/constgebra) at the commit it was
+published from.
+
+dispatch2 and the eight objc2 crates named with it offer a choice of the zlib
+License, the Apache License 2.0 and the MIT License. They come with no text of
+any of the three and no copyright line, in the crate or in its repository
+(https://github.com/madsmtm/objc2) at the commit each was published from.
+
+winapi-x86_64-pc-windows-gnu offers a choice of the MIT License and the Apache
+License 2.0. It comes with no text of either and no copyright line, and it
+records no commit that a text in its repository could be tied to.
+
+None of the crates above is taken under the MIT License, as other crates in
+this file are when they offer it, because there is no text of it for them to
+reproduce. They are listed under the Apache License 2.0 instead, whose text is
+the same for every work under it. The text that follows is the one the Apache
+Software Foundation publishes, not a file of any of these crates.
+
+
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright [yyyy] [name of copyright owner]
 
    Licensed under the Apache License, Version 2.0 (the "License");
    you may not use this file except in compliance with the License.
@@ -6616,15 +6852,19 @@ SOFTWARE.
 Further notices that crates carry
 ==============================================================================
 
-Notices that crates ship besides their license: lists of authors, the notices
-of other projects whose code a crate includes, and statements of copyright.
-They are reproduced whole, including what they say about code that is in no
-build.
+Notices that belong with crates besides their license: lists of authors, the
+notices of other projects whose code a crate includes, and statements of
+copyright. Most are files the crates carry, named by their place in the crate.
+A few are files that only a crate's repository holds, which the crate's source
+files point to or which carry the copyright statement that its license text
+lacks; the heading of each says so. All are reproduced whole, including what
+they say about code that is in no build.
 
 ------------------------------------------------------------------------------
 accesskit 0.24.1, accesskit_consumer 0.38.0, accesskit_macos 0.26.3,
 accesskit_windows 0.34.0
-(the file LICENSE.chromium)
+(the file LICENSE.chromium of the crates' repository, which the crates do not
+carry)
 ------------------------------------------------------------------------------
 
 // Copyright 2015 The Chromium Authors. All rights reserved.
@@ -6658,7 +6898,7 @@ accesskit_windows 0.34.0
 ------------------------------------------------------------------------------
 accesskit 0.24.1, accesskit_consumer 0.38.0, accesskit_macos 0.26.3,
 accesskit_windows 0.34.0, accesskit_winit 0.33.2
-(the file AUTHORS)
+(the file AUTHORS of the crates' repository, which the crates do not carry)
 ------------------------------------------------------------------------------
 
 # This is the list of AccessKit authors for copyright purposes.
@@ -6673,7 +6913,7 @@ Leonard de Ruijter
 
 ------------------------------------------------------------------------------
 aho-corasick 1.1.5, memchr 2.8.3
-(the file COPYING)
+(the file COPYING in the crate)
 ------------------------------------------------------------------------------
 
 This project is dual-licensed under the Unlicense and MIT licenses.
@@ -6682,7 +6922,7 @@ You may use this code under the terms of either license.
 
 ------------------------------------------------------------------------------
 core-graphics 0.23.2, euclid 0.22.14
-(the file COPYRIGHT)
+(the file COPYRIGHT in the crate)
 ------------------------------------------------------------------------------
 
 Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
@@ -6693,7 +6933,7 @@ copied, modified, or distributed except according to those terms.
 
 ------------------------------------------------------------------------------
 gilrs 0.11.2
-(the file LICENSE)
+(the file SDL_GameControllerDB/LICENSE in the crate)
 ------------------------------------------------------------------------------
 
 Copyright (C) 1997-2025 Sam Lantinga <slouken@libsdl.org>
@@ -6716,7 +6956,7 @@ freely, subject to the following restrictions:
 
 ------------------------------------------------------------------------------
 glam 0.33.12
-(the file ATTRIBUTION.md)
+(the file ATTRIBUTION.md in the crate)
 ------------------------------------------------------------------------------
 
 # Attribution
@@ -6804,7 +7044,7 @@ THE SOFTWARE.
 lexical 7.0.5, lexical-core 1.0.6, lexical-parse-float 1.0.6,
 lexical-parse-integer 1.0.6, lexical-write-float 1.0.6,
 lexical-write-integer 1.0.6
-(the file LICENSE.md)
+(the file LICENSE.md in the crate)
 ------------------------------------------------------------------------------
 
 # Licensing
@@ -7147,7 +7387,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------------
 linebender_resource_handle 0.1.1
-(the file AUTHORS)
+(the file AUTHORS in the crate)
 ------------------------------------------------------------------------------
 
 # This is the list of Raw Resource Handle's significant contributors.
@@ -7161,7 +7401,7 @@ Chad Brokaw
 
 ------------------------------------------------------------------------------
 linux-raw-sys 0.12.1, linux-raw-sys 0.4.15
-(the file COPYRIGHT)
+(the file COPYRIGHT in the crate)
 ------------------------------------------------------------------------------
 
 Short version for non-lawyers:
@@ -7196,7 +7436,7 @@ at your option.
 
 ------------------------------------------------------------------------------
 parking 2.2.1
-(the file LICENSE-THIRD-PARTY)
+(the file LICENSE-THIRD-PARTY in the crate)
 ------------------------------------------------------------------------------
 
 ===============================================================================
@@ -7211,7 +7451,7 @@ copied, modified, or distributed except according to those terms.
 
 ------------------------------------------------------------------------------
 rand 0.10.2, rand_distr 0.6.0
-(the file COPYRIGHT)
+(the file COPYRIGHT in the crate)
 ------------------------------------------------------------------------------
 
 Copyrights in the Rand project are retained by their contributors. No
@@ -7229,7 +7469,7 @@ published under these same licenses.
 
 ------------------------------------------------------------------------------
 rand_core 0.10.1
-(the file COPYRIGHT)
+(the file COPYRIGHT in the crate)
 ------------------------------------------------------------------------------
 
 Copyrights in the Rand project are retained by their contributors. No
@@ -7244,7 +7484,7 @@ licensed under the Apache License, Version 2.0 <LICENSE-APACHE> or
 
 ------------------------------------------------------------------------------
 regex-syntax 0.8.11
-(the file LICENSE-UNICODE)
+(the file src/unicode_tables/LICENSE-UNICODE in the crate)
 ------------------------------------------------------------------------------
 
 UNICODE, INC. LICENSE AGREEMENT - DATA FILES AND SOFTWARE
@@ -7307,7 +7547,7 @@ written authorization of the copyright holder.
 
 ------------------------------------------------------------------------------
 rustix 0.38.44, rustix 1.1.6
-(the file COPYRIGHT)
+(the file COPYRIGHT in the crate)
 ------------------------------------------------------------------------------
 
 Short version for non-lawyers:
@@ -7342,7 +7582,7 @@ at your option.
 
 ------------------------------------------------------------------------------
 unicode-segmentation 1.13.3, unicode-width 0.2.2, unicode-xid 0.2.6
-(the file COPYRIGHT)
+(the file COPYRIGHT in the crate)
 ------------------------------------------------------------------------------
 
 Licensed under the Apache License, Version 2.0
@@ -7355,7 +7595,7 @@ according to those terms.
 
 ------------------------------------------------------------------------------
 utf8_iter 1.0.4
-(the file COPYRIGHT)
+(the file COPYRIGHT in the crate)
 ------------------------------------------------------------------------------
 
 Copyright Mozilla Foundation
@@ -7404,7 +7644,7 @@ licensed under the Apache License, Version 2.0 <LICENSE-APACHE> or
 ------------------------------------------------------------------------------
 wesl 0.6.0, wesl-core 0.1.0, wesl-macros 0.6.0, wgsl-parse 0.6.0,
 wgsl-types 0.6.0
-(the file COPYRIGHT)
+(the file COPYRIGHT of the crates' repository, which the crates do not carry)
 ------------------------------------------------------------------------------
 
 Copyright (c) The webgpu-tools Contributors.
@@ -7648,9 +7888,13 @@ PART 3. THE RUST STANDARD LIBRARY
 
 Every build also contains parts of the Rust standard library: the `std`,
 `core` and `alloc` crates and the code they are built from, which the Rust
-compiler adds to every program. No tool lists what that is, so this part
-is written by hand. It names no versions, so that it stays true from one
-release of Rust to the next.
+compiler adds to every program. The Rust project ships a list of the
+library's copyright notices with its documentation, but that list covers
+every platform Rust supports and the tools the library is built and tested
+with, and does not say which of them a given program contains. So this
+part is written by hand, for the game's builds, from the crates that each
+one's library is built from and from the library's own sources. It names
+no versions, so that it stays true from one release of Rust to the next.
 
 The standard library is the work of the Rust project, which offers it
 under the MIT License or the Apache License 2.0, at the choice of whoever
@@ -7692,6 +7936,9 @@ copyright notice in place of the Rust project's:
         Copyright (c) 2014 Alex Crichton
     The channels in `std::sync::mpmc`:
         Copyright (c) 2019 The Crossbeam Project Developers
+    The byte search in `core::slice`, in every build, whose source says
+    it was taken from the `memchr` crate:
+        Copyright 2015 Andrew Gallant, bluss and Nicolas Koch
     The `rustc-demangle` crate, in every build, and the `dlmalloc` crate,
     in the browser build:
         Copyright (c) 2014 Alex Crichton
@@ -7713,7 +7960,10 @@ own right, at versions of its own: `hashbrown` and `cfg-if` in every
 build; `libc` and `memchr` in the macOS and Linux builds; `miniz_oxide`
 and `adler2` in the Linux build; and `libm`, whose code is the
 mathematics inside `compiler-builtins`. Their notices are in Part 1 under
-those names and are not repeated here.
+those names and are not repeated here. One routine in `core`'s string
+search, in every build, says it is adapted from the same `memchr` crate
+and carries no notice of its own; that crate's notice in Part 1 is
+"Copyright (c) 2015 Andrew Gallant".
 
 The tables in `core` that describe Unicode characters are generated from
 the Unicode Character Database, copyright (c) 1991-2024 Unicode, Inc., and
@@ -7724,21 +7974,33 @@ are under the Unicode License v3, whose text is in Part 1.
 PART 4. CODE FROM ELSEWHERE INSIDE BEVY'S SHADERS
 ==============================================================================
 
-Three shader files in Bevy's `bevy_core_pipeline` crate, which every build
-contains, say in their own comments that they were written from other
-people's code. The crate ships no notice for them, so the notices of their
-sources are given here, each as its source publishes it.
+Bevy keeps its shaders as text, and a build carries that text as it is,
+comments included. Some of those shaders say in their comments that code in
+them came from somebody else's code, naming a source file or a repository.
+Bevy's crates ship no notice for any of it. So this part gives, for each such
+source that publishes a notice, that notice as its source publishes it; and
+where a shader names code that publishes no license and no notice, it says so
+and reproduces nothing.
 
-Two of them build the chain of smaller copies of a texture:
+Where a shader cites an article, a paper, a talk, a book or a specification
+for a method or a formula, nothing is reproduced here either: the citation is
+in the shader's own text, which the build carries.
+
+The files below are in the crate `bevy_core_pipeline`, except the last, which
+is in `bevy_render`. Both crates are in every build. Which of these shaders
+the linker keeps in a given build was not established, so all are listed.
+
+1. Downsampling: AMD's FidelityFX
+
+Two files build the chain of smaller copies of a texture:
 src/mip_generation/downsample.wesl, which says it is "ported from", and
-src/mip_generation/experimental/downsample_depth.wesl, which says it is
-"based on", the Single Pass Downsampler in AMD's FidelityFX SDK: the file
+src/mip_generation/experimental/downsample_depth.wesl, which says it is "based
+on", the Single Pass Downsampler in AMD's FidelityFX SDK: the file
 sdk/include/FidelityFX/gpu/spd/ffx_spd.h of
 https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK, at the commits
 c16b1d286b5b438b75da159ab51ff426bacea3d1 and
-d7531ae47d8b36a5d4025663e731a47a38be882f. That file begins with this
-notice at the first commit, and with the same notice dated 2023 at the
-second:
+d7531ae47d8b36a5d4025663e731a47a38be882f. That file begins with this notice at
+the first commit, and with the same notice dated 2023 at the second:
 
     Copyright (C) 2024 Advanced Micro Devices, Inc.
 
@@ -7760,16 +8022,165 @@ second:
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
     THE SOFTWARE.
 
-The third is src/tonemapping.wesl, in which one function,
-`tonemapping_pbr_neutral`, says it is "adapted under Apache 2.0" from
-PBR_Neutral/pbrNeutral.glsl in the Khronos Group's ToneMapping repository,
-https://github.com/KhronosGroup/ToneMapping. That repository records the
-file as "Copyright: 2024 The Khronos Group, Inc." under the Apache License
-2.0, whose text is in Part 1.
+2. Tone mapping: src/tonemapping.wesl
 
-These three were found by reading the shader files of every crate in the
-builds for a statement of where the code came from. A shader that says
-nothing of its origin would not have been found that way.
+PBR Neutral. The function `tonemapping_pbr_neutral` says it is "adapted under
+Apache 2.0" from PBR_Neutral/pbrNeutral.glsl in the Khronos Group's
+ToneMapping repository, https://github.com/KhronosGroup/ToneMapping. That
+repository records the file as "Copyright: 2024 The Khronos Group, Inc." under
+the Apache License 2.0, whose text is in Part 1.
+
+ACES Fitted. The comment above `RRTAndODTFit` and `ACESFitted` names
+BakingLab/ACES.hlsl in https://github.com/TheRealMJP/BakingLab and repeats
+that file's credit to Stephen Hill. The file begins (at commit
+c3868af50d72afc13cdfe513a1e0c6a4fafdac8c):
+
+    //=================================================================================================
+    //
+    //  Baking Lab
+    //  by MJP and David Neubelt
+    //  http://mynameismjp.wordpress.com/
+    //
+    //  All code licensed under the MIT license
+    //
+    //=================================================================================================
+
+    // The code in this file was originally written by Stephen Hill (@self_shadow), who deserves all
+    // credit for coming up with this fit and implementing it. Buy him a beer next time you see him. :)
+
+and the repository's LICENSE reads:
+
+    MIT License
+
+    Copyright (c) 2016 MJP
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
+
+Tony McMapface. The shader says "By Tomasz Stachowiak" and names
+https://github.com/h3r2tic/tony-mc-mapface. Its function
+`sample_tony_mc_mapface_lut` does what shader/tony_mc_mapface.hlsl in that
+repository does. The repository is offered under the MIT License or the Apache
+License 2.0 and is taken here under the first. Its LICENSE-MIT reads (at
+commit 0f249d366c9e960aa9828818786a6d5900fd85d9):
+
+    Copyright (c) 2023 Tomasz Stachowiak
+
+    Permission is hereby granted, free of charge, to any
+    person obtaining a copy of this software and associated
+    documentation files (the "Software"), to deal in the
+    Software without restriction, including without
+    limitation the rights to use, copy, modify, merge,
+    publish, distribute, sublicense, and/or sell copies of
+    the Software, and to permit persons to whom the Software
+    is furnished to do so, subject to the following
+    conditions:
+
+    The above copyright notice and this permission notice
+    shall be included in all copies or substantial portions
+    of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+    ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+    TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+    PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+    SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+    CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+    OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+    IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+    DEALINGS IN THE SOFTWARE.
+
+The lookup table that function reads, and the tables of two other methods, are
+files of the crate that no build of the game contains: Bevy compiles them in
+only with its `tonemapping_luts` feature, which the game leaves off.
+
+SomewhatBoringDisplayTransform. The shader says "By Tomasz Stachowiak" and
+names no source for it.
+
+AgX. The shader says "By Troy Sobotka" and names
+https://github.com/MrLixm/AgXc and https://github.com/sobotka/AgX. Neither
+repository holds a license or a copyright notice (read on 2026-12-01, at
+commits 33273b3ddb2178f0008c538fab6583d5d0fd212d and
+a66ad4b1e74952531d95634d60fe25de0025462e), so there is none to reproduce.
+
+Sectional colour grading. In `sectional_color_grading`, a comment says of the
+formulas that decide whether a colour is a shadow, a midtone or a highlight:
+"The formulas are taken from Blender's compositor." It names no file. The
+source files of Blender's compositor are published under the GNU General
+Public License, version 2 or later, by the Blender Authors. No notice is
+reproduced here for them.
+
+3. Order-independent transparency: a sample from the Khronos Group
+
+src/oit/resolve/oit_resolve.wesl names as its "reference"
+shaders/oit_linked_lists/combine.frag in
+https://github.com/KhronosGroup/Vulkan-Samples, and uses that file's names for
+its constants. The file begins with this notice (at commit
+65d2ec562c5d34ab025e208b4588be102b9f86b7); the text of the license it names is
+in Part 1:
+
+    /* Copyright (c) 2023-2024, Google
+     *
+     * SPDX-License-Identifier: Apache-2.0
+     *
+     * Licensed under the Apache License, Version 2.0 the "License";
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *     http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+
+4. Colour conversion: Björn Ottosson's Oklab code
+
+In the crate `bevy_render`, src/color_operations.wesl has helpers that it says
+are "ported from" crates/bevy_color/src/okcolor_convert.rs, a file of Bevy's
+own, in the crate `bevy_color`. That file says in turn that it is translated
+from misc/ok_color.h in https://github.com/bottosson/bottosson.github.io,
+which begins with this notice (at commit
+d69831edb90ffdcd08b7e64da3c5405acd48ad2c, spaced as it is there):
+
+    // Copyright(c) 2021 Björn Ottosson
+    //
+    // Permission is hereby granted, free of charge, to any person obtaining a copy of
+    // this softwareand associated documentation files(the "Software"), to deal in
+    // the Software without restriction, including without limitation the rights to
+    // use, copy, modify, merge, publish, distribute, sublicense, and /or sell copies
+    // of the Software, and to permit persons to whom the Software is furnished to do
+    // so, subject to the following conditions :
+    // The above copyright noticeand this permission notice shall be included in all
+    // copies or substantial portions of the Software.
+    // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    // IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    // FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.IN NO EVENT SHALL THE
+    // AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    // SOFTWARE.
+
+These were found by reading the comments of every shader file in the crates of
+the builds, on 2026-12-01, for a statement of where code came from. A shader
+that says nothing of its origin would not have been found that way.
 
 
 ==============================================================================

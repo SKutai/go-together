@@ -10,11 +10,20 @@ as success:
 - a crate for which the tool finds no text gets the license's standard text
   with a blank copyright line, at exit 0, so every such crate has to be
   settled in `tools/notices/notices.toml`, with where its text really is;
-- no text may carry an unfilled template line, wherever it came from;
+  and a text kept from a crate's repository has to come from the commit
+  that version of the crate was published from;
+- no text may carry a field that a license template leaves to be filled
+  in, wherever the text came from: a list of the spellings templates are
+  known to use, not a proof;
 - every file in a crate that is named like license or notice material has
-  to be printed, be the text of a license the crate was not taken under, or
-  be listed in `notices.toml` with the reason it is left out, because the
-  tool prints the chosen license's text and drops everything else;
+  to be printed or be listed in `notices.toml` with the reason it is left
+  out, because the tool prints the chosen license's text and drops
+  everything else. One kind of file needs no entry: the whole Apache
+  License and nothing else, in a crate that offers it and was taken under
+  another license;
+- a notice that a crate needs and does not carry is asked for by the
+  crate's name, so that the need outlives the version it was first met for;
+- every crate has to be printed, under a license its manifest offers;
 - every font file in a crate has to be listed in `notices.toml`, so that a
   dependency cannot start embedding one unnoticed;
 - a part of the notices written by hand from files in crates has to name
@@ -22,7 +31,12 @@ as success:
   under a part that still describes the old file;
 - `about.toml` and `deny.toml` have to name the same licenses and targets,
   and every target has to be one the compiler knows: a misspelled one is no
-  error to either tool, which then reads the graph without that platform.
+  error to either tool, which then reads the graph without that platform;
+- `cargo-about` has to be the version the file was written with.
+
+The file is UTF-8 and begins with a byte-order mark, which is what makes a
+browser read it as UTF-8 when a server sends it as plain text and names no
+character set.
 
 Nothing here reads the network. `cargo about` runs with `--locked
 --offline` (run `cargo fetch --locked` first on a machine that has not
@@ -36,6 +50,8 @@ a file under `tools/notices/`, checked against its recorded SHA-256.
                                                    list its section rests on
                                                    (--every-target: and fail
                                                    if a target is missing)
+    python3 tools/generate_notices.py --print-targets
+                                                   the targets of about.toml
 
 It needs Python 3.11 or newer, for `tomllib`, and `cargo-about` at the
 version CONTRIBUTING.md names. docs/DISTRIBUTION.md, "Third-party notices",
@@ -66,6 +82,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 KEPT = ROOT / "tools" / "notices"
 WIDTH = 78
+# The version of `cargo-about` the committed file was written with. Another
+# version can find or recognise license texts differently, so the script
+# asks which one is installed before it compares anything.
+CARGO_ABOUT = "0.9.3"
+# The file begins with a UTF-8 byte-order mark. A `.txt` has nowhere else to
+# say how it is encoded, and a browser given one as plain text with no
+# character set reads it as Windows-1252 without the mark: every copyright
+# sign and accented letter in other people's names then comes out wrong.
+BOM = "\ufeff"
 RULE = "=" * WIDTH
 THIN = "-" * WIDTH
 
@@ -80,57 +105,108 @@ LICENSE_NAMES = {
     "MIT-0": "MIT No Attribution",
 }
 
-# Lines that a license template leaves for its user to fill in. A text that
-# still has one names nobody.
-TEMPLATE_LINE = re.compile(
-    r"<year>|<copyright holders?>|<owner>|<name of author>|\[year\]|\[fullname\]"
-    r"|\[yyyy\]|\[name of copyright owner\]|\{yyyy\}|\{name of copyright owner\}",
+# A field that a license template leaves for its user to fill in: a year, a
+# name or a notice, in angle, square or curly brackets. A text that still
+# has one names nobody. This is a list of the words templates are known to
+# use, not a proof that a text has been filled in: a template with a field
+# of its own invention gets past it. An address in angle brackets is not a
+# field.
+TEMPLATE_FIELD = re.compile(
+    r"[<\[{]\s*(?:"
+    r"years?|yyyy|dates?"
+    r"|(?:full ?)?names?(?: of (?:the )?(?:authors?|copyright (?:owner|holder)s?))?"
+    r"|(?:copyright )?(?:owner|holder)s?|copyright (?:notice|years?|dates?)"
+    r"|authors?|organi[sz]ation|company"
+    r")\s*[>\]}]"
+    r"|(?-i:Copyright(?: \([cC]\)| ©)? (?:YEAR|YYYY)\b)",
     re.IGNORECASE,
 )
 # Two licenses' own published texts end with an appendix on how to apply
 # them, whose boilerplate has such a line: the Apache License 2.0 and the GNU
-# Lesser General Public License 2.1. Inside a text that holds the appendix,
-# by its heading, the line is part of the license as its steward publishes
-# it. These are the only template lines allowed anywhere.
-APPENDIX_LINES = {
-    "APPENDIX: How to apply the Apache License to your work": re.compile(
-        r"^\s*Copyright (\[yyyy\] \[name of copyright owner\]|\{yyyy\} \{name of copyright owner\})\s*$"
+# Lesser General Public License 2.1. There the line is part of the license as
+# its steward publishes it, and it is the only place a template field is
+# allowed: the line itself, after the appendix's heading, with the words the
+# appendix puts after it on the next line that is not blank.
+APPENDIX_LINES = (
+    (
+        "APPENDIX: How to apply the Apache License to your work",
+        re.compile(r"^\s*Copyright (\[yyyy\] \[name of copyright owner\]|\{yyyy\} \{name of copyright owner\})\s*$"),
+        "Licensed under the Apache License, Version 2.0",
     ),
-    "How to Apply These Terms to Your New Libraries": re.compile(
-        r"^\s*Copyright \(C\) <year>\s+<name of author>\s*$"
+    (
+        "How to Apply These Terms to Your New Libraries",
+        re.compile(r"^\s*Copyright \(C\) <year>\s+<name of author>\s*$"),
+        "This library is free software; you can redistribute it",
     ),
-}
-
-# File names that mark license or notice material, at any depth of a crate.
-# Rust sources are left out: `copying.rs` is code about copying.
-MATERIAL_NAME = re.compile(
-    r"^(licen[cs]es?|copying|copyright|notices?|authors|attribution|credits|patents"
-    r"|unlicen[cs]e|contributors)([-_.].*)?$"
-    r"|[-_.](licen[cs]e|notice|third-party)([-_.].*)?$",
-    re.IGNORECASE,
 )
+
+# Names that mark license or notice material, at any depth of a crate. A
+# file's name is split at its dots, dashes, underscores and spaces, and one
+# of these words among the pieces is enough; so is any file in a folder
+# named for such material. Rust sources are left out: `copying.rs` is code
+# about copying.
+MATERIAL_WORDS = frozenset(
+    "license licence licenses licences licensing copying copyright copyrights notice notices"
+    " authors attribution attributions credits patents unlicense unlicence contributors"
+    " legal ofl eula thirdparty acknowledgements acknowledgments".split()
+)
+MATERIAL_FOLDERS = frozenset(("licenses", "licences", "license", "licence", "legal", "notices"))
 NOT_MATERIAL_SUFFIX = (".rs", ".stderr")
 
-# How to recognise the text of a license that a crate offers and was not
-# taken under, so that the hundreds of such files need no entry each. Each
-# test reads the text in lower case with its white space squeezed.
-ALTERNATIVE_TEXT = {
-    "Apache-2.0": lambda t: "apache license version 2.0, january 2004" in t
-    or 'licensed under the apache license, version 2.0 (the "license")' in t,
-    "LLVM-exception": lambda t: "llvm exceptions to the apache 2.0 license" in t,
-    "Zlib": lambda t: "this software is provided 'as-is', without any express or implied warranty" in t,
-    "Unlicense": lambda t: "this is free and unencumbered software released into the public domain" in t,
-    "0BSD": lambda t: "permission to use, copy, modify, and/or distribute this software for any purpose"
-    " with or without fee is hereby granted." in t
-    and "provided that the above copyright notice" not in t,
-    "CC0-1.0": lambda t: "cc0 1.0 universal" in t,
-    "BSD-2-Clause": lambda t: "redistribution and use in source and binary forms" in t,
-    "BSD-3-Clause": lambda t: "redistribution and use in source and binary forms" in t,
-    "MIT": lambda t: "permission is hereby granted, free of charge, to any person obtaining a copy" in t
-    and "the above copyright notice and this permission notice" in t,
-    "MIT-0": lambda t: "permission is hereby granted, free of charge" in t
-    and "the above copyright notice and this permission notice" not in t,
-}
+
+def is_material(name: str, folders: tuple[str, ...]) -> bool:
+    """Whether a file's name, or a folder it lies in, marks it as license or notice material."""
+    lowered = name.lower()
+    if lowered.endswith(NOT_MATERIAL_SUFFIX):
+        return False
+    if any(folder.lower() in MATERIAL_FOLDERS for folder in folders):
+        return True
+    if "third-party" in lowered or "third_party" in lowered:
+        return True
+    return not MATERIAL_WORDS.isdisjoint(re.split(r"[-_. ]+", lowered))
+
+
+def apache_recogniser(standard: str):
+    """A test for "this file is the Apache License 2.0 and nothing else".
+
+    Most crates offer that license beside the one they are taken under, and
+    ship its text, so hundreds of files would otherwise each want an entry
+    saying so. The test is of the whole text, in lower case with its white
+    space squeezed, against the license as its steward publishes it. Three
+    things may differ, because they differ among honest copies: the address
+    is written with http or https, the appendix's brackets are square or
+    curly, and the appendix's copyright line is filled in or not, with up
+    to a hundred characters and no sentence ending inside them. The
+    appendix may be absent, and a file may be the appendix's notice alone,
+    with or without a copyright line above it.
+
+    A file that holds anything more - a second license, the notices of
+    other people's code, a sentence of its own - does not pass, and has to
+    be printed or explained in the table like any other.
+    """
+    text = squeeze(standard)
+    head = "apache license version 2.0, january 2004 http://www.apache.org/licenses/ "
+    end = "end of terms and conditions"
+    line = "copyright [yyyy] [name of copyright owner] "
+    if not text.startswith(head) or text.count(end) != 1 or text.count(line) != 1:
+        raise Problems(
+            "- the kept Apache License 2.0 is not laid out as the script expects, so nothing can be compared with it"
+        )
+    terms = text[len(head) : text.index(end) + len(end)]
+    appendix = text[text.index(end) + len(end) :].strip()
+    intro, notice = appendix[: appendix.index(line)], appendix[appendix.index(line) + len(line) :]
+
+    def allowing(piece: str) -> str:
+        pattern = re.escape(piece)
+        pattern = pattern.replace(re.escape("http://www.apache.org/"), r"https?://www\.apache\.org/")
+        return pattern.replace(re.escape('brackets "[]"'), r'brackets "(?:\[\]|\{\})"')
+
+    # A copyright line as people fill it in: short, and one statement, which
+    # may end with a full stop.
+    owner = r"copyright (?:(?!\. )(?!licensed under the apache license).){1,100}?\.? "
+    whole = re.compile(allowing(head + terms) + "(?: " + allowing(intro) + owner + allowing(notice) + ")?")
+    alone = re.compile("(?:" + owner + ")?" + allowing(notice))
+    return lambda squeezed: bool(whole.fullmatch(squeezed) or alone.fullmatch(squeezed))
 
 # A font is known by how its file begins, and by its name as well, so that
 # one under an unusual name is still found.
@@ -180,7 +256,9 @@ def normalise(text: str) -> str:
 
 
 def squeeze(text: str) -> str:
-    text = text.replace("‘", "'").replace("’", "'")
+    """Lower case, typewriter quotes, every run of white space one space."""
+    for curly, plain in (("‘", "'"), ("’", "'"), ("“", '"'), ("”", '"')):
+        text = text.replace(curly, plain)
     return " ".join(text.lower().split())
 
 
@@ -206,9 +284,19 @@ def run_cargo_about(config: Path, manifest: Path) -> dict:
         "--config", str(config), "--manifest-path", str(manifest), "--format", "json",
     ]  # fmt: skip
     try:
-        done = subprocess.run(command, capture_output=True, text=True)
+        version = subprocess.run(["cargo", "about", "--version"], capture_output=True, text=True, encoding="utf-8")
     except FileNotFoundError:
         sys.exit("cargo was not found: this script runs `cargo about`.")
+    installed = version.stdout.split()[-1] if version.returncode == 0 and version.stdout.split() else None
+    if installed != CARGO_ABOUT:
+        sys.exit(
+            f"The notices are written with cargo-about {CARGO_ABOUT}, and "
+            + (f"this is cargo-about {installed}." if installed else "`cargo about --version` did not run.")
+            + f" Install the pinned one: `cargo install cargo-about --locked --features cli --version {CARGO_ABOUT}`."
+            " Another version can find or recognise license texts differently, so its listing is not compared"
+            " with the committed file; a difference would not mean the file is out of date."
+        )
+    done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8")
     if done.returncode != 0:
         sys.exit(
             f"`{' '.join(command[:3])}` failed with status {done.returncode}:\n{done.stderr.strip()}\n"
@@ -252,7 +340,7 @@ class Graph:
         info = self.root(crate) / ".cargo_vcs_info.json"
         if not info.is_file():
             return None
-        return json.loads(info.read_text())["git"]["sha1"]
+        return json.loads(info.read_text(encoding="utf-8"))["git"]["sha1"]
 
 
 def read_checked(path: Path, expected: str, what: str, problems: list[str]) -> str | None:
@@ -267,19 +355,26 @@ def read_checked(path: Path, expected: str, what: str, problems: list[str]) -> s
 
 
 def check_template_lines(text: str, what: str, problems: list[str]) -> None:
-    allowed = [line for heading, line in APPENDIX_LINES.items() if heading in text]
-    for number, line in enumerate(text.split("\n"), 1):
-        if not TEMPLATE_LINE.search(line):
+    lines = text.split("\n")
+    for index, line in enumerate(lines):
+        if not TEMPLATE_FIELD.search(line):
             continue
-        if any(pattern.match(line) for pattern in allowed):
+        following = next((later.strip() for later in lines[index + 1 :] if later.strip()), "")
+        before = "\n".join(lines[:index])
+        if any(
+            pattern.match(line) and heading in before and following.startswith(follows)
+            for heading, pattern, follows in APPENDIX_LINES
+        ):
             continue
-        problems.append(f"{what}: line {number} is an unfilled template line: {line.strip()!r}")
+        problems.append(f"{what}: line {index + 1} is an unfilled template line: {line.strip()!r}")
 
 
 def known_targets() -> set[str]:
     """Every target triple this compiler knows, installed or not."""
     try:
-        listed = subprocess.run(["rustc", "--print", "target-list"], capture_output=True, text=True, check=True)
+        listed = subprocess.run(
+            ["rustc", "--print", "target-list"], capture_output=True, text=True, encoding="utf-8", check=True
+        )
     except (FileNotFoundError, subprocess.CalledProcessError) as error:
         sys.exit(f"`rustc --print target-list` did not run, so the targets cannot be checked: {error}")
     return set(listed.stdout.split())
@@ -297,7 +392,7 @@ def check_configurations_agree(about: dict, deny_path: Path, problems: list[str]
     if not deny_path.is_file():
         problems.append(f"{shown(deny_path)} does not exist, so about.toml cannot be compared with it")
         return
-    deny = tomllib.loads(deny_path.read_text())
+    deny = tomllib.loads(deny_path.read_text(encoding="utf-8"))
     pairs = [
         ("accepted licenses", about.get("accepted", []), deny.get("licenses", {}).get("allow", [])),
         ("targets", about.get("targets", []), deny.get("graph", {}).get("targets", [])),
@@ -321,8 +416,8 @@ def check_configurations_agree(about: dict, deny_path: Path, problems: list[str]
 
 def build(args: argparse.Namespace) -> str:
     problems: list[str] = []
-    about = tomllib.loads(args.config.read_text())
-    table = tomllib.loads(args.table.read_text())
+    about = tomllib.loads(args.config.read_text(encoding="utf-8"))
+    table = tomllib.loads(args.table.read_text(encoding="utf-8"))
     kept = args.table.parent
     check_configurations_agree(about, args.deny, problems)
     # A wrong configuration makes everything read after it wrong as well:
@@ -331,7 +426,10 @@ def build(args: argparse.Namespace) -> str:
     if problems:
         raise Problems("\n".join(f"- {problem}" for problem in problems))
 
-    listing = json.loads(args.listing.read_text()) if args.listing else run_cargo_about(args.config, args.manifest)
+    if args.listing:
+        listing = json.loads(args.listing.read_text(encoding="utf-8"))
+    else:
+        listing = run_cargo_about(args.config, args.manifest)
     graph = Graph(listing)
 
     def crates_of(entry: dict, kind: str) -> list[str]:
@@ -339,6 +437,17 @@ def build(args: argparse.Namespace) -> str:
             if name not in graph.packages:
                 problems.append(f"notices.toml [[{kind}]] names {name}, which is in no build: remove it")
         return [name for name in entry["crates"] if name in graph.packages]
+
+    # A license as its steward publishes it, where every work under it has
+    # the same text: the Apache License 2.0.
+    standard: dict[str, str | None] = {}
+    for license_id, entry in table.get("standard", {}).items():
+        what = f"[standard.{license_id}]"
+        standard[license_id] = read_checked(kept / entry["path"], entry["sha256"], what, problems)
+    if standard.get("Apache-2.0") is None:
+        problems.append("notices.toml has no readable [standard.\"Apache-2.0\"] text, which files are compared with")
+        raise Problems("\n".join(f"- {problem}" for problem in problems))
+    is_apache_text = apache_recogniser(standard["Apache-2.0"])
 
     # crate -> SHA-256 of every one of its own files that is accounted for.
     accounted: dict[str, set[str]] = defaultdict(set)
@@ -364,6 +473,16 @@ def build(args: argparse.Namespace) -> str:
                 return None
             return read_checked(graph.root(sibling) / entry["path"], entry["sha256"], what, problems)
         if origin == "kept":
+            # The checksum says the file is the one that was read. Only the
+            # commit says it was read for this version of the crate.
+            commit = graph.published_commit(crate)
+            if commit is None or commit not in entry.get("source", ""):
+                problems.append(
+                    f"{what}: {crate} was published from commit {commit}, which the entry's `source` does not name."
+                    " A kept file has to be read from the crate's repository at the commit this version was"
+                    " published from: read it there, keep it, and record where it came from."
+                )
+                return None
             return read_checked(kept / entry["path"], entry["sha256"], what, problems)
         problems.append(f"{what}: unknown source {origin!r}")
         return None
@@ -398,6 +517,8 @@ def build(args: argparse.Namespace) -> str:
             settlements[(crate, entry["license"])] = entry
     used_settlements = set()
     license_terms: dict[str, str | None] = {}
+    # license -> statement -> the crates that statement is about.
+    under_standard: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
     for crate, license_id in fallbacks:
         entry = settlements.get((crate, license_id))
         if entry is None:
@@ -410,6 +531,21 @@ def build(args: argparse.Namespace) -> str:
         used_settlements.add((crate, license_id))
         what = f"[[settle]] {crate}"
         shown_as = entry.get("list_as", license_id)
+        if shown_as not in graph.expression_ids(crate):
+            problems.append(
+                f"{what}: `list_as` puts the crate under {shown_as}, which its manifest"
+                f" ({graph.packages[crate]['license']}) does not offer"
+            )
+            continue
+        if entry["from"] == "license":
+            # One group for all of them, so that the license is printed once:
+            # each entry's statement, then why they are here, then the text.
+            if standard.get(shown_as) is None:
+                problems.append(f"{what}: notices.toml holds no [standard.{shown_as}] text to print")
+                continue
+            under_standard[shown_as][wrap(entry["statement"])].add(crate)
+            listed_under[crate].add(shown_as)
+            continue
         if entry["from"] == "declared":
             if license_id not in license_terms:
                 terms = table["terms"][license_id]
@@ -426,9 +562,15 @@ def build(args: argparse.Namespace) -> str:
         listed_under[crate].add(shown_as)
     for crate, license_id in sorted(set(settlements) - used_settlements):
         problems.append(f"notices.toml [[settle]] for {crate} ({license_id}) is not needed any more: remove it")
+    for license_id, statements in under_standard.items():
+        note = wrap(table["standard"][license_id]["listed_note"])
+        text = "\n\n".join(sorted(statements, key=lambda statement: sorted(statements[statement]))) + "\n\n" + note
+        crates = set().union(*statements.values())
+        groups[(license_id, normalise(text + "\n\n" + standard[license_id]))] |= crates
 
     # 3. Further notices that crates carry, which the tool leaves out.
     extras: dict[str, tuple[dict, set[str]]] = {}
+    printed_extra: set[tuple[str, str]] = set()
     for entry in table.get("extra", []):
         for crate in crates_of(entry, "extra"):
             what = f"[[extra]] {crate} {entry['path']}"
@@ -437,6 +579,29 @@ def build(args: argparse.Namespace) -> str:
                 continue
             check_template_lines(text, what, problems)
             extras.setdefault(normalise(text), (entry, set()))[1].add(crate)
+            printed_extra.add((crate, entry["path"].rsplit("/", 1)[-1]))
+    # A notice that a crate needs and does not carry is in no crate's folder,
+    # so the rule below, which asks about every file a crate holds, never
+    # asks for it. What remembers it is this table, which names crates
+    # without a version: when a crate moves on, its old [[extra]] entry goes
+    # stale and is removed, and this still asks for the notice.
+    versions: dict[str, list[str]] = defaultdict(list)
+    for crate, package in graph.packages.items():
+        versions[package["name"]].append(crate)
+    for need in table.get("needs", []):
+        for name in need["crates"]:
+            if name not in versions:
+                problems.append(
+                    f"notices.toml [[needs]] {need['file']} names {name}, which is in no build: remove the name"
+                )
+            for crate in sorted(versions.get(name, [])):
+                if (crate, need["file"]) not in printed_extra:
+                    problems.append(
+                        f"{crate} needs the notice {need['file']}, which the crate does not carry. {need['reason']}"
+                        " Read the file in the crate's repository at the commit this version was published from,"
+                        " keep it under tools/notices/upstream/, and add an [[extra]] entry for it. If this"
+                        " version no longer needs it, remove the crate's name from that [[needs]] entry."
+                    )
     for entry in table.get("unprinted", []):
         for crate in crates_of(entry, "unprinted"):
             path = graph.root(crate) / entry["path"]
@@ -469,7 +634,7 @@ def build(args: argparse.Namespace) -> str:
         offered = graph.expression_ids(crate) - listed_under[crate]
         for folder, folders, files in os.walk(root):
             folders.sort()
-            in_licenses_folder = "LICENSES" in Path(folder).relative_to(root).parts
+            above = Path(folder).relative_to(root).parts
             for name in sorted(files):
                 path = Path(folder, name)
                 relative = path.relative_to(root).as_posix()
@@ -477,7 +642,7 @@ def build(args: argparse.Namespace) -> str:
                     head = handle.read(16)
                 if head.startswith(FONT_SIGNATURES) or name.lower().endswith(FONT_SUFFIXES):
                     fonts_found[(crate, relative)] = sha256(path.read_bytes())
-                if not (MATERIAL_NAME.search(name) or in_licenses_folder) or name.endswith(NOT_MATERIAL_SUFFIX):
+                if not is_material(name, above):
                     continue
                 data = path.read_bytes()
                 if sha256(data) in accounted[crate]:
@@ -486,7 +651,10 @@ def build(args: argparse.Namespace) -> str:
                     squeezed = squeeze(data.decode("utf-8"))
                 except UnicodeDecodeError:
                     squeezed = ""
-                if any(ALTERNATIVE_TEXT[name](squeezed) for name in offered if name in ALTERNATIVE_TEXT):
+                # The one kind of file passed without an entry: the whole
+                # Apache License and nothing else, in a crate that offers it
+                # and was taken under another.
+                if "Apache-2.0" in offered and is_apache_text(squeezed):
                     continue
                 problems.append(
                     f"{crate}: {relative} looks like license or notice material and is neither printed nor"
@@ -526,6 +694,20 @@ def build(args: argparse.Namespace) -> str:
             check_template_lines(text, what, problems)
             hand_parts.append((section["title"], normalise(text)))
 
+    # Every crate is printed, and under a license its manifest offers.
+    unsettled = {crate for crate, license_id in fallbacks if (crate, license_id) not in used_settlements}
+    for crate in sorted(graph.packages):
+        if not listed_under[crate] and crate not in unsettled:
+            problems.append(
+                f"{crate} is printed under no license: every text found for it is dropped by a [[drop]] entry."
+                " The contents list would still count it."
+            )
+        for license_id in sorted(listed_under[crate] - graph.expression_ids(crate)):
+            problems.append(
+                f"{crate} is listed under {license_id}, which its manifest ({graph.packages[crate]['license']})"
+                " does not offer"
+            )
+
     by_license: dict[str, list[tuple[list[str], str]]] = defaultdict(list)
     for (license_id, text), crates in groups.items():
         by_license[license_id].append((sorted(crates), text))
@@ -561,8 +743,16 @@ def build(args: argparse.Namespace) -> str:
             out += ["", THIN, name_list(crates), THIN, "", text.rstrip("\n")]
     out += ["", RULE, "Further notices that crates carry", RULE, "", wrap(table["extras_intro"])]
     for text, (entry, crates) in sorted(extras.items(), key=lambda item: (sorted(item[1][1]), item[1][0]["path"])):
+        # A crate's own file is named by its path in the crate. A file that
+        # only the repository holds is said to be that.
         file_name = entry["path"].rsplit("/", 1)[-1]
-        out += ["", THIN, name_list(sorted(crates)), f"(the file {file_name})", THIN, "", text.rstrip("\n")]
+        if entry["from"] == "crate":
+            label = f"(the file {entry['path']} in the crate)"
+        elif len(crates) == 1:
+            label = f"(the file {file_name} of the crate's repository, which the crate does not carry)"
+        else:
+            label = f"(the file {file_name} of the crates' repository, which the crates do not carry)"
+        out += ["", THIN, name_list(sorted(crates)), wrap(label), THIN, "", text.rstrip("\n")]
 
     out += ["", "", RULE, "PART 2. FONTS", RULE, "", wrap(table["fonts_intro"])]
     for font, text in font_parts:
@@ -573,7 +763,9 @@ def build(args: argparse.Namespace) -> str:
     result = "\n".join(out) + "\n"
     if "\r" in result:
         raise Problems("- the result has a carriage return in it")
-    return result
+    if BOM in result:
+        raise Problems("- a text has a byte-order mark inside it, which belongs at the start of the file only")
+    return BOM + result
 
 
 def check_std(args: argparse.Namespace) -> int:
@@ -583,12 +775,18 @@ def check_std(args: argparse.Namespace) -> int:
     The toolchain keeps one compiled library per crate, for each target it
     has installed, and their names are all this reads. A name that is not
     on the list means the standard library has gained a part that the
-    section has not considered. It cannot see a notice change inside a
-    crate that keeps its name.
+    section has not considered. A name on the list that no target has any
+    more means the section may describe a part that is gone; that is only
+    judged when every target was read, since a target left out may be the
+    one that has it. It cannot see a notice change inside a crate that
+    keeps its name, and it does not read the files beside the libraries
+    that are not Rust's: the start files of the GNU Windows target.
     """
-    about = tomllib.loads(args.config.read_text())
-    known = set(tomllib.loads(args.table.read_text())["std"]["crates"])
-    rustc = subprocess.run(["rustc", "--print", "sysroot"], capture_output=True, text=True, check=True)
+    about = tomllib.loads(args.config.read_text(encoding="utf-8"))
+    known = set(tomllib.loads(args.table.read_text(encoding="utf-8"))["std"]["crates"])
+    rustc = subprocess.run(
+        ["rustc", "--print", "sysroot"], capture_output=True, text=True, encoding="utf-8", check=True
+    )
     sysroot = Path(rustc.stdout.strip())
     seen: set[str] = set()
     read, missing = [], []
@@ -647,6 +845,11 @@ def main() -> int:
         action="store_true",
         help="compare the crates the installed standard library is built from with the list in notices.toml",
     )
+    mode.add_argument(
+        "--print-targets",
+        action="store_true",
+        help="print about.toml's targets on one line, for `rustup target add`",
+    )
     parser.add_argument(
         "--every-target",
         action="store_true",
@@ -659,6 +862,9 @@ def main() -> int:
     parser.add_argument("--output", type=Path, default=ROOT / "THIRD-PARTY-NOTICES.txt")
     parser.add_argument("--listing", type=Path, help="read cargo-about's JSON from this file instead of running it")
     args = parser.parse_args()
+    if args.print_targets:
+        print(" ".join(tomllib.loads(args.config.read_text(encoding="utf-8"))["targets"]))
+        return 0
     if args.check_std:
         return check_std(args)
     try:
