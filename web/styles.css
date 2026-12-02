@@ -84,8 +84,27 @@ body {
 
 .status-line,
 .focus-guidance,
+.shell-links,
 .noscript-message {
   margin: 0;
+}
+
+/* The one link out of the page. It asks for a new tab (index.html), so that
+   following it leaves a Match in progress alone wherever the browser has
+   tabs to open. */
+.shell-links a {
+  color: inherit;
+  text-underline-offset: 0.18em;
+}
+
+.shell-links a:hover {
+  color: #f7f0df;
+}
+
+.shell-links a:focus-visible {
+  border-radius: 0.15em;
+  outline: 2px solid #fff0b8;
+  outline-offset: 2px;
 }
 
 .status-line {

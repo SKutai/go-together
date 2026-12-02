@@ -205,6 +205,21 @@ inside the crate. Read the tool's changelog before changing the version, and
 change it everywhere this repository names it: 0.22.0, for one, narrowed what
 the advisory check reports unless it is told otherwise.
 
+`cargo-about`, which lists the crates and finds their license texts for
+[`THIRD-PARTY-NOTICES.txt`](../THIRD-PARTY-NOTICES.txt), is fixed at version
+0.9.3 in the `web` job and held to that bar in the same way:
+`cargo install cargo-about --locked --features cli --version 0.9.3` builds it
+from source, with its own dependencies at the versions its published lockfile
+names. Unlike `cargo-deny`'s, its output does reach a release, as the text of
+that file. It reaches it through a script of this repository,
+`tools/generate_notices.py`, which checks what the tool reports before writing
+anything, and through a commit: every change to the file is a diff someone can
+read. Nothing the tool produces is ever executed. A new version can find or
+recognise license texts differently, so the script refuses to compare with any
+version but the pinned one: regenerate the file in the pull request that
+changes the version, there and everywhere else it is named, and read what
+moved.
+
 **Rust dependency updates are not automated.** Dependabot's only configured
 ecosystem is `github-actions` (`.github/dependabot.yml`); crates.io
 dependency version bumps must be proposed manually. `cargo tree --duplicates`
@@ -244,11 +259,12 @@ The list is as short as the builds allow, because a shorter list catches more.
 Unlicense, CC0-1.0, 0BSD and the LLVM exception to Apache-2.0 all occur in the
 graph, but only as an alternative to MIT or Apache-2.0, so no crate needs them.
 BSL-1.0 is the license of two crates in `Cargo.lock` (`clipboard-win` and
-`error-code`) that none of the builds compiles. An allowed license that no crate
-needs any longer is an error too, so that the list stays a true account of what
-the builds need. Adding a license changes what every download has to carry,
-which makes it the project owner's decision; `deny.toml` says how to propose
-one.
+`error-code`) that none of the builds compiles, and of part of one crate that
+every build does, which the first limit below is about. An allowed license that
+no crate needs any longer is an error too, so that the list stays a true account
+of what the builds need. Adding a license changes what every download has to
+carry, which makes it the project owner's decision; `deny.toml` says how to
+propose one.
 
 The check reads the builds the game ships for, not all of `Cargo.lock`: the
 browser build, macOS on Apple silicon and Intel, Linux, and Windows under both
@@ -264,14 +280,70 @@ scripts or tests use, and six that no build compiles, because the tool weighs
 each dependency against the six targets together where Cargo resolves each build
 alone. It reads a little more than is built, never less.
 
-Two limits are worth knowing. The check takes each crate's license from what its
-manifest declares, which all of them do, and does not look at what a crate
-bundles: `sctk-adwaita`, which draws window title bars in the Linux build,
-declares MIT and embeds a fallback font, Cantarell, that is under the SIL Open
-Font License 1.1. And it establishes which licenses apply to a build without
-putting their notices into one. `scripts/build-web.sh` copies the game's own
-`LICENSE` into `dist/` and nothing yet collects the dependencies' notices, which
-most of the licenses above ask a download to carry.
+Two limits are worth knowing. The first is that the check takes each crate's
+license from what its manifest declares, which all of them do, and does not look
+at what a crate bundles or includes. Reading the crates for their notices on
+2026-12-01 found several that hold something their manifest does not name. None
+of it fails the check, and none of it could:
+
+- **Two fonts under the SIL Open Font License 1.1**, which asks that a font's
+  copyright notice and the license go with each copy of it. `bevy_text` embeds a
+  subset of Fira Mono in every build, and `sctk-adwaita`, which draws window
+  title bars in the Linux build, embeds Cantarell as a fallback. Both crates
+  declare MIT.
+- **Part of `lexical-write-float` under the Boost Software License
+  (`BSL-1.0`)**, which is not one of the eight. The crate declares MIT or
+  Apache-2.0, is in every build, and says in its own license file that one of
+  its algorithms is a port of code under that license. The license asks that
+  its notice and text go with copies of the source, and excepts a copy that is
+  only compiled code, so it asks nothing of a download.
+- **The tables of `regex-syntax` under the older Unicode license
+  (`Unicode-DFS-2016`)**, not the `Unicode-3.0` of the list. The crate declares
+  MIT or Apache-2.0, is in every build, and generates its tables from Unicode's
+  data files. That license asks what `Unicode-3.0` asks: the copyright and
+  permission notice go with the copy or with its documentation.
+- **Protocol descriptions tagged `LGPL-2.1-or-later`.**
+  `wayland-protocols-plasma`, which declares MIT and is in the Linux build for
+  `winit`, is generated when it is compiled from thirty of KDE's Wayland
+  protocol descriptions. Seventeen carry that tag, among them the one whose
+  bindings `winit` uses; ten are tagged `MIT-CMU`, one `BSD-3-Clause` and one
+  `MIT`, and one carries no tag at all.
+- **A comment that names GPL code.** One of Bevy's shader files says of its
+  colour grading that "the formulas are taken from Blender's compositor". It
+  names no file. The shader's text, that comment included, is in the browser
+  build and in a macOS build, where it was looked for on 2026-12-01; the
+  Windows and Linux builds were not looked at. The compositor's source is
+  under the GNU General Public License, version 2 or later. The project owner
+  decided on 2026-12-01 that the notices record it in those terms: they quote
+  the comment, say that it names no file and what license Blender's source is
+  under, reproduce no notice for it, and claim nothing either way.
+- **Things under licenses of the list, in manifests that do not name them**:
+  files derived from Chromium under its BSD-3-Clause license in four AccessKit
+  crates, a controller database under the zlib license compiled into `gilrs`,
+  and code in five of Bevy's shader files that their comments say came from
+  other projects' code, under MIT or Apache-2.0 where those projects publish
+  a license at all.
+
+The project owner accepted `BSL-1.0` and `Unicode-DFS-2016` for those two crates
+on 2026-12-01, as they are recorded here. Neither joins the list in `deny.toml`,
+which is of the licenses a manifest may declare: a crate in a build that
+declared either one would still be refused.
+
+The second limit is that the check establishes which licenses apply to a build
+without putting their notices into one. That is the job of
+[`THIRD-PARTY-NOTICES.txt`](../THIRD-PARTY-NOTICES.txt), which every package
+carries beside `LICENSE`. It holds the notices of the crates and of what the
+list above names: both fonts' licenses, the Boost and Unicode texts as those
+two crates ship them, the copyright lines of all thirty protocol descriptions
+with the license texts their tags name, the LGPL's among them, and, for the
+code that Bevy's shaders say came from a named file or repository, the notice
+of each such source that publishes one; for the Blender comment it has a
+statement and no notice. It is generated, and a required check keeps it
+current;
+[DISTRIBUTION.md](DISTRIBUTION.md#third-party-notices) says how it is made and
+what its own limits are, the first of which is that it collects license and
+notice files and cannot see a copyright line kept only in a source file's
+comment.
 
 The same command refuses a dependency from anywhere but crates.io. A version
 published there can be withdrawn but never replaced, and Cargo checks each

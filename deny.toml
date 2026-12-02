@@ -37,10 +37,12 @@
 # docs/DISTRIBUTION.md lists, and Windows a second time under the GNU toolchain:
 # the two Windows toolchains do not pull in quite the same crates, and reading
 # both means a package built with either holds nothing unchecked. When the game
-# gains a platform, add its target here in the same pull request, spelled as
-# `rustc --print target-list` spells it: a triple the tool does not know is not
-# an error, even with warnings denied, and the check passes as if the line were
-# not there.
+# gains a platform, add its target here and in `about.toml` in the same pull
+# request, spelled as `rustc --print target-list` spells it: a triple the tool
+# does not know is not an error, even with warnings denied, and the check passes
+# as if the line were not there. `tools/generate_notices.py` holds the two
+# files' lists to each other and to that spelling, so the third-party notices
+# check fails until both agree.
 targets = [
     "wasm32-unknown-unknown",
     "aarch64-apple-darwin",
@@ -74,8 +76,9 @@ all-features = true
 # not here. Look first for a crate that does the same job under one that is.
 # Adding a license is the project owner's decision, because it changes what
 # every download has to carry: propose it in the pull request, with the crate
-# that needs it and what the license asks, and add it here and to
-# docs/SECURITY.md together.
+# that needs it and what the license asks, and add it here, to `about.toml`
+# and to docs/SECURITY.md together. The third-party notices check fails while
+# this list and `about.toml`'s differ.
 allow = [
     # Nearly every crate here offers one of these two, most of them both.
     "MIT",
@@ -96,8 +99,8 @@ allow = [
 ]
 # A license on the list that no crate needs any longer is an error, not a
 # warning, so the list stays a true account of what the builds need. When
-# removing a dependency trips this, delete the license it names, here and in
-# docs/SECURITY.md.
+# removing a dependency trips this, delete the license it names, here, in
+# `about.toml` and in docs/SECURITY.md.
 unused-allowed-license = "deny"
 # Build scripts and procedural macros run while the game is compiled and shape
 # what comes out, and the tests' own dependencies are compiled by everyone who

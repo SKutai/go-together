@@ -1,0 +1,209 @@
+Bevy keeps its shaders as text, and a build carries that text as it is,
+comments included. Some of those shaders say in their comments that code in
+them came from somebody else's code, naming a source file or a repository.
+Bevy's crates ship no notice for any of it. So this part gives, for each such
+source that publishes a notice, that notice as its source publishes it; and
+where a shader names code that publishes no license and no notice, it says so
+and reproduces nothing.
+
+Where a shader cites an article, a paper, a talk, a book or a specification
+for a method or a formula, nothing is reproduced here either: the citation is
+in the shader's own text, which the build carries.
+
+The files below are in the crate `bevy_core_pipeline`, except the last, which
+is in `bevy_render`. Both crates are in every build. The text of all five
+files was looked for on 2026-12-01 in the browser build and in a macOS build,
+and found whole in both, comments included. The Windows and Linux builds
+were not looked at.
+
+1. Downsampling: AMD's FidelityFX
+
+Two files build the chain of smaller copies of a texture:
+src/mip_generation/downsample.wesl, which says it is "ported from", and
+src/mip_generation/experimental/downsample_depth.wesl, which says it is "based
+on", the Single Pass Downsampler in AMD's FidelityFX SDK: the file
+sdk/include/FidelityFX/gpu/spd/ffx_spd.h of
+https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK, at the commits
+c16b1d286b5b438b75da159ab51ff426bacea3d1 and
+d7531ae47d8b36a5d4025663e731a47a38be882f. That file begins with this notice at
+the first commit, and with the same words, dated 2023, at the second:
+
+    Copyright (C) 2024 Advanced Micro Devices, Inc.
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files(the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and /or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions :
+
+    The above copyright notice and this permission notice shall be included in
+    all copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+    THE SOFTWARE.
+
+2. Tone mapping: src/tonemapping.wesl
+
+PBR Neutral. The function `tonemapping_pbr_neutral` says it is "adapted under
+Apache 2.0" from PBR_Neutral/pbrNeutral.glsl in the Khronos Group's
+ToneMapping repository, https://github.com/KhronosGroup/ToneMapping. That
+repository records the file as "Copyright: 2024 The Khronos Group, Inc." under
+the Apache License 2.0, whose text is in Part 1.
+
+ACES Fitted. The comment above `RRTAndODTFit` and `ACESFitted` names
+BakingLab/ACES.hlsl in https://github.com/TheRealMJP/BakingLab and repeats
+that file's credit to Stephen Hill. The file begins (at commit
+c3868af50d72afc13cdfe513a1e0c6a4fafdac8c):
+
+    //=================================================================================================
+    //
+    //  Baking Lab
+    //  by MJP and David Neubelt
+    //  http://mynameismjp.wordpress.com/
+    //
+    //  All code licensed under the MIT license
+    //
+    //=================================================================================================
+
+    // The code in this file was originally written by Stephen Hill (@self_shadow), who deserves all
+    // credit for coming up with this fit and implementing it. Buy him a beer next time you see him. :)
+
+and the repository's LICENSE reads:
+
+    MIT License
+
+    Copyright (c) 2016 MJP
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
+
+Tony McMapface. The shader says "By Tomasz Stachowiak" and names
+https://github.com/h3r2tic/tony-mc-mapface. Its function
+`sample_tony_mc_mapface_lut` does what shader/tony_mc_mapface.hlsl in that
+repository does. The repository is offered under the MIT License or the Apache
+License 2.0 and is taken here under the first. Its LICENSE-MIT reads (at
+commit 0f249d366c9e960aa9828818786a6d5900fd85d9):
+
+    Copyright (c) 2023 Tomasz Stachowiak
+
+    Permission is hereby granted, free of charge, to any
+    person obtaining a copy of this software and associated
+    documentation files (the "Software"), to deal in the
+    Software without restriction, including without
+    limitation the rights to use, copy, modify, merge,
+    publish, distribute, sublicense, and/or sell copies of
+    the Software, and to permit persons to whom the Software
+    is furnished to do so, subject to the following
+    conditions:
+
+    The above copyright notice and this permission notice
+    shall be included in all copies or substantial portions
+    of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+    ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+    TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+    PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+    SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+    CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+    OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+    IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+    DEALINGS IN THE SOFTWARE.
+
+The lookup table that function reads, and the tables of two other methods, are
+files of the crate that no build of the game contains: Bevy compiles them in
+only with its `tonemapping_luts` feature, which the game leaves off.
+
+SomewhatBoringDisplayTransform. The shader says "By Tomasz Stachowiak" and
+names no source for it.
+
+AgX. The shader says "By Troy Sobotka" and names
+https://github.com/MrLixm/AgXc and https://github.com/sobotka/AgX. Neither
+repository holds a license or a copyright notice (read on 2026-12-01, at
+commits 33273b3ddb2178f0008c538fab6583d5d0fd212d and
+a66ad4b1e74952531d95634d60fe25de0025462e), so there is none to reproduce.
+
+Sectional colour grading. In `sectional_color_grading`, a comment says of the
+formulas that decide whether a colour is a shadow, a midtone or a highlight:
+"The formulas are taken from Blender's compositor." It names no file. The
+source files of Blender's compositor are published under the GNU General
+Public License, version 2 or later, by the Blender Authors. No notice is
+reproduced here for them.
+
+3. Order-independent transparency: a sample from the Khronos Group
+
+src/oit/resolve/oit_resolve.wesl names as its "reference"
+shaders/oit_linked_lists/combine.frag in
+https://github.com/KhronosGroup/Vulkan-Samples, and uses that file's names for
+its constants. The file begins with this notice (at commit
+65d2ec562c5d34ab025e208b4588be102b9f86b7); the text of the license it names is
+in Part 1:
+
+    /* Copyright (c) 2023-2024, Google
+     *
+     * SPDX-License-Identifier: Apache-2.0
+     *
+     * Licensed under the Apache License, Version 2.0 the "License";
+     * you may not use this file except in compliance with the License.
+     * You may obtain a copy of the License at
+     *
+     *     http://www.apache.org/licenses/LICENSE-2.0
+     *
+     * Unless required by applicable law or agreed to in writing, software
+     * distributed under the License is distributed on an "AS IS" BASIS,
+     * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+     * See the License for the specific language governing permissions and
+     * limitations under the License.
+     */
+
+4. Colour conversion: Björn Ottosson's Oklab code
+
+In the crate `bevy_render`, src/color_operations.wesl has helpers that it says
+are "ported from" crates/bevy_color/src/okcolor_convert.rs, a file of Bevy's
+own, in the crate `bevy_color`. That file says in turn that it is translated
+from misc/ok_color.h in https://github.com/bottosson/bottosson.github.io,
+which begins with this notice (at commit
+d69831edb90ffdcd08b7e64da3c5405acd48ad2c, spaced as it is there):
+
+    // Copyright(c) 2021 Björn Ottosson
+    //
+    // Permission is hereby granted, free of charge, to any person obtaining a copy of
+    // this softwareand associated documentation files(the "Software"), to deal in
+    // the Software without restriction, including without limitation the rights to
+    // use, copy, modify, merge, publish, distribute, sublicense, and /or sell copies
+    // of the Software, and to permit persons to whom the Software is furnished to do
+    // so, subject to the following conditions :
+    // The above copyright noticeand this permission notice shall be included in all
+    // copies or substantial portions of the Software.
+    // THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    // IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    // FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.IN NO EVENT SHALL THE
+    // AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    // SOFTWARE.
+
+These were found by reading the comments of every shader file in the crates of
+the builds, on 2026-12-01, for a statement of where code came from. A shader
+that says nothing of its origin would not have been found that way.

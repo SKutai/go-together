@@ -299,6 +299,282 @@ when the file is outside the folder the check was run from. The check already
 passes over the game's own source paths and the stand-ins for this reason,
 and a new case belongs beside them.
 
+## Third-party notices
+
+A copy of the game contains other people's work: the crates it is built from,
+two fonts that two of those crates embed, the Rust standard library, code from
+elsewhere inside Bevy's shaders, and, in the Linux build, the protocol
+descriptions that one crate is generated from. Their licenses allow all of it
+to be redistributed, and most ask one thing in return: that the copyright
+notice and the license text travel with every copy.
+[`THIRD-PARTY-NOTICES.txt`](../THIRD-PARTY-NOTICES.txt), at the top of the
+repository beside `LICENSE`, is those notices in one text file, and it goes
+into every package: `index.html` has Trunk copy it into `dist/`, where the page
+links to it, and each native package carries it beside `LICENSE` (the layouts
+below show both). One file serves every platform. It lists what any build
+contains, so a given build contains less than it lists.
+
+The file is generated, committed, and held to what the generator writes:
+
+```sh
+python3 tools/generate_notices.py           # write the file
+python3 tools/generate_notices.py --check   # fail if the file is stale
+```
+
+`--check` is one of the [required checks](../CONTRIBUTING.md#required-checks),
+so a change to `Cargo.lock` that does not bring the notices along cannot be
+merged. The script needs Python 3.11 or newer, `cargo-about` at exactly the
+pinned version, and the crates already downloaded (`cargo fetch --locked`); it
+reads nothing from the network. It took about 20 seconds on an Apple silicon
+Mac on 2026-12-01, nearly all of it `cargo-about` reading the crates, and 40
+seconds as a step of CI's `web` job, where the file came out byte for byte as
+that Mac had written it.
+
+The file is UTF-8 and **begins with a byte-order mark**, on purpose. A `.txt`
+has nowhere else to say how it is encoded, and a static host may send it as
+plain text and name no character set. Served that way on 2026-12-01 without the
+mark, Chrome 158, Firefox 161 and Safari 26.6 each read it as Windows-1252, and
+every copyright sign and accented letter in other people's names came out
+wrong ("Â©", "GrÃ¤ÃŸlin"). With the mark, all three read it as UTF-8. The
+generator writes the mark, `.editorconfig` tells an editor to keep it, and
+`scripts/verify_web_build.py` refuses a distribution whose copy lacks it.
+
+### How the file is made
+
+[`cargo-about`](https://github.com/EmbarkStudios/cargo-about) lists the crates
+and finds each one's license text. It reads [`about.toml`](../about.toml),
+which names the same eight licenses and the same six targets as `deny.toml`,
+and the script refuses to run if the two files differ, so **a new release
+target, or a ninth license, is added to both in the same pull request**. It
+also refuses a target that `rustc --print target-list` does not have, in
+either file. Neither tool treats a misspelled target as an error: each reads
+the graph as if that platform were not there and reports success, and with
+one letter wrong in the Linux target `cargo-about` listed 431 crates instead
+of 469 and exited 0. The notices leave out the crates that only the tests use
+and keep the ones that only build scripts use; `about.toml` says why. On
+2026-12-01 that was 469 crates.
+
+Where a crate offers a choice of licenses it is taken under MIT when it offers
+that. MIT is the game's own license, and a crate's MIT text is its own, with
+its own copyright line. Taken under Apache-2.0 first, the same graph gave a
+file twice the size, most of it one license repeated.
+
+The script, not the tool, writes the file, because the tool reports success
+in several cases where its output would be wrong. Each is something the script
+checks, and each was seen on this graph:
+
+- **A crate for which the tool finds no text gets the license's standard text
+  with a blank copyright line**, `Copyright (c) <year> <copyright holders>`,
+  and the tool exits 0. That happened to 68 of the 469: 43 ship no license
+  file at all, 18 ship one under a name the tool does not read (`license-mit`),
+  4 ship the Apache License without its appendix, which the tool takes for
+  another license, and 3 keep the text inside a larger file. The script stops
+  on any such crate until `tools/notices/notices.toml` says where its text
+  really is.
+- **A blank line can come from a crate's own files.** One crate carries the
+  unfilled MIT template in a folder of license texts, and the tool prints it.
+  So the script reads every text, wherever it came from, for a field that a
+  template leaves to be filled in: a year, a name, an owner or a notice in
+  angle, square or curly brackets. That is a list of the spellings templates
+  are known to use, not a proof that a text was filled in. Two such lines are
+  allowed, each only as the license that has it prints it: the Apache License
+  and the GNU Lesser General Public License both end with an appendix on how
+  to apply them, with a line to fill in.
+- **The tool prints the chosen license's text and nothing else a crate
+  ships.** A `NOTICE`, an `AUTHORS` file, the notices of other projects whose
+  code a crate includes: all dropped without a word. So every file in a crate
+  that is named like license or notice material, at any depth, has to be
+  printed or be listed in `notices.toml` with the reason it is left out. The
+  name counts if one of its words is one of about two dozen (`license`,
+  `copying`, `notice`, `authors`, `third-party`, `legal`, `OFL` and the
+  like), or if the file lies in a folder named for such material. One kind of
+  file needs no entry, because there are hundreds: the whole Apache License
+  and nothing else, at the top of a crate that offers it and was taken under
+  another license. The script compares such a file with the license as the
+  Apache Software Foundation publishes it, whole. A file that holds the
+  Apache License and anything more, such as the license file of the six
+  `lexical` crates, which is where the Boost license's text comes from, does
+  not pass that way. Nor does a copy deeper in a crate: the text is the same
+  for every work, so only its place says whose license it is.
+- **A crate's only copyright line can be in a file that is left out.**
+  `ctrlc` and `glam` ship an MIT text that names nobody, and name their
+  holder only where their copy of the Apache License fills in its appendix;
+  `adler2` does the same in the text of a third license. So a filled-in
+  appendix line passes only when the same line is printed for the crate, and
+  a file listed as left out is asked for when it carries a copyright line
+  and nothing printed for the crate names a holder. Those three files are
+  printed whole for the line they carry.
+- **A notice can belong to a crate that does not carry it.** Source files of
+  four AccessKit crates say they are governed by a file that only their
+  repository holds, and two families of crates keep their copyright statement
+  there. Nothing in the crate's folder asks for such a file, so
+  `notices.toml` names the crates that need one, without a version: when a
+  crate moves on, the entry that met the need for the old version goes stale,
+  and the script stops until the file has been read again at the new
+  version's commit.
+- **A manifest does not mention a font.** `bevy_text` embeds a subset of Fira
+  Mono and `sctk-adwaita` embeds Cantarell, both under the SIL Open Font
+  License, and both crates declare `MIT`. The script finds font files by how
+  they begin as well as by name, in every crate, and stops if one is not in
+  `notices.toml`'s list. It cannot see a font written into source code as an
+  array of numbers.
+
+It also stops if a crate would lack a text for a license the tool took it
+under (two, where its expression joins them with AND) or be printed under one
+its manifest does not offer, if a text kept from a repository does not come from
+the commit the crate was published from, and if the installed `cargo-about` is
+not the pinned version: another version can find texts differently, and "the
+file is out of date" would be the wrong thing to say about that.
+
+### When the check fails
+
+After a change to `Cargo.lock`, run `python3 tools/generate_notices.py`. If it
+writes the file, read the difference and commit it with the dependency change.
+If it stops, each line says what it found and which table of
+`tools/notices/notices.toml` wants an entry; the top of that file describes
+the tables. The rule for every entry is the same: **read the file before
+deciding about it, and never settle a crate with a text from another version
+or one you have not read.** When the script says an entry names a crate that
+is in no build, the crate has usually changed version: remove the entry, run
+again, and settle what the script then asks for from the new version's files.
+For a crate that ships no license text, look for it in this order:
+
+1. in the crate, under a name or in a shape the tool did not recognise;
+2. in a sibling crate published from the same commit of the same repository
+   (`.cargo_vcs_info.json` in each crate names the commit);
+3. in the crate's repository at that commit. Read the one file, check that it
+   is what the repository holds (`git hash-object` on your copy gives the blob
+   hash the host shows), and keep it under `tools/notices/upstream/`, in a
+   folder named for the repository and the commit, with where it came from
+   in the entry's `source`. The script holds both to the commit the crate
+   names;
+4. nowhere. Some crates declare a license and publish no text of it anywhere,
+   and one records no commit that its repository's text could be tied to.
+   If the crate also offers Apache-2.0, it is listed under that, since the
+   Apache License is the same text for every work and has no line of the
+   crate's own to fill in; the file says so above those crates, which is the
+   one place a crate offering MIT is not taken under it. If MIT is all it
+   offers, the file prints the license's terms under a statement that the
+   crate and its repository give no text and no copyright line. Nothing is
+   ever invented to fill the gap.
+
+A license that is not one of the eight is not something this file can accept
+by itself: `deny.toml` says who decides.
+
+If `--check` passes for you and fails in CI, or the other way round, two
+things differ between machines. The script refuses any `cargo-about` but the
+pinned one, so that is ruled out first. The other is where Cargo keeps the
+crates: `cargo-about` searches each crate's folder with a tool that obeys
+ignore files in the folders above it, so a Cargo home that lies inside a git
+work tree, or below an `.ignore` file, can make it miss license files that the
+runner finds. Nobody has seen that happen here; it is where to look.
+
+### What is written by hand
+
+Three parts of the file come from no tool, and are kept as text under
+`tools/notices/sections/`, each with its checksum in `notices.toml` so that an
+edit is deliberate. The two written from files in crates also list those
+files there, each with its checksum, and the script stops when one changes
+or its crate leaves the builds: the part is then read again against the files
+as they are. That catches a change to a file a part was written from, not a
+new file that should have been read as well.
+
+- **The Rust standard library**, which the compiler adds to every program.
+  The Rust project ships a list of the library's copyright notices with its
+  documentation (`share/doc/rust/COPYRIGHT-library.html` in a toolchain that
+  has the `rust-docs` component). The part does not rest on it: the list
+  covers every platform Rust supports and the tools the library is built and
+  tested with, 141 crates in Rust 1.100.0, without saying which of them a
+  program contains, and in that release it has no entry for four crates the
+  library is in fact built from on the game's platforms (`addr2line`,
+  `adler2`, `miniz_oxide`, `object`). So the part is written from the crates
+  each target's library is built from and from the library's own sources,
+  which were searched for copyright lines and statements of origin on
+  2026-12-01. It names no versions, so that it stays true from one release of
+  Rust to the next, and says which builds contain what.
+  `python3 tools/generate_notices.py --check-std` compares the crates the
+  installed toolchain's standard library is built from with the list the part
+  was written against. It fails on a name the list does not have, and, when
+  every target was read, on a name the list has and no target has any more.
+  Rust moves on its own timetable, so that comparison is not a required
+  check: it runs weekly, as the `std-notices` job of
+  `.github/workflows/audit.yml`, which installs the targets `about.toml`
+  names. There it is given `--every-target`, which fails the run when a
+  target's libraries are not installed, where the plain form reads the
+  targets it finds.
+- **Code from elsewhere inside Bevy's shaders.** Bevy keeps its shaders as
+  text, and a build carries that text, comments included. Five shader files
+  in `bevy_core_pipeline` and `bevy_render` say that code in them came from a
+  named source file or repository: AMD's FidelityFX, Khronos' PBR Neutral
+  tone mapper and one of its Vulkan samples, Baking Lab's ACES fit, Tony
+  McMapface, AgX, and Björn Ottosson's Oklab code by way of a Rust file of
+  Bevy's own. The text of all five, comments included, was looked for on
+  2026-12-01 in the browser build's WebAssembly file and in a macOS release
+  executable, and is whole in both; the Windows and Linux builds were not
+  looked at. The part reproduces the notice of each source that publishes
+  one, and says so where a source publishes none. One comment names no file:
+  it says the colour grading's formulas "are taken from Blender's compositor",
+  whose source is under the GNU General Public License, version 2 or later.
+  The part states that, reproduces nothing for it and claims nothing either
+  way, as the owner decided on 2026-12-01. Where a shader cites an article, a
+  paper, a talk or a specification for a method, nothing is reproduced: the
+  citation is in the shader's text, which the build carries. The statements
+  were found by reading the comments of every shader file in the builds'
+  crates on 2026-12-01. The script holds the files the part was written from
+  to their checksums; a new shader with a source of its own would be in none
+  of them, so search the shaders again when Bevy is upgraded.
+- **Wayland protocol descriptions from KDE, in the Linux build.**
+  `wayland-protocols-plasma` declares MIT and is generated, when it is
+  compiled, from thirty protocol descriptions that it carries, each with
+  copyright lines and a license tag of its own: seventeen
+  `LGPL-2.1-or-later`, ten `MIT-CMU`, one `BSD-3-Clause`, one `MIT`, and one
+  with neither lines nor tag. Only `winit` depends on the crate, and it uses
+  the bindings from one description, `blur.xml`. What of the rest survives
+  into an executable was not established, so the part reproduces the lines
+  of all thirty and the four license texts their tags name, as the crate
+  holds them. It says nothing either way about whether code generated from
+  a description carries the description's license: that question is not
+  answered here. The crate's `src/lib.rs` names the descriptions it is
+  generated from and is one of the files held to a checksum, so a
+  description added upstream stops the script.
+
+### What the file does not cover
+
+It collects the license and notice files that crates carry, and what those
+files point to. **A copyright line kept only in a comment inside a source
+file**, above code taken from elsewhere, is found by none of the checks. The
+shader files and the standard library's sources were read for such lines by
+hand, as above; the other source files of 469 crates were not, and the owner
+decided on 2026-12-01 that this stays a stated limit and is not audited now.
+
+How much lies behind that limit was counted once, on 2026-12-01, by one
+method. Of the 14,433 Rust, C, C++, assembly and shader files of the 469
+crates, outside each crate's top-level `tests`, `benches`, `examples`, `fuzz`
+and documentation folders, 1,411 files in 101 crates hold a comment line that
+begins with "Copyright" and a year, "(c)" or the sign, or one of a handful of
+phrases that open or name a license (the MIT grant, the BSD conditions, the
+Apache header and the like). Most repeat the crate's own notice file by file
+(`winapi` alone has 400). Some are somebody else's: Tailwind Labs' MIT notice
+above the palette in `bevy_color`, the Android Open Source Project's lines
+that `tiny-skia` keeps from Skia. Which are which was not sorted. The figure
+is that search's count and not a property of the crates: a rougher search by
+another reader found 1,662 files in 103 crates.
+
+It covers what the builds are compiled from. It says nothing yet about
+anything a package might add beside the executable, such as a runtime library
+shipped with a Windows download: whoever adds one adds its notice. The same
+goes for what a toolchain links in that is not Rust's: the standard library's
+part does not cover the start files that the GNU Windows target links
+(`crt2.o` and `dllcrt2.o`, from MinGW-w64), and where it says which builds
+contain a crate it leaves that target out: no package is built for it
+today. Bevy's crate also carries three lookup tables for tone mapping
+that no build of the game contains, because the feature that compiles them in
+(`tonemapping_luts`) is off; switching it on would bring them into the build,
+and their sources' notices would then belong here.
+
+And it is a record of what was found and reproduced, made with care, not
+legal advice.
+
 ## Native packages
 
 Build native releases on each target operating system rather than assuming that
@@ -337,6 +613,7 @@ executable**:
 Go Together/
 ├── go-together[.exe]
 ├── LICENSE
+├── THIRD-PARTY-NOTICES.txt
 └── assets/
     └── audio/
         ├── README.md
@@ -346,6 +623,11 @@ Go Together/
 Installed releases resolve this adjacent `assets/` first. A current-working-
 directory fallback exists for development runs, but a package must not depend on
 the directory from which a player launches it.
+
+`LICENSE` and `THIRD-PARTY-NOTICES.txt` are the two files of those names at the
+top of the repository, copied as they are. The second holds the notices of
+everything in the executable that the first does not cover; see
+[Third-party notices](#third-party-notices).
 
 Copy `assets/` into the package folder instead of linking it, and archive the
 folder so that the archive itself names nobody. A zip made with `zip -r`
@@ -493,6 +775,7 @@ index.html
 go-together-<hash>.js
 go-together-<hash>_bg.wasm
 LICENSE
+THIRD-PARTY-NOTICES.txt
 assets/
 └── audio/
     ├── README.md
@@ -526,8 +809,16 @@ used whole. A smaller frame still works: the canvas is laid out at the frame's
 size raised to the minimum and drawn scaled down to fit. Enable itch.io's
 fullscreen control and test both the embedded and fullscreen layouts. Do not
 require a top-level navigation or popup: the game is designed to remain inside
-the itch iframe. Keyboard play is supported; browser gamepads are best-effort
-and require the browser/device to expose a standard mapping.
+the itch iframe. The one link on the page, to the third-party notices, sits in
+the status line and asks for a new tab; nothing the game does depends on it.
+What it does depends on the browser, and on 2026-12-01 it was tried in two
+places only. In Chrome 158, with the page at the top level, it opened the
+notices in a second tab and left the game running. In an embedded browser pane
+that has no tabs, it loaded the notices in place of the game, which would end
+any Match in progress. It has not been tried inside itch.io's frame or in
+itch.io's desktop app, so try it there before publishing, and wherever else
+the build is to be played. Keyboard play is supported; browser gamepads are
+best-effort and require the browser/device to expose a standard mapping.
 
 The web build stores settings and at most the newest three completed Replays in
 browser storage. Test quota failure and blocked/private storage before
@@ -702,10 +993,10 @@ trusted download channel.
       formatting, Clippy with warnings denied and tests for both the default and
       `--no-default-features` configurations, private-item rustdoc,
       `cargo build`, and the generated-audio and icon checks) and `web` (the
-      dependency license and source check, WASM Clippy, WASM private-item
-      rustdoc, and `scripts/build-web.sh`). CI runs on a push to `main` and on a
-      pull request; where the commit has no run, start one by hand from the
-      Actions tab's *Run workflow* button.
+      dependency license and source check, the third-party notices check,
+      WASM Clippy, WASM private-item rustdoc, and `scripts/build-web.sh`). CI
+      runs on a push to `main` and on a pull request; where the commit has no
+      run, start one by hand from the Actions tab's *Run workflow* button.
 - [ ] The advisory scan's result for the tagged commit has been read: dispatch
       `.github/workflows/audit.yml` on it, or run
       `cargo deny --locked check -D warnings advisories` with `CARGO_HOME` set
@@ -727,6 +1018,11 @@ trusted download channel.
       immediately before it was made, and the release notes say that the file
       itself was not read (see
       [Checking what is published](#checking-what-is-published)).
+- [ ] Every package holds `THIRD-PARTY-NOTICES.txt` beside `LICENSE`, and it is
+      the tagged commit's file byte for byte. If a package ships anything
+      beside the executable that the file does not cover, such as a runtime
+      library, its notice has been added (see
+      [Third-party notices](#third-party-notices)).
 - [ ] Each native package starts with `assets/` beside the executable.
 - [ ] Each platform shows the game's icon where it has one to show: the
       browser tab, the window on Windows and under X11, and, once packaging

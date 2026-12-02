@@ -22,13 +22,19 @@ python3 tools/generate_marimba.py --check
 python3 tools/render_icons.py --check
 python3 tools/check_markdown_links.py
 cargo deny --locked check -D warnings licenses sources
+python3 tools/generate_notices.py --check
 scripts/build-web.sh
 ```
 
 `cargo deny` is the one command there that tests nothing in this repository: it
 holds the game's dependencies to the licenses and the source that `deny.toml`
 allows, with the pinned tool that [CONTRIBUTING.md](../CONTRIBUTING.md#setup)
-says how to install.
+says how to install. `tools/generate_notices.py --check` is its companion and
+tests nothing here either: it regenerates `THIRD-PARTY-NOTICES.txt` from those
+dependencies and fails if the committed file differs, or if the script meets
+something that would make the file wrong
+([DISTRIBUTION.md](DISTRIBUTION.md#third-party-notices) lists what it looks
+for).
 
 Every configuration is linted the same way, with warnings denied: the Bevy
 client, the headless core alone (`--no-default-features`: no Bevy, no
@@ -799,6 +805,16 @@ not at all on a host that takes its icon from elsewhere.
 distribution, and after a distribution passes it runs itself on a copy
 without the file and on a copy whose page does not name it, and fails if
 either passes.
+
+It holds the third-party notices the same way. `THIRD-PARTY-NOTICES.txt` must
+be in the distribution, be the repository's file byte for byte and begin with
+a UTF-8 byte-order mark, and the page must link to it with `target="_blank"`
+and `rel="noopener"`; a link on the page may lead nowhere but to a file of the
+distribution. After a distribution passes, the script runs itself on a copy
+with each of those broken in turn - the file gone, the file a byte longer, the
+file without its byte-order mark, the link without its `target`, without its
+`rel`, leading to another site, and gone - and fails if any of the seven
+passes.
 
 ## Adding a regression test
 

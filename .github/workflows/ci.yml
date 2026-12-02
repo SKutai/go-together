@@ -163,8 +163,8 @@ jobs:
           components: clippy
           targets: wasm32-unknown-unknown
 
-      # The key names both pinned tools, so changing either version starts a new
-      # cache instead of restoring the other version's binary; with a binary
+      # The key names all three pinned tools, so changing any version starts a
+      # new cache instead of restoring another version's binary; with a binary
       # restored, its `cargo install` below finds it installed and builds
       # nothing. `registry/src` is left out, as it is in `native`: Cargo unpacks
       # what it needs again from the archives in `registry/cache`. It matters
@@ -172,21 +172,22 @@ jobs:
       # download every crate `Cargo.lock` names, for every platform, to read its
       # manifest: 586 archives of 104MB together, which unpack to 852MB
       # (2026-11-30).
-      - name: Cache Cargo, Trunk and cargo-deny data
+      - name: Cache Cargo, Trunk, cargo-deny and cargo-about data
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.cargo/bin/trunk
             ~/.cargo/bin/cargo-deny
+            ~/.cargo/bin/cargo-about
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git
             ~/.cargo/.crates.toml
             ~/.cargo/.crates2.json
             ~/.cache/trunk
-          key: ${{ runner.os }}-wasm-trunk-0.21.14-cargo-deny-0.22.2-v3-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-wasm-trunk-0.21.14-cargo-deny-0.22.2-cargo-about-0.9.3-v3-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-wasm-trunk-0.21.14-cargo-deny-0.22.2-v3-
+            ${{ runner.os }}-wasm-trunk-0.21.14-cargo-deny-0.22.2-cargo-about-0.9.3-v3-
 
       - name: Install Trunk 0.21.14
         run: cargo install trunk --locked --version 0.21.14
@@ -213,6 +214,31 @@ jobs:
       # no pull request.
       - name: Check dependency licenses and sources
         run: cargo deny --locked check -D warnings licenses sources
+
+      # The one pinned version of this tool: change it here, in the cache key
+      # above, in `tools/generate_notices.py` (which refuses any other), in
+      # CONTRIBUTING.md, README.md and docs/SECURITY.md together, and
+      # regenerate the notices in the same pull request. `--features cli` is
+      # what builds the binary: without it Cargo warns, installs nothing and
+      # exits 0. `RUSTFLAGS` is emptied for the same reason as in the install
+      # step above.
+      - name: Install cargo-about 0.9.3
+        env:
+          RUSTFLAGS: ''
+        run: cargo install cargo-about --locked --features cli --version 0.9.3
+
+      # The licenses checked above ask that their notices go with every copy of
+      # the game, and THIRD-PARTY-NOTICES.txt is where those are kept. This
+      # regenerates the file from the crates in `Cargo.lock` and fails if the
+      # committed one differs by a byte, so a dependency cannot change without
+      # its notices; it also fails on anything that would make the file wrong,
+      # which `tools/generate_notices.py` lists at its top. The script reads
+      # nothing from the network, so the crates are fetched first: a step that
+      # downloads nothing when the license check has just read them all.
+      - name: Check the third-party notices
+        run: |
+          cargo fetch --locked
+          python3 tools/generate_notices.py --check
 
       - name: Lint the WASM build with warnings denied
         run: cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings

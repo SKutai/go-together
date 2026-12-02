@@ -21,6 +21,9 @@ import machine_paths
 
 
 RESOURCE_ATTRIBUTES = {
+    # A link out of the page is held to the same rule as a resource: it may
+    # only lead to a file of the distribution.
+    "a": ("href",),
     "audio": ("src",),
     "embed": ("src",),
     "iframe": ("src",),
@@ -45,6 +48,11 @@ JS_NETWORK_URL = re.compile(
 # The page's icon: the one file a browser asks for that the game never loads
 # itself, so nothing but this check would notice it missing.
 FAVICON = "web/favicon.ico"
+# The notices of everything in the build that the game's own license does
+# not cover: generated at the repository's root, copied beside the page, and
+# linked from it.
+NOTICES = "THIRD-PARTY-NOTICES.txt"
+BYTE_ORDER_MARK = b"\xef\xbb\xbf"
 
 
 def resource_candidates(value: str, attribute: str) -> list[str]:
@@ -73,6 +81,9 @@ class DistributionHTMLParser(HTMLParser):
         self.distribution = distribution
         self.errors: list[str] = []
         self.icons: list[str] = []
+        # Every <a href> that leads to a file of the distribution, with the
+        # tag's attributes: the path is relative to the distribution.
+        self.links: dict[str, dict[str, str | None]] = {}
 
     def handle_starttag(
         self,
@@ -112,6 +123,9 @@ class DistributionHTMLParser(HTMLParser):
                     continue
                 if not resolved.is_file():
                     self.errors.append(f"missing resource: {candidate}")
+                elif tag == "a":
+                    inside = resolved.relative_to(self.distribution.resolve())
+                    self.links[inside.as_posix()] = attributes
 
 
 def fail(errors: list[str]) -> None:
@@ -161,6 +175,21 @@ def verify(distribution: Path, prove: bool) -> None:
             errors.append(f"copied web shell resource is missing: web/{resource}")
     if not (distribution / "LICENSE").is_file():
         errors.append("copied MIT license is missing: LICENSE")
+    # The notices of everything in the build that the MIT license does not
+    # cover travel with every copy of it, and must be the file that
+    # `tools/generate_notices.py --check` holds current, not an older one.
+    notices = distribution / NOTICES
+    if not notices.is_file():
+        errors.append(f"copied third-party notices are missing: {NOTICES}")
+    else:
+        if notices.read_bytes() != (repository / NOTICES).read_bytes():
+            errors.append(f"{NOTICES} in the distribution differs from the repository's")
+        # A host may send a .txt as plain text and name no character set,
+        # and a browser then takes it for Windows-1252 unless the file
+        # itself begins with this mark: every copyright sign and accented
+        # letter in other people's names comes out wrong without it.
+        if not notices.read_bytes().startswith(BYTE_ORDER_MARK):
+            errors.append(f"{NOTICES} does not begin with a UTF-8 byte-order mark")
 
     if index.is_file():
         parser = DistributionHTMLParser(index, distribution)
@@ -171,6 +200,21 @@ def verify(distribution: Path, prove: bool) -> None:
         # root for one, which is somebody else's on a shared host.
         if not any(Path(icon).as_posix().lstrip("./") == FAVICON for icon in parser.icons):
             errors.append(f'index.html: no <link rel="icon"> names {FAVICON}')
+        # A file nobody is pointed at is not much of a notice, so the page
+        # links to it; and the link opens a new tab, because following it
+        # in place would end a Match in progress.
+        link = parser.links.get(NOTICES)
+        if link is None:
+            errors.append(f"index.html has no link to {NOTICES}")
+        else:
+            if link.get("target") != "_blank":
+                errors.append(
+                    f'index.html: the link to {NOTICES} lacks target="_blank"'
+                )
+            if "noopener" not in (link.get("rel") or "").split():
+                errors.append(
+                    f'index.html: the link to {NOTICES} lacks rel="noopener"'
+                )
 
     for css in distribution.rglob("*.css"):
         text = css.read_text(encoding="utf-8")
@@ -220,53 +264,113 @@ def verify(distribution: Path, prove: bool) -> None:
     # A distribution that passes says nothing if nothing could have failed, so
     # the scripts are then run on what they must refuse.
     if prove:
-        doubts = machine_paths.prove(distribution) + prove_favicon(distribution)
+        doubts = machine_paths.prove(distribution) + prove_page(distribution)
         fail([f"the check cannot be trusted: {line}" for line in doubts])
 
     print(
         "Verified web distribution: "
         f"index.html, {len(root_js)} root JS, {len(root_wasm)} root WASM, "
-        f"{len(output_wavs)} copied WAV files, the page's icon, relative local "
-        f"resources only, no path of this machine. {paths.summary}"
+        f"{len(output_wavs)} copied WAV files, the page's icon, the third-party "
+        "notices and the page's link to them, relative local resources only, "
+        f"no path of this machine. {paths.summary}"
     )
 
 
-def prove_favicon(distribution: Path) -> list[str]:
+def passes(copy: Path, naming: str) -> bool:
+    """Whether this script, run on `copy`, fails to refuse it naming `naming`."""
+    result = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve()), "--without-proof", str(copy)],
+        capture_output=True,
+        text=True,
+    )
+    return result.returncode == 0 or naming not in result.stderr
+
+
+def prove_page(distribution: Path) -> list[str]:
     """Run this script on what it must refuse, and say what it did not refuse.
 
-    A distribution that passes has its icon, so a passing run never shows
-    that the icon is required. This takes a copy of one, first without the
-    icon's file and then with the file back and the page no longer naming
-    it, and each must fail saying so.
+    A distribution that passes has everything the page must have, so a
+    passing run never shows that any of it is required. This takes one copy
+    of the distribution and breaks one thing in it at a time; each function
+    below puts back what it broke.
     """
-    failures = []
-
-    def passes(copy: Path, naming: str) -> bool:
-        result = subprocess.run(
-            [sys.executable, str(Path(__file__).resolve()), "--without-proof", str(copy)],
-            capture_output=True,
-            text=True,
-        )
-        return result.returncode == 0 or naming not in result.stderr
-
     with tempfile.TemporaryDirectory() as folder:
         copy = Path(folder) / "dist"
         shutil.copytree(distribution, copy)
-        icon = copy / FAVICON
-        kept = icon.read_bytes()
-        icon.unlink()
-        if passes(copy, f"missing: {FAVICON}"):
-            failures.append(f"verify_web_build.py passes a distribution without {FAVICON}")
-        icon.write_bytes(kept)
+        return prove_favicon(copy) + prove_notices(copy)
 
-        page = copy / "index.html"
-        text = page.read_text(encoding="utf-8")
-        without = re.sub(r"<link\b[^>]*\brel=\"icon\"[^>]*>", "", text)
-        page.write_text(without, encoding="utf-8")
-        if without == text or passes(copy, 'no <link rel="icon">'):
+
+def prove_favicon(copy: Path) -> list[str]:
+    """The icon: first without its file, then with the page not naming it."""
+    failures = []
+
+    icon = copy / FAVICON
+    kept = icon.read_bytes()
+    icon.unlink()
+    if passes(copy, f"missing: {FAVICON}"):
+        failures.append(f"verify_web_build.py passes a distribution without {FAVICON}")
+    icon.write_bytes(kept)
+
+    page = copy / "index.html"
+    text = page.read_text(encoding="utf-8")
+    without = re.sub(r"<link\b[^>]*\brel=\"icon\"[^>]*>", "", text)
+    page.write_text(without, encoding="utf-8")
+    if without == text or passes(copy, 'no <link rel="icon">'):
+        failures.append("verify_web_build.py passes a distribution whose page names no icon")
+    page.write_text(text, encoding="utf-8")
+    return failures
+
+
+def prove_notices(copy: Path) -> list[str]:
+    """The third-party notices: the copied file, then the page's link to it.
+
+    The file is taken away, then made a byte longer, then left without the
+    byte-order mark it begins with. The link then loses its `target`, loses
+    its `rel`, leads out of the distribution, and goes.
+    """
+    failures = []
+
+    notices = copy / NOTICES
+    kept = notices.read_bytes()
+    notices.unlink()
+    if passes(copy, f"notices are missing: {NOTICES}"):
+        failures.append(f"verify_web_build.py passes a distribution without {NOTICES}")
+    notices.write_bytes(kept + b"\n")
+    if passes(copy, f"{NOTICES} in the distribution differs"):
+        failures.append(
+            f"verify_web_build.py passes a distribution whose {NOTICES} is not the repository's"
+        )
+    notices.write_bytes(kept.removeprefix(BYTE_ORDER_MARK))
+    if passes(copy, f"{NOTICES} does not begin with a UTF-8 byte-order mark"):
+        failures.append(
+            f"verify_web_build.py passes a distribution whose {NOTICES} has no byte-order mark"
+        )
+    notices.write_bytes(kept)
+
+    page = copy / "index.html"
+    text = page.read_text(encoding="utf-8")
+    link = re.search(r"<a\b[^>]*\bhref=\"(?:\./)?" + re.escape(NOTICES) + r"\"[^>]*>", text)
+    if link is None:
+        return failures + [f"the page's link to {NOTICES} was not found, to break it"]
+    tag = link.group(0)
+    href = re.search(r"\bhref=\"[^\"]*\"", tag).group(0)
+    broken = (
+        (tag.replace(' target="_blank"', ""), 'lacks target="_blank"', "opens in place"),
+        (tag.replace(' rel="noopener"', ""), 'lacks rel="noopener"', "has no rel=noopener"),
+        (
+            tag.replace(href, f'href="https://example.invalid/{NOTICES}"'),
+            "network or scheme-qualified resource URL",
+            "leads out of the distribution",
+        ),
+        ("<a>", f"no link to {NOTICES}", "is not there"),
+    )
+    for changed, naming, fault in broken:
+        page.write_text(text.replace(tag, changed), encoding="utf-8")
+        if changed == tag or passes(copy, naming):
             failures.append(
-                "verify_web_build.py passes a distribution whose page names no icon"
+                f"verify_web_build.py passes a distribution whose link to {NOTICES} {fault}"
             )
+    page.write_text(text, encoding="utf-8")
     return failures
 
 

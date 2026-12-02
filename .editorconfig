@@ -13,3 +13,17 @@ indent_size = 4
 [*.{md,yml,yaml,toml}]
 indent_style = space
 indent_size = 2
+
+# Generated, and compared byte for byte with what tools/generate_notices.py
+# writes, which begins with a byte-order mark: docs/DISTRIBUTION.md, "Third-party
+# notices", says why. An editor must not take the mark away.
+[THIRD-PARTY-NOTICES.txt]
+charset = utf-8-bom
+
+# Other people's license files, kept exactly as their repositories hold them:
+# tools/notices/notices.toml records each one's SHA-256, so an editor must not
+# tidy their line endings or trailing spaces.
+[tools/notices/upstream/**]
+end_of_line = unset
+insert_final_newline = unset
+trim_trailing_whitespace = false
