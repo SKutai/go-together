@@ -389,12 +389,21 @@ checks, and each was seen on this graph:
   `copying`, `notice`, `authors`, `third-party`, `legal`, `OFL` and the
   like), or if the file lies in a folder named for such material. One kind of
   file needs no entry, because there are hundreds: the whole Apache License
-  and nothing else, in a crate that offers it and was taken under another
-  license. The script compares such a file with the license as the Apache
-  Software Foundation publishes it, whole. A file that holds the Apache
-  License and anything more, such as the license file of the six `lexical`
-  crates, which is where the Boost license's text comes from, does not pass
-  that way.
+  and nothing else, at the top of a crate that offers it and was taken under
+  another license. The script compares such a file with the license as the
+  Apache Software Foundation publishes it, whole. A file that holds the
+  Apache License and anything more, such as the license file of the six
+  `lexical` crates, which is where the Boost license's text comes from, does
+  not pass that way. Nor does a copy deeper in a crate: the text is the same
+  for every work, so only its place says whose license it is.
+- **A crate's only copyright line can be in a file that is left out.**
+  `ctrlc` and `glam` ship an MIT text that names nobody, and name their
+  holder only where their copy of the Apache License fills in its appendix;
+  `adler2` does the same in the text of a third license. So a filled-in
+  appendix line passes only when the same line is printed for the crate, and
+  a file listed as left out is asked for when it carries a copyright line
+  and nothing printed for the crate names a holder. Those three files are
+  printed whole for the line they carry.
 - **A notice can belong to a crate that does not carry it.** Source files of
   four AccessKit crates say they are governed by a file that only their
   repository holds, and two families of crates keep their copyright statement
@@ -410,8 +419,9 @@ checks, and each was seen on this graph:
   `notices.toml`'s list. It cannot see a font written into source code as an
   array of numbers.
 
-It also stops if a crate would be printed under no license or under one its
-manifest does not offer, if a text kept from a repository does not come from
+It also stops if a crate would lack a text for a license the tool took it
+under (two, where its expression joins them with AND) or be printed under one
+its manifest does not offer, if a text kept from a repository does not come from
 the commit the crate was published from, and if the installed `cargo-about` is
 not the pinned version: another version can find texts differently, and "the
 file is out of date" would be the wrong thing to say about that.
@@ -434,10 +444,12 @@ For a crate that ships no license text, look for it in this order:
    (`.cargo_vcs_info.json` in each crate names the commit);
 3. in the crate's repository at that commit. Read the one file, check that it
    is what the repository holds (`git hash-object` on your copy gives the blob
-   hash the host shows), and keep it under `tools/notices/upstream/`, with
-   where it came from in the entry's `source`. The script holds `source` to
-   the commit the crate names;
-4. nowhere. Some crates declare a license and publish no text of it anywhere.
+   hash the host shows), and keep it under `tools/notices/upstream/`, in a
+   folder named for the repository and the commit, with where it came from
+   in the entry's `source`. The script holds both to the commit the crate
+   names;
+4. nowhere. Some crates declare a license and publish no text of it anywhere,
+   and one records no commit that its repository's text could be tied to.
    If the crate also offers Apache-2.0, it is listed under that, since the
    Apache License is the same text for every work and has no line of the
    crate's own to fill in; the file says so above those crates, which is the
@@ -496,7 +508,10 @@ new file that should have been read as well.
   named source file or repository: AMD's FidelityFX, Khronos' PBR Neutral
   tone mapper and one of its Vulkan samples, Baking Lab's ACES fit, Tony
   McMapface, AgX, and Björn Ottosson's Oklab code by way of a Rust file of
-  Bevy's own. The part reproduces the notice of each source that publishes
+  Bevy's own. The text of all five, comments included, was looked for on
+  2026-12-01 in the browser build's WebAssembly file and in a macOS release
+  executable, and is whole in both; the Windows and Linux builds were not
+  looked at. The part reproduces the notice of each source that publishes
   one, and says so where a source publishes none. One comment names no file:
   it says the colour grading's formulas "are taken from Blender's compositor",
   whose source is under the GNU General Public License, version 2 or later.
@@ -536,8 +551,9 @@ anything a package might add beside the executable, such as a runtime library
 shipped with a Windows download: whoever adds one adds its notice. The same
 goes for what a toolchain links in that is not Rust's: the standard library's
 part does not cover the start files that the GNU Windows target links
-(`crt2.o` and `dllcrt2.o`, from MinGW-w64), and no package is built for that
-target today. Bevy's crate also carries three lookup tables for tone mapping
+(`crt2.o` and `dllcrt2.o`, from MinGW-w64), and where it says which builds
+contain a crate it leaves that target out: no package is built for it
+today. Bevy's crate also carries three lookup tables for tone mapping
 that no build of the game contains, because the feature that compiles them in
 (`tonemapping_luts`) is off; switching it on would bring them into the build,
 and their sources' notices would then belong here.
@@ -784,11 +800,11 @@ the status line and asks for a new tab; nothing the game does depends on it.
 What it does depends on the browser, and on 2026-12-01 it was tried in two
 places only. In Chrome 158, with the page at the top level, it opened the
 notices in a second tab and left the game running. In an embedded browser pane
-that has no tabs, it loaded the notices in place of the game, and the Match in
-progress was gone. It has not been tried inside itch.io's frame or in itch.io's
-desktop app, so try it there before publishing, and wherever else the build is
-to be played. Keyboard play is supported; browser gamepads are best-effort
-and require the browser/device to expose a standard mapping.
+that has no tabs, it loaded the notices in place of the game, which would end
+any Match in progress. It has not been tried inside itch.io's frame or in
+itch.io's desktop app, so try it there before publishing, and wherever else
+the build is to be played. Keyboard play is supported; browser gamepads are
+best-effort and require the browser/device to expose a standard mapping.
 
 The web build stores settings and at most the newest three completed Replays in
 browser storage. Test quota failure and blocked/private storage before

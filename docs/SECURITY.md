@@ -308,12 +308,14 @@ of it fails the check, and none of it could:
   protocol descriptions. Seventeen carry that tag, among them the one whose
   bindings `winit` uses; ten are tagged `MIT-CMU`, one `BSD-3-Clause` and one
   `MIT`, and one carries no tag at all.
-- **A comment that names GPL code.** One of Bevy's shader files, whose text
-  every build carries, says of its colour grading that "the formulas are
-  taken from Blender's compositor". It names no file. The compositor's source
-  is under the GNU General Public License, version 2 or later. The notices
-  state this and reproduce nothing for it, and what follows from it has not
-  been decided.
+- **A comment that names GPL code.** One of Bevy's shader files says of its
+  colour grading that "the formulas are taken from Blender's compositor". It
+  names no file. The shader's text, that comment included, is in the browser
+  build and in a macOS build, where it was looked for on 2026-12-01; the
+  Windows and Linux builds were not looked at. The compositor's source is
+  under the GNU General Public License, version 2 or later. The notices state
+  this and reproduce nothing for it, and what follows from it has not been
+  decided.
 - **Things under licenses of the list, in manifests that do not name them**:
   files derived from Chromium under its BSD-3-Clause license in four AccessKit
   crates, a controller database under the zlib license compiled into `gilrs`,
@@ -332,9 +334,11 @@ without putting their notices into one. That is the job of
 carries beside `LICENSE`. It holds the notices of the crates and of what the
 list above names: both fonts' licenses, the Boost and Unicode texts as those
 two crates ship them, the copyright lines of all thirty protocol descriptions
-with the license texts their tags name, the LGPL's among them, and the notice
-of each source a shader names that publishes one. It is generated, and a
-required check keeps it current;
+with the license texts their tags name, the LGPL's among them, and, for the
+code that Bevy's shaders say came from a named file or repository, the notice
+of each such source that publishes one; for the Blender comment it has a
+statement and no notice. It is generated, and a required check keeps it
+current;
 [DISTRIBUTION.md](DISTRIBUTION.md#third-party-notices) says how it is made and
 what its own limits are, the first of which is that it collects license and
 notice files and cannot see a copyright line kept only in a source file's
