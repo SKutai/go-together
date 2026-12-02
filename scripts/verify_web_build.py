@@ -52,6 +52,7 @@ FAVICON = "web/favicon.ico"
 # not cover: generated at the repository's root, copied beside the page, and
 # linked from it.
 NOTICES = "THIRD-PARTY-NOTICES.txt"
+BYTE_ORDER_MARK = b"\xef\xbb\xbf"
 
 
 def resource_candidates(value: str, attribute: str) -> list[str]:
@@ -180,8 +181,15 @@ def verify(distribution: Path, prove: bool) -> None:
     notices = distribution / NOTICES
     if not notices.is_file():
         errors.append(f"copied third-party notices are missing: {NOTICES}")
-    elif notices.read_bytes() != (repository / NOTICES).read_bytes():
-        errors.append(f"{NOTICES} in the distribution differs from the repository's")
+    else:
+        if notices.read_bytes() != (repository / NOTICES).read_bytes():
+            errors.append(f"{NOTICES} in the distribution differs from the repository's")
+        # A host may send a .txt as plain text and name no character set,
+        # and a browser then takes it for Windows-1252 unless the file
+        # itself begins with this mark: every copyright sign and accented
+        # letter in other people's names comes out wrong without it.
+        if not notices.read_bytes().startswith(BYTE_ORDER_MARK):
+            errors.append(f"{NOTICES} does not begin with a UTF-8 byte-order mark")
 
     if index.is_file():
         parser = DistributionHTMLParser(index, distribution)
@@ -316,8 +324,9 @@ def prove_favicon(copy: Path) -> list[str]:
 def prove_notices(copy: Path) -> list[str]:
     """The third-party notices: the copied file, then the page's link to it.
 
-    The file is taken away and then changed by one byte. The link then loses
-    its `target`, loses its `rel`, leads out of the distribution, and goes.
+    The file is taken away, then made a byte longer, then left without the
+    byte-order mark it begins with. The link then loses its `target`, loses
+    its `rel`, leads out of the distribution, and goes.
     """
     failures = []
 
@@ -330,6 +339,11 @@ def prove_notices(copy: Path) -> list[str]:
     if passes(copy, f"{NOTICES} in the distribution differs"):
         failures.append(
             f"verify_web_build.py passes a distribution whose {NOTICES} is not the repository's"
+        )
+    notices.write_bytes(kept.removeprefix(BYTE_ORDER_MARK))
+    if passes(copy, f"{NOTICES} does not begin with a UTF-8 byte-order mark"):
+        failures.append(
+            f"verify_web_build.py passes a distribution whose {NOTICES} has no byte-order mark"
         )
     notices.write_bytes(kept)
 

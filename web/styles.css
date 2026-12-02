@@ -89,8 +89,9 @@ body {
   margin: 0;
 }
 
-/* The one link out of the page. It opens in a new tab (index.html), so
-   that following it never takes the game away from a Match in progress. */
+/* The one link out of the page. It asks for a new tab (index.html), so that
+   following it leaves a Match in progress alone wherever the browser has
+   tabs to open. */
 .shell-links a {
   color: inherit;
   text-underline-offset: 0.18em;
