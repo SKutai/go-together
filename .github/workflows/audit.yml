@@ -103,19 +103,22 @@ jobs:
       - name: Scan the dependencies for advisories and yanked versions
         run: cargo deny --locked check -D warnings advisories
 
-  # The standard library is in every build and no tool lists its notices, so
-  # that part of THIRD-PARTY-NOTICES.txt is written by hand, against the crates
-  # the standard library is built from. A toolchain keeps one compiled library
-  # per such crate for each target, and this compares their names with the list
-  # in `tools/notices/notices.toml`. A new name means a release of Rust has
-  # brought in something the hand-written part has not considered: read what it
-  # is, bring `tools/notices/sections/rust-std.txt` up to date, and add the
-  # name. It reads file names only and builds nothing.
+  # The standard library is in every build, and the part of
+  # THIRD-PARTY-NOTICES.txt about it is written by hand, against the crates the
+  # standard library is built from. A toolchain keeps one compiled library per
+  # such crate for each target, and this compares their names with the list in
+  # `tools/notices/notices.toml`. It fails both ways. A new name means a
+  # release of Rust has brought in something the hand-written part has not
+  # considered: read what it is, bring `tools/notices/sections/rust-std.txt`
+  # up to date, and add the name. A name the list has and no target's library
+  # has any more means the part may describe something that is gone: bring it
+  # up to date and remove the name. It reads file names only and builds
+  # nothing.
   #
   # It is weekly and not a required check because nothing in a pull request
   # makes it fail: the toolchain follows stable, which moves by itself.
   std-notices:
-    name: Standard library notices (weekly, fails on a crate they do not cover)
+    name: Standard library notices (weekly, fails when the library's crates change)
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -123,19 +126,17 @@ jobs:
         with:
           persist-credentials: false
 
-      # The six targets of `about.toml` and `deny.toml`. `--every-target` below
-      # fails the run if one of them is not installed, so that a comparison of
-      # five does not pass for one of six.
-      - name: Install stable Rust with every target the game is built for
+      - name: Install stable Rust
         uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
-        with:
-          targets: >-
-            wasm32-unknown-unknown,
-            aarch64-apple-darwin,
-            x86_64-apple-darwin,
-            x86_64-pc-windows-msvc,
-            x86_64-pc-windows-gnu,
-            x86_64-unknown-linux-gnu
+
+      # The targets are read from `about.toml`, so that this workflow holds no
+      # list of its own to fall behind: `about.toml` and `deny.toml` are the
+      # two places a platform is added, and the notices check holds those two
+      # to each other. `--every-target` below fails the run if one of them is
+      # not installed after all, so that a comparison of five does not pass
+      # for one of six.
+      - name: Install the standard library for every target the game is built for
+        run: rustup target add $(python3 tools/generate_notices.py --print-targets)
 
       - name: Compare the standard library's crates with the notices' list
         run: python3 tools/generate_notices.py --check-std --every-target

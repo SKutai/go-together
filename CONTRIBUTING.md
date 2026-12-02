@@ -522,12 +522,16 @@ text should be there under the crate's name, with its own copyright line if it
 has one. When the script stops instead of writing, it has found something that
 would make the file wrong, and says what: a crate whose license text the tool
 could not find, a file in a crate that looks like a notice and is not
-accounted for, a font file nobody has looked at. Each needs a person to read
-the file in question and record a decision in `tools/notices/notices.toml`;
+accounted for, a notice a crate needs and no longer has an entry for, a font
+file nobody has looked at, a file that a hand-written part of the notices was
+written from and that has changed. Each needs a person to read the file in
+question and record a decision in `tools/notices/notices.toml`;
 [Third-party notices](docs/DISTRIBUTION.md#when-the-check-fails) says how to
-decide. Do not settle a crate with a text you have not read, and do not edit
+decide, and where to look if the check passes on your machine and fails in
+CI. Do not settle a crate with a text you have not read, and do not edit
 `THIRD-PARTY-NOTICES.txt` by hand: the check compares it byte for byte with
-what the script writes.
+what the script writes. The file begins with a byte-order mark, which is
+there for browsers and which an editor must leave alone.
 
 ## Testing expectations
 

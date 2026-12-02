@@ -215,8 +215,10 @@ that file. It reaches it through a script of this repository,
 `tools/generate_notices.py`, which checks what the tool reports before writing
 anything, and through a commit: every change to the file is a diff someone can
 read. Nothing the tool produces is ever executed. A new version can find or
-recognise license texts differently, so regenerate the file in the pull request
-that changes the version and read what moved.
+recognise license texts differently, so the script refuses to compare with any
+version but the pinned one: regenerate the file in the pull request that
+changes the version, there and everywhere else it is named, and read what
+moved.
 
 **Rust dependency updates are not automated.** Dependabot's only configured
 ecosystem is `github-actions` (`.github/dependabot.yml`); crates.io
@@ -306,11 +308,18 @@ of it fails the check, and none of it could:
   protocol descriptions. Seventeen carry that tag, among them the one whose
   bindings `winit` uses; ten are tagged `MIT-CMU`, one `BSD-3-Clause` and one
   `MIT`, and one carries no tag at all.
-- **Three things under licenses of the list, in manifests that do not name
-  them**: files derived from Chromium under its BSD-3-Clause license in four
-  AccessKit crates, a controller database under the zlib license compiled into
-  `gilrs`, and code in three of Bevy's shader files written from AMD's, under
-  MIT, and the Khronos Group's, under Apache-2.0.
+- **A comment that names GPL code.** One of Bevy's shader files, whose text
+  every build carries, says of its colour grading that "the formulas are
+  taken from Blender's compositor". It names no file. The compositor's source
+  is under the GNU General Public License, version 2 or later. The notices
+  state this and reproduce nothing for it, and what follows from it has not
+  been decided.
+- **Things under licenses of the list, in manifests that do not name them**:
+  files derived from Chromium under its BSD-3-Clause license in four AccessKit
+  crates, a controller database under the zlib license compiled into `gilrs`,
+  and code in five of Bevy's shader files that their comments say came from
+  other projects' code, under MIT or Apache-2.0 where those projects publish
+  a license at all.
 
 The project owner accepted `BSL-1.0` and `Unicode-DFS-2016` for those two crates
 on 2026-12-01, as they are recorded here. Neither joins the list in `deny.toml`,
@@ -320,13 +329,16 @@ declared either one would still be refused.
 The second limit is that the check establishes which licenses apply to a build
 without putting their notices into one. That is the job of
 [`THIRD-PARTY-NOTICES.txt`](../THIRD-PARTY-NOTICES.txt), which every package
-carries beside `LICENSE`. It holds the notices of the crates and of everything
-in the list above: both fonts' licenses, the Boost and Unicode texts as those
-two crates ship them, and the copyright lines of all thirty protocol
-descriptions with the license texts their tags name, the LGPL's among them. It
-is generated, and a required check keeps it current;
+carries beside `LICENSE`. It holds the notices of the crates and of what the
+list above names: both fonts' licenses, the Boost and Unicode texts as those
+two crates ship them, the copyright lines of all thirty protocol descriptions
+with the license texts their tags name, the LGPL's among them, and the notice
+of each source a shader names that publishes one. It is generated, and a
+required check keeps it current;
 [DISTRIBUTION.md](DISTRIBUTION.md#third-party-notices) says how it is made and
-what its own limits are.
+what its own limits are, the first of which is that it collects license and
+notice files and cannot see a copyright line kept only in a source file's
+comment.
 
 The same command refuses a dependency from anywhere but crates.io. A version
 published there can be withdrawn but never replaced, and Cargo checks each

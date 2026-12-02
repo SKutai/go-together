@@ -215,11 +215,13 @@ jobs:
       - name: Check dependency licenses and sources
         run: cargo deny --locked check -D warnings licenses sources
 
-      # The one pinned version of this tool: change it here, in CONTRIBUTING.md
-      # and in docs/SECURITY.md together, and regenerate the notices in the same
-      # pull request. `--features cli` is what builds the binary: without it
-      # Cargo warns, installs nothing and exits 0. `RUSTFLAGS` is emptied for
-      # the same reason as in the install step above.
+      # The one pinned version of this tool: change it here, in the cache key
+      # above, in `tools/generate_notices.py` (which refuses any other), in
+      # CONTRIBUTING.md, README.md and docs/SECURITY.md together, and
+      # regenerate the notices in the same pull request. `--features cli` is
+      # what builds the binary: without it Cargo warns, installs nothing and
+      # exits 0. `RUSTFLAGS` is emptied for the same reason as in the install
+      # step above.
       - name: Install cargo-about 0.9.3
         env:
           RUSTFLAGS: ''

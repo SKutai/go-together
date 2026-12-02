@@ -807,13 +807,14 @@ without the file and on a copy whose page does not name it, and fails if
 either passes.
 
 It holds the third-party notices the same way. `THIRD-PARTY-NOTICES.txt` must
-be in the distribution and be the repository's file byte for byte, and the
-page must link to it with `target="_blank"` and `rel="noopener"`; a link on
-the page may lead nowhere but to a file of the distribution. After a
-distribution passes, the script runs itself on a copy with each of those
-broken in turn - the file gone, the file a byte longer, the link without its
-`target`, without its `rel`, leading to another site, and gone - and fails if
-any of the six passes.
+be in the distribution, be the repository's file byte for byte and begin with
+a UTF-8 byte-order mark, and the page must link to it with `target="_blank"`
+and `rel="noopener"`; a link on the page may lead nowhere but to a file of the
+distribution. After a distribution passes, the script runs itself on a copy
+with each of those broken in turn - the file gone, the file a byte longer, the
+file without its byte-order mark, the link without its `target`, without its
+`rel`, leading to another site, and gone - and fails if any of the seven
+passes.
 
 ## Adding a regression test
 

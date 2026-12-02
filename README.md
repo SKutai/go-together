@@ -181,8 +181,8 @@ scripts/build-web.sh
 ```
 
 That command produces and verifies `dist/index.html`, hashed JavaScript and
-WebAssembly files at the `dist/` root, `dist/assets/`, `dist/web/`, and the MIT
-license.
+WebAssembly files at the `dist/` root, `dist/assets/`, `dist/web/`, the MIT
+license, and the third-party notices, which the page links to.
 All runtime references are relative; there is no CDN, PWA, or service worker.
 The build records no path of the machine it ran on, and the verification
 fails if a file in `dist/` holds one.
@@ -419,9 +419,9 @@ distributed under the [MIT License](LICENSE), so you may learn from them, modify
 them, reuse parts, and make the project your own subject to that license.
 A build of the game also contains other people's work, under licenses of their
 own: the Rust crates it is compiled from, two fonts that two of those crates
-embed, the Rust standard library, code from elsewhere inside three of Bevy's
-shaders, and, in the Linux build, the protocol descriptions that one crate is
-generated from. [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) holds their
-notices, and goes into every package beside `LICENSE`.
+embed, the Rust standard library, code from elsewhere inside Bevy's shaders,
+and, in the Linux build, the protocol descriptions that one crate is generated
+from. [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) holds their notices,
+and goes into every package beside `LICENSE`.
 Release and trust boundaries are documented in
 [Distribution](docs/DISTRIBUTION.md) and [Security](docs/SECURITY.md).
