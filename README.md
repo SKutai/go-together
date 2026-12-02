@@ -5,10 +5,20 @@ Go Together is a local two-player strategy game built with Rust and
 territory ideas, then gives both players hidden, revisable selections on the
 same 9x9 board.
 
+![The Match screen in Round 13. On a 9 by 9 wooden board, eleven black stones
+form a wall on the left and eleven white stones a wall on the right, with
+three gray stones between them. Black's red cursor and White's blue cursor
+each stand on an empty point.](docs/images/match-in-play.png)
+
 Every Match opens with **Round 0**: both invisible cursors privately build a
 rolling set of three intersections before a 3-2-1-Go reveal. Shared opening
 points become permanent Gray stones; all other choices become their player's
 stones before ordinary Round 1 begins.
+
+![Round 0 ending, in six stills. The board is empty while a row of dots beside
+it counts each player's hidden choices. A card counts 3, 2, 1, and then says
+Go! as two black stones, two white stones and one gray stone appear at
+once.](docs/images/round-0-reveal.gif)
 
 Development targets native macOS, Windows, and Linux, plus an HTML5 build for
 current desktop browsers. No release artifacts are published yet.
@@ -260,6 +270,7 @@ compiles only the core - no rendering, windowing, audio, or storage backend.
 | `assets/audio/` | Committed original marimba WAV files and provenance | - |
 | `tools/generate_marimba.py` | Deterministic audio generator and `--check` mode | - |
 | `icons/` | The icon: its SVG source, the files rendered from it for each platform, and their origin | - |
+| `docs/images/` | The two pictures above, of a Match the game played itself, and their origin | - |
 | `tools/render_icons.py` | Renders the icon files from the SVG, and holds them to it in `--check` mode | - |
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the headless/client

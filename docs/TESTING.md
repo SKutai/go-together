@@ -1713,6 +1713,53 @@ for the game's own readers of the first and for `ButtonInput<MouseButton>`.
 screen locked, it saved images of all zeros while the image target captured
 normally.
 
+**The README's pictures are taken this way**, and are to be taken again when
+a screen they show changes. `docs/images/match-in-play.png` and
+`docs/images/round-0-reveal.gif` are of one Match that the game played,
+scored and saved itself on 2026-12-01: a probe pressed the keys, as above,
+and wrote nothing into the game's state. The menus and both players' Match
+keys answered `KeyboardInput` messages alone that day, with no
+`WindowEvent` beside them; no text field was typed into. What the probe did
+besides: it kept the exact frame clock of the strips above, so that a frame
+number is a time; it set the primary window's `resolution` to 1280 by 720
+and left the game to lay itself out for its own window, with nothing written
+to `WindowSize`; and it drew that window with the capture camera above into
+an image twice the size. The game ran with an empty `HOME` and with `TZ=UTC`,
+because a Replay's date is drawn in the machine's time zone.
+
+Enter on Home starts the Match, with Black's cursor on (7,4) and White's on
+(1,4), counting columns and then rows from the bottom-left corner. Each
+line below gives Black's point and then White's:
+
+```text
+Round 0   Black (2,6) (4,4) (6,3)     White (6,6) (4,4) (2,2)
+ 1  (2,3) (6,2)      5  (4,6) (4,6) *     9  (3,4) (5,4)
+ 2  (3,2) (5,3)      6  (3,5) (5,5)      10  (3,3) (4,3)
+ 3  (1,2) (7,3)      7  (3,7) (5,7)      11  (3,6) (5,6)
+ 4  (2,1) (6,4)      8  (4,2) (4,2) *    12  (4,5) (4,7)
+```
+
+In the two rounds marked `*` both Selects are pressed on the same frame,
+which is what makes the point Gray; in the others the order does not change
+the picture. Round 4 takes a stone for each player. The screenshot is of
+Round 13, with Black's cursor moved to (3,1) and White's to (5,2) and
+neither Select pressed. The GIF's six stills are Round 0 with Black holding
+three choices and White two, White's third being the last of the six; half a
+second into each of the countdown's `3`, `2` and `1`; a third of a second
+into `Go!`; and Round 1, a second and a half after the reveal. ImageMagick
+joins them, shown for 1.5, 0.9, 0.9, 0.9, 0.7 and 2.8 seconds:
+
+```sh
+magick -delay 150 dots.png -delay 90 3.png 2.png 1.png -delay 70 go.png \
+  -delay 280 round-1.png -filter Lanczos -resize 640x360 -strip \
+  -layers Optimize -loop 0 round-0-reveal.gif
+```
+
+Write the PNG with `-strip -define png:exclude-chunks=date,time,text`, so
+that it holds its picture and nothing else, and run
+`python3 scripts/machine_paths.py check docs/images` on both before they are
+committed: a picture is published as it is.
+
 **Measuring a whole screen, before and after.** The help-page probe above
 measures one gap. A change that resizes text anywhere else wants every box
 on the screen, so the two can be diffed: what moved, by how much, and what
