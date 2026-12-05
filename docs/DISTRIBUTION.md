@@ -5,8 +5,10 @@ released, here or on itch.io, and no release's checksums have been published.
 A release is to be built by the release workflow, on GitHub's runners, from a
 version tag, into a draft that is then published by hand;
 [The release workflow](#the-release-workflow) says how, and nothing in this
-guide implies that a release has happened. The downloads are not code-signed
-or notarized, by the owner's decision of 2026-11-26.
+guide implies that a release has happened. By the owner's decision of
+2026-11-26, no download is signed with a certificate that Windows or macOS
+recognises, and none is notarized; the macOS one is signed ad hoc, a signature
+that names nobody (see [The macOS application](#the-macos-application)).
 
 ## Versioning and release inputs
 
@@ -227,11 +229,11 @@ your account fails regardless, since an owner is never a word. And a signed
 file carries its signer's name, so where your user name is part of that name
 this command fails on every signed file, and `--name-is-a-word` is the way
 through. The [release workflow](#the-release-workflow) gives it on GitHub's
-Linux runners, whose account is `runner`, and not on their Windows runners,
-whose account is `runneradmin`, a name no build holds. There is no such switch
-for the shape of a home folder: one that is not a leak is text some dependency
-carries, and the way to pass it is to add that exact text, and where it comes
-from, to the check itself.
+Linux and macOS runners, whose account is `runner`, and not on their Windows
+runners, whose account is `runneradmin`, a name no build holds. There is no such
+switch for the shape of a home folder: one that is not a leak is text some
+dependency carries, and the way to pass it is to add that exact text, and where
+it comes from, to the check itself.
 
 Before it reads anything, the check plants cases of its own in a temporary
 folder. Most belong to an invented machine, so that they come out the same
@@ -726,11 +728,12 @@ the `macos` folder of Cargo's build directory (`target/macos/` unless Cargo is
 told otherwise), or to the folder given with `--output`, replacing what an
 earlier run left there under the same two names. On a GitHub runner, whose
 account is called `runner`, give it `--name-is-a-word`, which it passes on to
-the check. Each half is a release build with link-time optimization, so a
-first run takes as long as two of those: on 2026-12-04, on an Apple M4 that
-was building other things too, about 18 minutes for the arm64 half and 23
-for the Intel one, from a clean build directory. A run whose two builds were
-current took two minutes.
+the check, as the [release workflow](#the-release-workflow) does on its
+`macos-26` runner. Each half is a release build with link-time optimization, so
+a first run takes as long as two of those: on 2026-12-04, on an Apple M4 that
+was building other things too, about 18 minutes for the arm64 half and 23 for
+the Intel one, from a clean build directory. A run whose two builds were current
+took two minutes.
 
 Three things in that layout are choices:
 
@@ -1210,24 +1213,23 @@ The owner decided on 2026-12-04 that releases are built there and nowhere else:
 a build on a maintainer's own machine is for testing, and for checking what the
 workflow made. Each download is to be built on a runner of its own platform by
 the repository's scripts, and packaged and checked on the runner that built it.
-The browser and Windows downloads are made that way now, and the macOS and Linux
-ones not yet:
+The browser, Windows and macOS downloads are made that way now, and the Linux
+one not yet:
 
 | Download | Runner | Built and packaged by |
 | --- | --- | --- |
 | `go-together-vMAJOR.MINOR.PATCH-html5.zip` | `ubuntu-26.04` | `scripts/build-web.sh`, then `zip`, as [HTML5 build for itch.io](#html5-build-for-itchio) shows |
 | `go-together-vMAJOR.MINOR.PATCH-windows.zip` | `windows-2025` | `scripts/build_native.py --target x86_64-pc-windows-msvc`, then the workflow zips the folder [Native packages](#native-packages) lays out |
-| `go-together-vMAJOR.MINOR.PATCH-macos.zip` | `macos-26` | not yet: the job builds the executable only |
+| `go-together-vMAJOR.MINOR.PATCH-macos.zip` | `macos-26` | `scripts/package_macos.py --name-is-a-word`, which builds with `scripts/build_native.py` and makes and zips the application [The macOS application](#the-macos-application) describes |
 | `go-together-vMAJOR.MINOR.PATCH-linux.tar.gz` | `ubuntu-26.04` | not yet: the job builds the executable only |
 
-The macOS and Linux packages are each to be made by a script of their own, which
-those jobs will run once it exists. Until then each of the two builds the bare
-executable with `scripts/build_native.py`, so that a pull request still learns
-whether the game builds there, and uploads nothing, and a tag's run stops at the
-sums job, before anything is attested or drafted. An executable built on the
-Linux runner itself would not do as a download in any case: it needs the C
-library of the system it was built on or a newer one, and that runner's is newer
-than most players'.
+The Linux package is to be made by a script of its own, which that job will run
+once it exists. Until then the job builds the bare executable with
+`scripts/build_native.py`, so that a pull request still learns whether the game
+builds there, and uploads nothing, and a tag's run stops at the sums job, before
+anything is attested or drafted. An executable built on the Linux runner itself
+would not do as a download in any case: it needs the C library of the system it
+was built on or a newer one, and that runner's is newer than most players'.
 
 Every archive is checked with `scripts/machine_paths.py check` on the runner
 that built it, after the last change to it (see
@@ -1296,7 +1298,7 @@ only a tag has:
    every week, on the tagged commit and with an empty registry. A finding that
    `deny.toml` does not list stops the release; settle it, and tag again.
 3. The sums job stops the release if any of the four downloads is missing,
-   as it does until the macOS and Linux packages are made.
+   as it does until the Linux package is made.
 4. An attestation of build provenance, naming each archive and the sums file by
    its SHA-256. It is made only here, once the scan and the sums have passed,
    because an attestation is public and permanent from the moment it is made,
@@ -1454,11 +1456,12 @@ Neither check says more than that. The sums are only as good as the page they
 were read from, since whoever could replace a release's files could replace its
 sums file too, which is what the attestation is for. Neither says that the code
 at the commit is safe, only what the file was built from and where. Neither is a
-code signature: Windows and macOS know nothing of either, and warn before an
-unsigned game first runs all the same. And both are about the files of the
-GitHub release. itch.io compresses each build it is given into a download of its
-own, so a file downloaded from the itch.io page has other bytes, and neither
-check applies to it.
+code signature: Windows and macOS know nothing of either, and each warns before
+the game first runs all the same, since no download is signed with a certificate
+that either system recognises. And both are about the files of the GitHub
+release. itch.io compresses each build it is given into a download of its own,
+so a file downloaded from the itch.io page has other bytes, and neither check
+applies to it.
 
 ## Release testing checklist
 
