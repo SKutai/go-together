@@ -14,13 +14,13 @@ name: Upload to itch.io
 # Any other file butler pushes as that one file, so the Linux tarball, which is
 # what keeps the executable bit, is unpacked first and its folder pushed.
 #
-# The key is the account's butler key, which reaches every game on the account
-# and does not expire. It is a secret of the environment `itch-io`, which is
-# limited to version tags; it is read in this job only, and set only on the
-# steps that push. The job runs no code from outside GitHub and its runner
-# image but butler itself, fetched as one release and checked against the
-# SHA-256 written below, and its one action is GitHub's own, pinned like every
-# action here.
+# The key is the account's butler key, which acts for every game on the
+# account until it is revoked. It is a secret of the environment `itch-io`,
+# which is limited to version tags; it is read in this job only, and set only
+# on the steps that push. The job runs no code from outside GitHub and its
+# runner image but butler itself, fetched as one release and checked against
+# the SHA-256 written below, and its one action is GitHub's own, pinned like
+# every action here.
 
 on:
   workflow_call:
@@ -33,6 +33,10 @@ on:
         description: The version released, without the `v`.
         required: true
         type: string
+    # The key is the environment's secret, which the job below reads because
+    # it names the environment; the caller must still pass it by name, and
+    # `required` makes a caller that does not fail rather than push with an
+    # empty key (GitHub's "Reusing workflows", on environment secrets).
     secrets:
       BUTLER_API_KEY:
         required: true

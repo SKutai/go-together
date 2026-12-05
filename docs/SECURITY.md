@@ -189,8 +189,8 @@ checks those GitHub Actions pins weekly. Review action and dependency updates as
 code changes rather than merging them solely because a bot opened them.
 
 Trunk is fixed at version 0.21.14 in configuration, in CI and in the release
-workflow, which writes the versions of Rust and Trunk that built each download
-into the notes of the draft release it makes. Review the dependency changes a
+workflow, which writes the versions of the tools that built each download into
+the notes of the draft release it makes. Review the dependency changes a
 release brings before publishing it. The checked-in build does not enable an
 automatically downloaded WebAssembly optimizer; adding a native build tool
 requires an immutable source and verified checksum. One tool does reach the
@@ -232,26 +232,26 @@ moved.
 The [release workflow](DISTRIBUTION.md#the-release-workflow),
 `.github/workflows/release.yml`, builds what is published, so what it runs is
 an input to every download. It runs on GitHub-hosted runners named by their
-images' versions, caches nothing, installs Rust and the tools above as CI
-does, with `wasm-bindgen` from source as the paragraph on Trunk says, and
-builds with the repository's own scripts. It fetches two prebuilt
-tools, each as one versioned file of its GitHub release, checked against a
-SHA-256 written in the workflow: actionlint, which reads the workflows on a
-pull request, and butler, the itch.io uploader. Neither file is signed, and
-butler's publisher gives no checksum either, so each digest is the one
-GitHub's API reported for the file on 2026-12-04, and the pin trusts the file
-as it was first read. Neither tool's output goes into a download. Of the
-workflow's jobs, only the one that makes the draft release may write the
-repository's contents, and only the one that makes the attestations may write
-them or ask for the identity token that signs them; the rest only read.
+images' versions, caches nothing, installs Rust and the tools above as CI does,
+with `wasm-bindgen` from source as the paragraph on Trunk says, and builds with
+the repository's own scripts. It fetches two prebuilt tools, each as one
+versioned file of its GitHub release, checked against a SHA-256 written in the
+workflow: actionlint, which reads the workflows on a pull request, and butler,
+the itch.io uploader. Neither file is signed, and butler's publisher gives no
+checksum either, so each digest is the one GitHub's API reported for the file
+on 2026-12-04, and the pin trusts the file as it was first read. Neither tool's
+output goes into a download. Of the workflow's jobs, only the one that makes
+the draft release may write the repository's contents, and only the one that
+makes the attestations may write them or ask for the identity token that signs
+them; the rest only read.
 
-The itch.io key would be the one secret a workflow here reads, beside the
-token GitHub gives every run. It reaches every game on the itch.io account and
-does not expire, so it is to be kept as a secret of an environment, `itch-io`,
-limited to version tags and with a required reviewer, read by one job and given
-only to the steps that push, where nothing runs but butler and GitHub's own
-artifact action. Until that
-environment exists the upload is switched off;
+The itch.io key would be the one secret a workflow here reads, beside the token
+GitHub gives every run. It acts for the whole itch.io account, every game on
+it, and lasts until it is revoked, so it is to be kept as a secret of an
+environment, `itch-io`, limited to version tags and with a required reviewer,
+read by one job and given only to the steps that push, where nothing runs but
+butler and GitHub's own artifact action. Until that environment exists the
+upload is switched off;
 [Uploading to itch.io](DISTRIBUTION.md#uploading-to-itchio) says why, and how
 to switch it on.
 

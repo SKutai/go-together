@@ -591,14 +591,16 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # One attestation of build provenance for each archive and for the sums: it
-  # says that the file with that digest was made by this workflow, from this
-  # tag and commit, on GitHub's runners. For a public repository it is signed
-  # through Sigstore's public-good instance and recorded in its public
-  # transparency log at this step, permanently, whether or not the release is
-  # ever published, so it is made only on a tag, once the downloads and the
-  # advisory scan have passed. docs/DISTRIBUTION.md, "Checking a download",
-  # gives the command that checks one.
+  # One attestation of build provenance naming each archive and the sums by
+  # digest: it says that the files with those digests were made by this
+  # workflow, from this tag and commit, on GitHub's runners. For a public
+  # repository it is signed through Sigstore's public-good instance and
+  # recorded in its public transparency log at this step, permanently, whether
+  # or not the release is ever published, so it is made only on a tag, once
+  # the downloads and the advisory scan have passed. The permissions are those
+  # of the action's own provenance example (`artifact-metadata` is only for a
+  # storage record, which needs a push to a registry). docs/DISTRIBUTION.md,
+  # "Checking a download", gives the command that checks one.
   attest:
     name: Attest the downloads
     needs: [plan, advisories, sums]

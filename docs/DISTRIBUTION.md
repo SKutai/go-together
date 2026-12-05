@@ -14,8 +14,8 @@ A release is a `vMAJOR.MINOR.PATCH` Git tag on `main` whose version is the
 package version in `Cargo.toml`. Pushing it starts the release workflow, which
 refuses a tag that does not match that version or is not on `main`, builds
 from the tagged commit with the locked dependency graph, and writes into the
-draft release's notes the Rust and Trunk versions each download was built
-with and each file's SHA-256.
+draft release's notes the versions of the tools each download was built with
+and each file's SHA-256.
 
 The first public version is 1.0.0, which the owner decided on 2026-11-30. It is
 a 1.0, and not the 0.1.0 a new Cargo package begins at, for two reasons. On a
@@ -1019,12 +1019,11 @@ downloaded from the run's page and tried. (`gh run download` unpacks a zip on
 the way; `gh api repos/SKutai/go-together/actions/artifacts/ID/zip > FILE`,
 with the ID from the run's page, fetches a file as it was uploaded.) Nothing
 is attested, released or uploaded. None of its jobs is a required check, so a
-pull request can merge
-without them, but they are the only thing that compiles the game's
-Windows-only code and the only place the packaging runs: read their result
-before merging a change to the build, its scripts or the packaging. A run
-started from the Actions tab's *Run workflow* button, on any branch, does the
-same.
+pull request can merge without them, but they are the only thing that
+compiles the game's Windows-only code and the only place the packaging runs:
+read their result before merging a change to the build, its scripts or the
+packaging. A run started from the Actions tab's *Run workflow* button, on any
+branch, does the same.
 
 Two jobs run only then, for mistakes that would otherwise first show on a
 tag. `actionlint` reads every workflow, the jobs that run only on a tag among
@@ -1049,15 +1048,16 @@ only a tag has:
    every week, on the tagged commit and with an empty registry. A finding that
    `deny.toml` does not list stops the release; settle it, and tag again.
 3. The sums job stops the release if any of the four downloads is missing.
-4. Each archive and the sums file gets an attestation of build provenance (see
-   [Checksums and attestations](#checksums-and-attestations)). It is made only
-   here, once the scan and the sums have passed, because an attestation is
-   public and permanent from the moment it is made, whether or not the
-   release is ever published.
+4. An attestation of build provenance, naming each archive and the sums file
+   by its SHA-256. It is made only here, once the scan and the sums have
+   passed, because an attestation is public and permanent from the moment it
+   is made, whether or not the release is ever published.
+   [Checksums and attestations](#checksums-and-attestations) says what it
+   states and how a download is checked against it.
 5. A draft release for the tag, holding the four archives and the sums file.
    Its notes name the commit and the run, give each file's SHA-256 and the
-   command that checks its attestation, and say which versions of Rust and
-   Trunk built each download. It is marked a pre-release when the version has
+   command that checks its attestation, and name the versions of the tools
+   that built each download. It is marked a pre-release when the version has
    one. Only people who can push to the repository see a draft, and it holds
    every file from the start, as a repository whose releases are immutable
    requires: publishing locks a release's files, so nothing could be added
@@ -1072,8 +1072,8 @@ been pushed yet, so the jobs that only a tag runs have not run.
 1. Change the version in a pull request, as
    [Versioning and release inputs](#versioning-and-release-inputs) says, and
    merge it once its required checks and its release jobs have passed.
-2. Tag `main`'s newest commit, and push the tag. `-s` signs the tag as commits
-   here are signed:
+2. Tag `main`'s newest commit, and push the tag. `-s` signs the tag with the
+   key Git signs your commits with, so that GitHub can show it as verified:
 
    ```sh
    git fetch origin
@@ -1113,8 +1113,8 @@ switch the upload on, once the game's itch.io page exists:
 1. In the repository's settings, create the environment `itch-io`. Limit it
    to tags matching `v*.*.*`, make yourself its required reviewer, so that the
    upload waits until you have checked the draft release, and give it the
-   secret `BUTLER_API_KEY`: the itch.io account's API key, which `butler login`
-   makes.
+   secret `BUTLER_API_KEY`: the API key that `butler login` makes, which the
+   itch.io account's API keys page lists with the source `wharf`.
 2. In a pull request, add the job written out at the end of `release.yml`,
    with the page's address in place of `<user>/<game>`.
 
@@ -1125,16 +1125,18 @@ so that what it pushes is what the release holds. butler pushes what a zip
 holds, so each zip is pushed as it is; any other file it would push as that
 one file, so the Linux tarball is unpacked first.
 
-The key reaches every game on the itch.io account and does not expire, so it
-is read in that job only, and given only to the steps that push. Nothing else
-runs in that job but butler and GitHub's own artifact action, pinned to a
-commit. butler is fetched as version 15.32.0, from its GitHub release, and
-checked against a SHA-256 written in the workflow. Its publisher gives no
-checksum or signature to check it by, so that digest is the one GitHub's API
-reported for the file on 2026-12-04: the pin trusts the file as it was first
-read, and fails if it is ever replaced. The `butler` job of every pull
-request fetches the same file the same way. To move to a newer butler, read
-the new file's digest from GitHub's API in the same way, and change both.
+The key acts for the whole itch.io account, every game on it, and lasts until
+it is revoked on that API keys page, which is the thing to do at once if it
+ever leaks. So it is read in that job only, and given only to the steps that
+push. Nothing else runs in that job but butler and GitHub's own artifact
+action, pinned to a commit. butler is fetched as version 15.32.0, from its
+GitHub release, and checked against a SHA-256 written in the workflow. Its
+publisher gives no checksum or signature to check it by, so that digest is the
+one GitHub's API reported for the file on 2026-12-04: the pin trusts the file
+as it was first read, and fails if it is ever replaced. The `butler` job of
+every pull request fetches the same file the same way. To move to a newer
+butler, read the new file's digest from GitHub's API in the same way, and
+change both.
 
 Nothing is uploaded by hand: a build from a maintainer's machine is not a
 download, and an upload from one would pass by every check above.
@@ -1146,13 +1148,14 @@ lists each download's SHA-256 in the form `sha256sum` writes and reads, and
 its notes give the same sums. They are made on a runner from the archives as
 built, after the last change to them, and nothing changes a file after that.
 
-Each download and the sums file also has an attestation of build provenance,
-which `actions/attest` makes in the tag's run: a statement that the file with
-that SHA-256 was built by this repository's `release.yml`, from the tag and
-commit it names, on GitHub's own runners. It is signed with a short-lived
-certificate that Sigstore's public-good instance issues to that run, recorded
-in Sigstore's public transparency log, and kept by GitHub with the
-repository's attestations.
+The downloads and the sums file also have an attestation of build provenance,
+which `actions/attest` makes in the tag's run: a statement that the files with
+those SHA-256 sums were built by this repository's `release.yml`, from the tag
+and commit it names, on GitHub's own runners. One statement names all five, and
+`gh attestation verify` finds it from any one of them. It is signed with a
+short-lived certificate that Sigstore's public-good instance issues to that
+run, recorded in Sigstore's public transparency log, and kept by GitHub with
+the repository's attestations.
 
 ### Checking a download
 
@@ -1205,9 +1208,9 @@ page has other bytes, and neither check applies to it.
 
 Before publishing a draft release:
 
-- [ ] The tag is `v` and the version in `Cargo.toml`, on `main`'s newest
-      commit, and every job of the release workflow's run for it passed. The
-      draft's notes link that run.
+- [ ] The tag is `v` followed by the version in `Cargo.toml`, on `main`'s
+      newest commit, and every job of the release workflow's run for it
+      passed. The draft's notes link that run.
 - [ ] Each build's Home screen shows that version in its bottom-left corner.
 - [ ] Both CI jobs pass on the tagged commit: `native` (documentation links,
       formatting, Clippy with warnings denied and tests for both the default and
@@ -1224,8 +1227,8 @@ Before publishing a draft release:
 - [ ] Every file in the draft was made by that run, which builds each native
       executable with `scripts/build_native.py` and `dist/` with
       `scripts/build-web.sh`; none was added by hand.
-- [ ] The run's log shows `python3 scripts/machine_paths.py check` passing on
-      every archive, on the runner that built it, and on the sums file. Its
+- [ ] The run's log shows `scripts/machine_paths.py check` passing on every
+      archive, on the runner that built it, and on the sums file. Its
       last line counts the archives it opened and names nothing it could not
       look for, or each thing named has been judged. For a file it refuses or
       does not open, such as a disk image or an installer, the folder the
