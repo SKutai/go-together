@@ -765,11 +765,9 @@ Three things in that layout are choices:
   process's name, which is the executable's file name: "About Go Together",
   "Hide Go Together" and "Quit Go Together", where Cargo's name would give
   "Quit go-together".
-- **There is no `assets/`.** The game's sounds are to be compiled into the
-  executable, and are not copied into the bundle in the meantime, so until
-  then a bundle made this way plays no sound: the lookup finds no `assets/`
-  beside the executable, in `Contents/MacOS/`, where Apple's layout keeps
-  only code.
+- **There is no `assets/`.** The game's sounds are compiled into the executable,
+  as in every native package, so the executable needs no file of the game's
+  beside it (see [Native packages](#native-packages)).
 
 **`Info.plist`** is written from `Cargo.toml` and `LICENSE` each time the
 script runs, so that the version and the copyright line are kept in one place
@@ -934,8 +932,6 @@ zip that the script made:
   the bare executable keeps them. A folder put where `controls.json` goes and
   a file put where `replays/` goes were both reported, the first by its
   path.
-- It looked for its sounds in `Contents/MacOS/assets/audio/`, logged each one
-  it did not find there, and went on without them.
 - `open --arch x86_64` started the Intel half under Rosetta: the kernel
   marked the process as translated, Rosetta's runtime was loaded into it,
   and it reached Home as the arm64 half did.
