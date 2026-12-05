@@ -9375,20 +9375,20 @@ part of Windows.
 
 Microsoft licenses that code with Visual Studio, the tools it comes with,
 whose license terms let a program built with them carry the code they call
-"Distributable Code", on conditions, and two of those conditions are passed on
-with the program: whoever distributes it must require those who distribute it
-further, and those who use it, to agree to terms that protect that code at
-least as much as Microsoft's own license terms do, and may not use Microsoft's
-trademarks in the program's name or in a way that suggests that the program
-comes from Microsoft or is endorsed by Microsoft.
+"Distributable Code", on conditions. Among them: whoever distributes the
+program must require those who distribute it further, and those who use it, to
+agree to terms that protect that code at least as much as Microsoft's own
+license terms do, and may not use Microsoft's trademarks in the program's name
+or in a way that suggests that the program comes from Microsoft or is endorsed
+by Microsoft.
 
 So Microsoft's code in the Windows build is provided under Microsoft's terms,
 not under Go Together's: it is to be used only as part of the game, and
 whoever passes the Windows build on passes these conditions and this notice on
 with it. This notice was written from the license terms of Visual Studio 2026,
 in the version for its Enterprise and Professional editions last updated on
-2025-10-01, as Microsoft published them on 2026-12-04; Visual Studio's terms
-differ from one version to another. Microsoft publishes them, for each version
-of Visual Studio, at https://visualstudio.microsoft.com/license-terms/, and
-the list of Distributable Code that the 2026 terms refer to at
+2025-10-01, as read on 2026-12-04; Visual Studio's terms differ from one
+version to another. Microsoft publishes them, for each version of Visual
+Studio, at https://visualstudio.microsoft.com/license-terms/, and the list of
+Distributable Code that the 2026 terms refer to at
 https://aka.ms/vs/18/redistribution.

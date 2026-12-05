@@ -330,17 +330,17 @@ and a new case belongs beside them.
 A copy of the game contains other people's work: the crates it is built from,
 two fonts that two of those crates embed, the Rust standard library, code from
 elsewhere inside Bevy's shaders, in the Linux build the protocol descriptions
-that one crate is generated from, and in the Windows build code of Microsoft's
-that its linker adds. Their licenses allow all of it to be redistributed, and
-most ask one thing in return: that the copyright notice and the license text
-travel with every copy. Microsoft's terms ask more of whoever distributes the
-Windows build than a notice: [The C runtime](#the-c-runtime) says what.
-[`THIRD-PARTY-NOTICES.txt`](../THIRD-PARTY-NOTICES.txt), at the top of the
-repository beside `LICENSE`, is those notices in one text file, and it goes into
-every package: `index.html` has Trunk copy it into `dist/`, where the page links
-to it, and each native package carries it beside `LICENSE` (the layouts below
-show both). One file serves every platform. It lists every crate that goes into
-making any build, and a few that go into none
+that one crate is generated from, and in the Windows build the code of
+Microsoft's that its linker adds. Their licenses allow all of it to be
+redistributed, and most ask one thing in return: that the copyright notice and
+the license text travel with every copy. Microsoft's terms ask more of whoever
+distributes the Windows build than a notice: [The C runtime](#the-c-runtime)
+says what. [`THIRD-PARTY-NOTICES.txt`](../THIRD-PARTY-NOTICES.txt), at the top
+of the repository beside `LICENSE`, is those notices in one text file, and it
+goes into every package: `index.html` has Trunk copy it into `dist/`, where the
+page links to it, and each native package carries it beside `LICENSE` (the
+layouts below show both). One file serves every platform. It lists every crate
+that goes into making any build, and a few that go into none
 ([How the file is made](#how-the-file-is-made) says why), so a given build
 contains less than it lists.
 
@@ -986,22 +986,30 @@ made, on 2026-12-04 unless a line gives another day:
 
 ## The Windows executable
 
-A build for Windows differs from the others in three ways, each settled as it
-is built: it opens no console window, the executable carries the game's icon
-and version information, and it needs no runtime library that Windows lacks,
-since a build made with Microsoft's tools links the Visual C++ runtime in and
-takes the Universal C Runtime from Windows. None of it reaches a build for
-another target.
+A build for Windows differs from the others in three ways. It opens no console
+window, and the executable carries the game's icon and version information, both
+settled as it is built; and the build that `scripts/build_native.py` makes with
+Microsoft's tools, as the release workflow does, needs no runtime library that
+Windows lacks, since it links the Visual C++ runtime in and takes the Universal
+C Runtime from Windows. None of it reaches a build for another target.
 
 **It is built for 64-bit x86 Windows 10 and later.** That is what Rust supports
 for its `x86_64-pc-windows-msvc` target: Windows 10 and Windows Server 2016 and
 later, as Rust's
 [platform support](https://doc.rust-lang.org/rustc/platform-support.html) page
-says. Nothing in the executable turns an older Windows away: the subsystem
-version in its header, which Windows reads as the oldest version that may start
-it, is 6.00, Windows Vista's, as Microsoft's linker sets it by default, and the
-game has not been tried on a Windows older than 10. It has been seen only in the
-virtual machine described under [Icons](#icons), on Windows 11 on an Arm
+says. An older Windows is turned away by the DLLs that the executable imports,
+as read from their list and not tried. Two of them are sets of Windows'
+functions that Windows 8 introduced: `api-ms-win-core-synch-l1-2-0.dll`, which
+holds `WaitOnAddress`, and `api-ms-win-core-winrt-l1-1-0.dll`, which holds the
+Windows Runtime's core functions such as `RoInitialize`; Microsoft's
+documentation gives those functions as needing Windows 8 or later. So Windows
+7's loader refuses the executable before the game starts. The six DLLs of the
+Universal C Runtime that it imports are part of Windows from Windows 10 on, and
+Windows 8.1, 8 and 7 have them only through an update of Windows, the first of
+which was KB2999226. Its header turns nothing away: the subsystem version in it,
+which Windows reads as the oldest version that may start it, is 6.00, Windows
+Vista's, as Microsoft's linker sets it by default. The game has been seen only
+in the virtual machine described under [Icons](#icons), on Windows 11 on an Arm
 machine, which runs the x86-64 executable under emulation: Windows 10 is what
 Rust supports, not a version the game has been seen to run on, and no x86-64
 machine has run it.
@@ -1204,13 +1212,18 @@ Distributable Code they point to. The Windows SDK's were read on 2026-12-05 in
 the text Microsoft publishes on its Learn site, the terms of the Windows SDK for
 Windows 10, with their list; the runner has version 10.0.26100 of the SDK, and
 the copy of the terms that version installs was not read. The Windows job of the
-release workflow names the versions its build uses, in its step "Show the Visual
-Studio and Windows SDK the build uses": rustc finds Microsoft's tools itself,
-since the build does not run in a Visual Studio developer prompt, taking the
-linker of the newest Visual Studio installed and the import libraries of the
-newest Windows SDK installed, and the step finds them the same way. Read both
-sets of terms again when those versions change, and correct this section and
-part 6 if the terms have.
+release workflow names the versions in its log, in the step "Show the Visual
+Studio and Windows SDK the build used". The build does not run in a Visual
+Studio developer prompt, so rustc finds Microsoft's tools itself, and the job
+has it write down the command it runs to link the executable: the step names the
+linker in that command, and the MSVC tools and the Visual Studio installation
+that hold it. The import libraries of the Windows SDK and the Universal C
+Runtime reach the linker through a variable that rustc sets and does not write
+down, so for those the step lists the versions of the SDK installed and names
+the ones chosen by the rule of the crate that rustc finds the tools with, a
+crate the step's comment names with its version. Read both sets of terms again
+when those versions change, and correct this section and part 6 if the terms
+have.
 
 A build for `x86_64-pc-windows-gnu`, made with MinGW-w64's tools rather than
 Microsoft's, links MinGW-w64's runtime instead, and the script adds no flag for

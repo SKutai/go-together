@@ -375,44 +375,65 @@ jobs:
           echo "$image"
           echo "toolchain=$(rustc --version); $image" >> "$GITHUB_OUTPUT"
 
+      # rustc writes down the command it runs to link the executable
+      # (`--print=link-args`), for the next step. The flag reaches only what is
+      # compiled for the target, of which the executable alone is linked, and
+      # it changes nothing that is built: Cargo keeps rustc's flags out of the
+      # hash that tells the crates' symbols apart.
+      - name: Build the executable
+        run: |
+          export RUSTFLAGS="$RUSTFLAGS --print=link-args=$RUNNER_TEMP/link-args.txt"
+          python scripts/build_native.py --target "$TARGET"
+
       # Microsoft's tools link the executable, and what they put into it comes
       # under the license terms of the Visual Studio and the Windows SDK they
       # belong to, which change from one version to the next (see "The C
       # runtime" in docs/DISTRIBUTION.md). The build does not run in a Visual
-      # Studio developer prompt, so rustc finds the tools itself: the linker of
-      # the newest Visual Studio installed, at that installation's default
-      # version of the MSVC tools, and the import libraries of the newest
-      # Windows SDK and Universal C Runtime installed, newest by the names of
-      # their version folders under the roots that the registry's 32-bit view
-      # gives. This step finds them the same way and names them in the log.
-      - name: Show the Visual Studio and Windows SDK the build uses
+      # Studio developer prompt, so rustc finds the tools itself. This step
+      # names the linker in the command rustc wrote down, and the MSVC tools
+      # and the Visual Studio installation that hold it, and it fails if it
+      # cannot read the linker there. The Windows SDK's and the Universal C
+      # Runtime's import libraries reach the linker through the `LIB` variable,
+      # which rustc sets and does not write down, so for those the step lists
+      # the SDKs installed and names the versions that find-msvc-tools 0.1.11,
+      # the crate rustc 1.100.1 finds the tools with, chooses: of the version
+      # folders holding the libraries, under the roots that the registry's
+      # 32-bit view gives, the last by name, compared character by character,
+      # unless the environment names them (a developer prompt, or
+      # `WindowsSdkDir` with `WindowsSDKVersion`). A later rustc may use another
+      # version of the crate.
+      - name: Show the Visual Studio and Windows SDK the build used
         shell: pwsh
         run: |
+          $record = Join-Path $env:RUNNER_TEMP 'link-args.txt'
+          if (-not (Test-Path $record)) { throw "rustc left no record of the executable's link in $record." }
+          if ((Get-Content -Raw $record) -match '^"([^"]+)"') { $linker = $Matches[1].Replace('\\', '\') } else { throw "The record in $record does not begin with the linker." }
+          "Linker that rustc ran: $linker"
+          if ($linker -match '\\VC\\Tools\\MSVC\\([^\\]+)\\') { "MSVC tools: $($Matches[1])" } else { 'MSVC tools: the linker is in no folder of them.' }
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $vs = & $vswhere -latest -products * -format json | ConvertFrom-Json | Select-Object -First 1
-          if ($vs) {
-            "Visual Studio: $($vs.displayName) $($vs.catalog.productDisplayVersion) (installation version $($vs.installationVersion))"
-            $default = Join-Path $vs.installationPath 'VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt'
-            if (Test-Path $default) { "MSVC tools: $((Get-Content $default -TotalCount 1).Trim())" } else { 'MSVC tools: the installation names no default version.' }
-          } else { 'Visual Studio: vswhere.exe found none.' }
-          $registry = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', 'Registry32')
-          $sdkKey = $registry.OpenSubKey('SOFTWARE\Microsoft\Microsoft SDKs\Windows\v10.0')
-          $sdkRoot = if ($sdkKey) { $sdkKey.GetValue('InstallationFolder') }
-          $sdks = @(if ($sdkRoot) { Get-ChildItem (Join-Path $sdkRoot 'Lib') -Directory -ErrorAction SilentlyContinue | Sort-Object Name })
-          "Windows SDKs installed: $(if ($sdks) { $sdks.Name -join ', ' } else { 'none found' })"
-          $sdk = $sdks | Where-Object { Test-Path (Join-Path $_.FullName 'um\x64\kernel32.lib') } | Select-Object -Last 1
-          "Windows SDK the build links with: $(if ($sdk) { $sdk.Name } else { 'none found' })"
-          $kitsKey = $registry.OpenSubKey('SOFTWARE\Microsoft\Windows Kits\Installed Roots')
-          $kitsRoot = if ($kitsKey) { $kitsKey.GetValue('KitsRoot10') }
-          $ucrt = if ($kitsRoot) { Get-ChildItem (Join-Path $kitsRoot 'Lib') -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '10.*' -and (Test-Path (Join-Path $_.FullName 'ucrt')) } | Sort-Object Name | Select-Object -Last 1 }
-          "Universal C Runtime the build links with: $(if ($ucrt) { $ucrt.Name } else { 'none found' })"
-          foreach ($name in 'VCINSTALLDIR', 'VCToolsVersion', 'WindowsSdkDir', 'WindowsSDKVersion') {
-            $value = [Environment]::GetEnvironmentVariable($name)
-            if ($value) { "$name is set, to $value, and rustc goes by it rather than by what is above." }
+          $instances = @(if (Test-Path $vswhere) { & $vswhere -all -prerelease -products * -format json | ConvertFrom-Json })
+          $vs = $instances | Where-Object { $linker.StartsWith($_.installationPath.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) } | Select-Object -First 1
+          if ($vs) { "Visual Studio that holds it: $($vs.displayName) $($vs.catalog.productDisplayVersion) (installation version $($vs.installationVersion))" } else { "Visual Studio that holds it: none of the $($instances.Count) installations that vswhere.exe lists." }
+          if ($env:VCINSTALLDIR -or $env:VSTEL_MSBuildProjectFullPath) {
+            "Windows SDK: not named here, since the build ran in a Visual Studio developer prompt, whose LIB is $env:LIB"
+          } else {
+            $registry = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', 'Registry32')
+            $sdkKey = $registry.OpenSubKey('SOFTWARE\Microsoft\Microsoft SDKs\Windows\v10.0')
+            $sdkRoot = if ($sdkKey) { $sdkKey.GetValue('InstallationFolder') }
+            [string[]]$sdks = @(if ($sdkRoot) { Get-ChildItem (Join-Path $sdkRoot 'Lib') -Directory -ErrorAction SilentlyContinue | ForEach-Object Name })
+            [Array]::Sort($sdks, [StringComparer]::Ordinal)
+            "Windows SDKs installed: $(if ($sdks) { $sdks -join ', ' } else { 'none found' })"
+            $sdk = if ($env:WindowsSdkDir -and $env:WindowsSDKVersion) { "$($env:WindowsSDKVersion.TrimEnd('\')), as WindowsSDKVersion names it" } else { $sdks | Where-Object { Test-Path -PathType Leaf (Join-Path $sdkRoot "Lib\$_\um\x64\kernel32.lib") } | Select-Object -Last 1 }
+            "Windows SDK that find-msvc-tools chooses: $(if ($sdk) { $sdk } else { 'none found' })"
+            $kitsKey = $registry.OpenSubKey('SOFTWARE\Microsoft\Windows Kits\Installed Roots')
+            $kitsRoot = if ($kitsKey) { $kitsKey.GetValue('KitsRoot10') }
+            [string[]]$ucrts = @(if ($kitsRoot) { Get-ChildItem (Join-Path $kitsRoot 'Lib') -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '10.*' -and (Test-Path -PathType Container (Join-Path $_.FullName 'ucrt')) } | ForEach-Object Name })
+            [Array]::Sort($ucrts, [StringComparer]::Ordinal)
+            "Universal C Runtime that find-msvc-tools chooses: $(if ($ucrts) { $ucrts[-1] } else { 'none found' })"
+            if ($env:LIB) { "LIB is set as well, and the linker searched its folders after those: $env:LIB" }
           }
-
-      - name: Build the executable
-        run: python scripts/build_native.py --target "$TARGET"
+          # vswhere.exe's exit code is not the step's.
+          exit 0
 
       # What the executable needs from the system it runs on, and whether it
       # opens a console, read from the file itself. A build that lost the
