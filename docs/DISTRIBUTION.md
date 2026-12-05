@@ -788,16 +788,17 @@ byte for byte. Two builds on two machines did too, that day: the release
 workflow's, for a pull request, on GitHub's x86-64 runner, and a rebuild of
 the same files on an arm64 Mac by the same script, under Docker Desktop's
 emulation, with `SOURCE_DATE_EPOCH` set to the time of the commit the runner
-had built; the two archives were compared whole. That holds while two builds
-fetch the same versions of AlmaLinux's packages and of Rust, as both pairs
-did, and what a build fetches can still differ from one day to the next:
-AlmaLinux's packages, which its repositories update, and Rust's stable
-toolchain, which `rust-toolchain.toml` names by its channel; the log records
-the versions of both. Everything else is fixed: the image by its digest,
-rustup by its checksum, the crates by `Cargo.lock`, and the archive's order,
-owners, modes and times by the script. A run builds the checkout as it
-stands, so a change not yet committed goes into the archive, which then
-carries the time of a commit that does not hold it.
+had built; the two archives were compared whole. Two builds of the same
+files, for the same architecture and given the same time, make the same
+archive as long as they fetch the same versions of AlmaLinux's packages and
+of Rust, as both pairs did, and what a build fetches can still differ from
+one day to the next: AlmaLinux's packages, which its repositories update,
+and Rust's stable toolchain, which `rust-toolchain.toml` names by its
+channel; the log records the versions of both. Everything else is fixed: the
+image by its digest, rustup by its checksum, the crates by `Cargo.lock`, and
+the archive's order, owners, modes and times by the script. A run builds the
+checkout as it stands, so a change not yet committed goes into the archive,
+which then carries the time of a commit that does not hold it.
 
 `--platform linux/arm64` builds the same recipe for arm64, which is quicker
 for trying a change to it on an arm64 machine; no arm64 build is published.
@@ -1348,7 +1349,10 @@ prebuilt and checks it against nothing (see
 
 Every pull request runs the workflow as far as the sums, and keeps the archives
 and the sums file as the run's artifacts for 14 days, to be downloaded from the
-run's page and tried. (`gh run download` unpacks a zip on the way;
+run's page and tried. (Each file is uploaded as it is, not in a zip of its own,
+and gh 2.106.0's `gh run download` unzips whatever it fetches: on 2026-12-05 it
+unpacked the browser and Windows zips into the files they hold, and failed on
+the Linux archive and the sums file with "zip: not a valid zip file".
 `gh api repos/SKutai/go-together/actions/artifacts/ID/zip > FILE`, with the ID
 from the run's page, fetches a file as it was uploaded.) Nothing is attested or
 released, and nothing is sent to itch.io: the files stay the run's artifacts,
