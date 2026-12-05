@@ -378,8 +378,12 @@ jobs:
       # rustc writes down the command it runs to link the executable
       # (`--print=link-args`), for the next step. The flag reaches only what is
       # compiled for the target, of which the executable alone is linked, and
-      # it changes nothing that is built: Cargo keeps rustc's flags out of the
-      # hash that tells the crates' symbols apart.
+      # it changes nothing that is built, for two reasons. Cargo, as of 1.100,
+      # keeps rustc's flags out of the hash that tells the crates' symbols
+      # apart. It does put them into the hash that names each crate's files,
+      # which would change the libraries' bytes, unless they hold a
+      # `--remap-path-prefix` flag, and `scripts/build_native.py` always adds
+      # those.
       - name: Build the executable
         run: |
           export RUSTFLAGS="$RUSTFLAGS --print=link-args=$RUNNER_TEMP/link-args.txt"
@@ -399,9 +403,11 @@ jobs:
       # the crate rustc 1.100.1 finds the tools with, chooses: of the version
       # folders holding the libraries, under the roots that the registry's
       # 32-bit view gives, the last by name, compared character by character,
-      # unless the environment names them (a developer prompt, or
-      # `WindowsSdkDir` with `WindowsSDKVersion`). A later rustc may use another
-      # version of the crate.
+      # except that `WindowsSdkDir` with `WindowsSDKVersion` names the SDK. If
+      # a developer prompt has set `VCINSTALLDIR`, or MSBuild has set
+      # `VSTEL_MSBuildProjectFullPath`, the crate may leave the libraries to
+      # the environment's `LIB` instead, and the step prints that `LIB` as
+      # well. A later rustc may use another version of the crate.
       - name: Show the Visual Studio and Windows SDK the build used
         shell: pwsh
         run: |
@@ -414,23 +420,24 @@ jobs:
           $instances = @(if (Test-Path $vswhere) { & $vswhere -all -prerelease -products * -format json | ConvertFrom-Json })
           $vs = $instances | Where-Object { $linker.StartsWith($_.installationPath.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) } | Select-Object -First 1
           if ($vs) { "Visual Studio that holds it: $($vs.displayName) $($vs.catalog.productDisplayVersion) (installation version $($vs.installationVersion))" } else { "Visual Studio that holds it: none of the $($instances.Count) installations that vswhere.exe lists." }
-          if ($env:VCINSTALLDIR -or $env:VSTEL_MSBuildProjectFullPath) {
-            "Windows SDK: not named here, since the build ran in a Visual Studio developer prompt, whose LIB is $env:LIB"
-          } else {
-            $registry = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', 'Registry32')
-            $sdkKey = $registry.OpenSubKey('SOFTWARE\Microsoft\Microsoft SDKs\Windows\v10.0')
-            $sdkRoot = if ($sdkKey) { $sdkKey.GetValue('InstallationFolder') }
-            [string[]]$sdks = @(if ($sdkRoot) { Get-ChildItem (Join-Path $sdkRoot 'Lib') -Directory -ErrorAction SilentlyContinue | ForEach-Object Name })
-            [Array]::Sort($sdks, [StringComparer]::Ordinal)
-            "Windows SDKs installed: $(if ($sdks) { $sdks -join ', ' } else { 'none found' })"
-            $sdk = if ($env:WindowsSdkDir -and $env:WindowsSDKVersion) { "$($env:WindowsSDKVersion.TrimEnd('\')), as WindowsSDKVersion names it" } else { $sdks | Where-Object { Test-Path -PathType Leaf (Join-Path $sdkRoot "Lib\$_\um\x64\kernel32.lib") } | Select-Object -Last 1 }
-            "Windows SDK that find-msvc-tools chooses: $(if ($sdk) { $sdk } else { 'none found' })"
-            $kitsKey = $registry.OpenSubKey('SOFTWARE\Microsoft\Windows Kits\Installed Roots')
-            $kitsRoot = if ($kitsKey) { $kitsKey.GetValue('KitsRoot10') }
-            [string[]]$ucrts = @(if ($kitsRoot) { Get-ChildItem (Join-Path $kitsRoot 'Lib') -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '10.*' -and (Test-Path -PathType Container (Join-Path $_.FullName 'ucrt')) } | ForEach-Object Name })
-            [Array]::Sort($ucrts, [StringComparer]::Ordinal)
-            "Universal C Runtime that find-msvc-tools chooses: $(if ($ucrts) { $ucrts[-1] } else { 'none found' })"
-            if ($env:LIB) { "LIB is set as well, and the linker searched its folders after those: $env:LIB" }
+          $registry = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', 'Registry32')
+          $sdkKey = $registry.OpenSubKey('SOFTWARE\Microsoft\Microsoft SDKs\Windows\v10.0')
+          $sdkRoot = if ($sdkKey) { $sdkKey.GetValue('InstallationFolder') }
+          [string[]]$sdks = @(if ($sdkRoot) { Get-ChildItem (Join-Path $sdkRoot 'Lib') -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object Name })
+          [Array]::Sort($sdks, [StringComparer]::Ordinal)
+          "Windows SDKs installed: $(if ($sdks) { $sdks -join ', ' } else { 'none found' })"
+          $sdk = if ($env:WindowsSdkDir -and $env:WindowsSDKVersion) { "$($env:WindowsSDKVersion.TrimEnd('\')), as WindowsSDKVersion names it" } else { $sdks | Where-Object { Test-Path -PathType Leaf (Join-Path $sdkRoot "Lib\$_\um\x64\kernel32.lib") } | Select-Object -Last 1 }
+          "Windows SDK that find-msvc-tools chooses: $(if ($sdk) { $sdk } else { 'none found' })"
+          $kitsKey = $registry.OpenSubKey('SOFTWARE\Microsoft\Windows Kits\Installed Roots')
+          $kitsRoot = if ($kitsKey) { $kitsKey.GetValue('KitsRoot10') }
+          [string[]]$ucrts = @(if ($kitsRoot) { Get-ChildItem (Join-Path $kitsRoot 'Lib') -Directory -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '10.*' -and (Test-Path -PathType Container (Join-Path $_.FullName 'ucrt')) } | ForEach-Object Name })
+          [Array]::Sort($ucrts, [StringComparer]::Ordinal)
+          "Universal C Runtime that find-msvc-tools chooses: $(if ($ucrts) { $ucrts[-1] } else { 'none found' })"
+          $vsVariables = @(@('VCINSTALLDIR', 'VSTEL_MSBuildProjectFullPath') | Where-Object { [Environment]::GetEnvironmentVariable($_) })
+          if ($vsVariables) {
+            "$($vsVariables -join ' and ') $(if ($vsVariables.Count -gt 1) { 'are' } else { 'is' }) set, so rustc may have gone by the environment's LIB instead of those: $(if ($env:LIB) { $env:LIB } else { 'LIB is not set' })"
+          } elseif ($env:LIB) {
+            "LIB is set as well, and the linker searched its folders after those: $env:LIB"
           }
           # vswhere.exe's exit code is not the step's.
           exit 0

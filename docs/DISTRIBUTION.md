@@ -997,22 +997,27 @@ C Runtime from Windows. None of it reaches a build for another target.
 for its `x86_64-pc-windows-msvc` target: Windows 10 and Windows Server 2016 and
 later, as Rust's
 [platform support](https://doc.rust-lang.org/rustc/platform-support.html) page
-says. An older Windows is turned away by the DLLs that the executable imports,
-as read from their list and not tried. Two of them are sets of Windows'
-functions that Windows 8 introduced: `api-ms-win-core-synch-l1-2-0.dll`, which
-holds `WaitOnAddress`, and `api-ms-win-core-winrt-l1-1-0.dll`, which holds the
-Windows Runtime's core functions such as `RoInitialize`; Microsoft's
-documentation gives those functions as needing Windows 8 or later. So Windows
-7's loader refuses the executable before the game starts. The six DLLs of the
+says. Windows 7 and older are turned away by what the executable imports, and so
+are Windows 8 and 8.1 without an update of Windows that brings the Universal C
+Runtime, as read from its import table and not tried. The six DLLs of the
 Universal C Runtime that it imports are part of Windows from Windows 10 on, and
-Windows 8.1, 8 and 7 have them only through an update of Windows, the first of
-which was KB2999226. Its header turns nothing away: the subsystem version in it,
-which Windows reads as the oldest version that may start it, is 6.00, Windows
-Vista's, as Microsoft's linker sets it by default. The game has been seen only
-in the virtual machine described under [Icons](#icons), on Windows 11 on an Arm
-machine, which runs the x86-64 executable under emulation: Windows 10 is what
-Rust supports, not a version the game has been seen to run on, and no x86-64
-machine has run it.
+Windows 8.1, 8 and 7 have them only through such an update, the first of which
+was KB2999226. It imports `WaitOnAddress`, `WakeByAddressSingle` and
+`WakeByAddressAll` from `api-ms-win-core-synch-l1-2-0.dll`, and
+`RoGetActivationFactory` from `api-ms-win-core-winrt-l1-1-0.dll`, and
+Microsoft's documentation gives each of those functions as needing Windows 8 or
+later, so Windows 7's loader refuses the executable before the game starts, with
+that update or without it. Whether Windows 8 or 8.1 with the update starts the
+game is not shown by its imports, and was not tried: for one of them,
+`ProcessPrng` from `bcryptprimitives.dll`, Microsoft's documentation gives
+Windows 8, but [the change](https://github.com/rust-lang/rust/pull/121337) that
+brought it into Rust's standard library says that Windows 10 introduced it. Its
+header turns nothing away: the subsystem version in it, which Windows reads as
+the oldest version that may start it, is 6.00, Windows Vista's, as Microsoft's
+linker sets it by default. The game has been seen only in the virtual machine
+described under [Icons](#icons), on Windows 11 on an Arm machine, which runs the
+x86-64 executable under emulation: Windows 10 is what Rust supports, not a
+version the game has been seen to run on, and no x86-64 machine has run it.
 
 ### No console window
 
