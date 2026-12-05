@@ -114,17 +114,19 @@ crates with the list the third-party notices were written against, and that
 workflow touches no push or pull request. So the list above is the whole of
 what a green run asserts.
 
-CI runs that list with one difference: its workflow sets
-`RUSTFLAGS: -D warnings`, which makes a compiler warning fail `cargo test`,
-`cargo build` and `scripts/build-web.sh` there as well. On your machine only the
-Clippy commands deny one. They check the same code as the first two, so what the
-setting adds in practice is the code that only `scripts/build-web.sh` compiles:
-it is the one build in the list made without debug assertions, in its
-`wasm-release` profile. To see what CI sees, set `RUSTFLAGS='-D warnings'` for
-the whole list. Run that way, each command compiles everything again the first
-time, the dependencies included, because Cargo keeps a separate build for each
-set of flags; going back costs nothing, since the build without the flag is
-still there (Cargo 1.100, 2026-12-04).
+CI denies compiler warnings beyond Clippy as well: its workflow sets
+`RUSTFLAGS: -D warnings`, so a warning fails `cargo test`, `cargo build` and
+`scripts/build-web.sh` there, while on your machine only the Clippy commands
+deny one. Clippy checks the same code as `cargo test` and `cargo build`, so what
+the setting adds in practice is the code that only `scripts/build-web.sh`
+compiles: it is the one build in the list made without debug assertions, in its
+`wasm-release` profile. To deny warnings as CI does, set
+`RUSTFLAGS='-D warnings'` for every command in the list. Cargo keeps a separate
+build for each set of flags, so the first run that way compiles everything
+again, the dependencies included, apart from the build scripts and procedural
+macros of a command given `--target`, which the flags do not reach. Going back
+costs nothing, since the build without the flag is still there (Cargo 1.100,
+2026-12-04).
 
 `cargo deny` is the one command there that checks other people's work and not
 this repository's. It reads `deny.toml` and fails if a crate that any build the
@@ -267,7 +269,9 @@ the `ubuntu-26.04` runner, the job started with 87GB free and ended with 83GB
 free and `target` at 4.0GB. Its cache holds only the dependencies' build output
 and the downloaded crates: the last steps remove this crate's own output before
 saving, 1.4GB of it that day, so a warm run rebuilds `go-together` and nothing
-else. That day's cache was 0.7GB as saved.
+else. That day's figures are as `df -h`, `du -sh` and Cargo print them, in units
+of 2^30 bytes, and in that unit the cache was 0.65GB as saved (694,609,538
+bytes).
 
 If disk runs short again, find what grew in those logged figures and shrink
 what the job writes, rather than deleting the runner's preinstalled software

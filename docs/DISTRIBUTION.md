@@ -365,11 +365,11 @@ targets would compile it, even a target that does not compile that crate. Only
 the browser build switches on `wgpu-hal`'s GL backend, and with it on, the tool
 lists what the backend uses in a native build: `khronos-egl`, and on Windows
 `glutin_wgl_sys`, with the three crates that `glutin_wgl_sys`'s build script
-uses (`gl_generator`, `khronos_api` and `xml-rs`). And only the Linux build
-compiles `rustix` 0.38, which uses `windows-sys` 0.59 on Windows alone. Run for
-one target at a time on 2026-12-04, the tool listed exactly the crates Cargo
-compiles for that target, 463 between the six. The license check reads the same
-six crates, for the same reason.
+uses (`gl_generator`, `khronos_api` and `xml-rs`). And `rustix` 0.38, which only
+the macOS and Linux builds compile, uses `windows-sys` 0.59 on Windows alone.
+Run for one target at a time on 2026-12-04, the tool listed exactly the crates
+Cargo compiles for that target, 463 between the six. The license check reads the
+same six crates, for the same reason.
 
 Where a crate offers a choice of licenses it is taken under MIT when it offers
 that. MIT is the game's own license, and a crate's MIT text is its own, with
@@ -564,9 +564,9 @@ shader files and the standard library's sources were read for such lines by
 hand, as above; the other source files of 469 crates were not, and the owner
 decided on 2026-12-01 that this stays a stated limit and is not audited now.
 
-How much lies behind that limit was counted once, on 2026-12-01, by one method.
-Of the 14,433 Rust, C, C++, assembly and shader files of the 469 crates, outside
-each crate's top-level `tests`, `benches`, `examples`, `fuzz` and documentation
+How much lies behind that limit was counted on 2026-12-01, by one method. Of the
+14,433 Rust, C, C++, assembly and shader files of the 469 crates, outside each
+crate's top-level `tests`, `benches`, `examples`, `fuzz` and documentation
 folders, 1,411 files in 101 crates hold a comment line that begins with
 "Copyright" and a year, "(c)" or the sign, or one of a handful of phrases that
 open or name a license (the MIT grant, the BSD conditions, the Apache header and
@@ -574,8 +574,8 @@ the like). Most repeat the crate's own notice file by file (`winapi` alone has
 400). Some are somebody else's: Tailwind Labs' MIT notice above the palette in
 `bevy_color`, the Android Open Source Project's lines that `tiny-skia` keeps
 from Skia. Which are which was not sorted. The figure is that search's count and
-not a property of the crates: a second, rougher search found 1,662 files in 103
-crates.
+not a property of the crates: a rougher search, by another method, found 1,662
+files in 103 crates.
 
 It covers what the builds are compiled from. It says nothing yet about
 anything a package might add beside the executable, such as a runtime library

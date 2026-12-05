@@ -281,8 +281,8 @@ compiles only the core - no rendering, windowing, audio, or storage backend.
 | `tools/render_icons.py` | Renders the icon files from the SVG, and holds them to it in `--check` mode | - |
 | `THIRD-PARTY-NOTICES.txt` | The notices of everything in a build that the game's own license does not cover; generated, and shipped beside `LICENSE` | - |
 | `tools/generate_notices.py` | Writes `THIRD-PARTY-NOTICES.txt` from the crates of the builds, and holds it to them in `--check` mode | - |
-| `tools/notices/` | What the notices script reads besides the crates: `notices.toml`, every decision about a crate's text with its reason, and the texts kept beside it | - |
-| `about.toml`, `deny.toml` | The targets the builds are made for and the licenses allowed, as `cargo-about` and `cargo deny` read them; the two must agree | - |
+| `tools/notices/` | What the notices script reads besides the crates, `about.toml` and `deny.toml`: `notices.toml`, every decision about a crate's text with its reason, and the texts kept beside it | - |
+| `about.toml`, `deny.toml` | The targets the builds are made for and the licenses allowed, as `cargo-about` and `cargo deny` read them, which the two must agree on; `deny.toml` also holds the sources allowed and what the weekly advisory scan reports | - |
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the headless/client
 boundary, plugin composition, state flow, dependency direction, and safe
@@ -418,10 +418,10 @@ small-change workflow, architecture conventions, schema rules, audio updates,
 and testing expectations.
 
 - **A bug** goes in an
-  [issue](https://github.com/SKutai/go-together/issues/new/choose), where a
-  form asks for what a fix needs, which includes the game's version: the
-  Home screen shows it in its bottom-left corner. An idea or a question
-  can go in a blank issue.
+  [issue](https://github.com/SKutai/go-together/issues/new/choose), where a form
+  asks for what a fix needs, which includes the game's version: the Home screen
+  shows it in its bottom-left corner. An idea or a question can go in a blank
+  issue.
 - **A suspected vulnerability** is reported privately instead:
   [docs/SECURITY.md](docs/SECURITY.md#reporting-a-vulnerability) says how.
 - **A coding agent** working on a contribution should start from

@@ -259,12 +259,12 @@ The list is as short as the builds allow, because a shorter list catches more.
 Unlicense, CC0-1.0, 0BSD and the LLVM exception to Apache-2.0 are all declared
 in the graph, but only as an alternative to MIT or Apache-2.0, so no crate needs
 them. BSL-1.0 is the license of two crates in `Cargo.lock` (`clipboard-win` and
-`error-code`) that none of the builds compiles, and of part of one crate that
-every build does, which the first limit below is about. An allowed license that
-no crate needs any longer is an error too, so that the list stays a true account
-of what the builds need. Adding a license changes what every download has to
-carry, which makes it the project owner's decision; `deny.toml` says how to
-propose one.
+`error-code`) that none of the builds compiles, and, with Apache-2.0 under the
+LLVM exception, of part of one crate that every build does, which the first
+limit below is about. An allowed license that no crate needs any longer is an
+error too, so that the list stays a true account of what the builds need. Adding
+a license changes what every download has to carry, which makes it the project
+owner's decision; `deny.toml` says how to propose one.
 
 The check reads the builds the game ships for, not all of `Cargo.lock`: the
 browser build, macOS on Apple silicon and Intel, Linux, and Windows under both
@@ -333,9 +333,13 @@ of it fails the check, and none of it could:
   a license at all.
 
 The project owner accepted `BSL-1.0` and `Unicode-DFS-2016` for those two crates
-on 2026-12-01, as they are recorded here. Neither joins the list in `deny.toml`,
-which is of the licenses a manifest may declare: a crate in a build that
-declared either one would still be refused.
+on 2026-12-01, as they were recorded that day. That record named the Boost
+license alone for `lexical-write-float`; the Apache License 2.0 with LLVM
+Exceptions beside it was recorded on 2026-12-04, after that decision. That
+license is `Apache-2.0`, which is on the list, with exceptions that only add
+permissions. Neither `BSL-1.0` nor `Unicode-DFS-2016` joins the list in
+`deny.toml`, which is of the licenses a manifest may declare: a crate in a build
+that declared either one would still be refused.
 
 The second limit is that the check establishes which licenses apply to a build
 without putting their notices into one. That is the job of

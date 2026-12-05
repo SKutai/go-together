@@ -1,10 +1,10 @@
-//! The title screen: the menu panel, the decorative backdrop, the marimba
+//! The Home screen: the menu panel, the decorative backdrop, the marimba
 //! Easter egg and the game's version.
 //!
-//! Entering Home resets the whole match state, so the title screen is always a
-//! clean slate: any abandoned match is discarded and its recorder dropped
-//! without being saved. Leaving Home despawns its entities and resets the
-//! marimba, which is why the Easter egg has to be re-earned on every visit.
+//! Entering Home resets the whole match state, so Home is always a clean
+//! slate: any abandoned match is discarded and its recorder dropped without
+//! being saved. Leaving Home despawns its entities and resets the marimba,
+//! which is why the Easter egg has to be re-earned on every visit.
 //!
 //! The panel is centred at its own size in a window of any size; the
 //! diamond behind it and the marimba answer to the window's size as
