@@ -55,8 +55,10 @@
 //! radius could reach the line only with the game drawn at less than about
 //! a quarter of its size. The line was seen whole in a Chromium browser on
 //! 2026-11-30 at four page sizes, the largest radius and a page drawn at
-//! about half size among them. It was not looked at in a macOS window,
-//! whose corners would have to be rounder than about 41 px to reach it.
+//! about half size among them. It was seen whole in a macOS window too, on
+//! 2026-12-05, on macOS 26.6.2, where the corner's curve takes up about
+//! 18 px of each edge: a corner would have to be rounder than about 41 px
+//! to reach the line.
 //!
 //! What comes nearest the line is the panel. In a window under 614 px tall
 //! the panel's foot comes down level with the line, and under 638 px within
