@@ -773,10 +773,14 @@ headroom, and click-safe endpoints.
 `every_sound_decodes_as_playback_decodes_it` decodes each with the decoder
 playback uses, which panics on a file it cannot read, so such a file fails
 there and not at a player's first cue.
-`every_sound_is_ready_from_startup_without_an_asset_server` shows that the
-game holds all twelve from `Startup` on with no asset server at all, and
-`app`'s `the_asset_server_reads_no_files` that its asset server would not
-read a sound from a file if asked, though one is in the checkout.
+`every_sound_is_ready_from_startup_without_an_asset_server` shows that the game
+holds all twelve from `Startup` on with no asset server at all.
+`app`'s `the_asset_server_reads_no_files` builds the game's own plugin group, in
+its own order, as far as `AssetPlugin`, and shows that its asset server would
+not read a sound from a file if asked, though one is in the checkout;
+`no_asset_files_after_the_asset_plugin_stops_the_program` shows that the empty
+source, added too late to take effect, stops the program rather than leaving
+Bevy reading files.
 `tools/generate_marimba.py --check` independently regenerates all marimba notes
 and the Round 0 duplicate-selection clack in a temporary directory and compares
 bytes with the committed files without modifying the repository.

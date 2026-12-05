@@ -5,7 +5,7 @@ To report a vulnerability, see
 
 Go Together is a local game, not a security boundary. It has no accounts,
 server-side API, analytics, or application-initiated third-party network calls.
-The browser build fetches its page, JavaScript, stylesheet, icon and
+The browser build fetches its page, JavaScript, stylesheet, icon, and
 WebAssembly from the same origin, and its sounds are compiled into the
 WebAssembly. Trunk's development server can inject a local autoreload WebSocket
 while serving; `Trunk.toml` turns that off (`no_autoreload = true`), and it is
@@ -35,10 +35,10 @@ not part of a release build in any case.
   `Replay::validate`. Serializing back out (`to_storage_json`) trusts what it
   is given, as the game's own write path does - see `Replay::validate`'s doc
   comment for the ownership policy.
-- **The distribution is trusted code and content.** JavaScript, WebAssembly
-  and executables, with the sounds compiled into them, execute or influence
-  the game. Obtain them from the repository or a future documented release
-  channel and verify future signatures/checksums where available.
+- **The distribution is trusted code and content.** JavaScript, WebAssembly, and
+  executables (the last two with the game's sounds compiled in) execute or
+  influence the game. Obtain them from the repository or a future documented
+  release channel and verify future signatures/checksums where available.
 - **Input devices and UI events are not authenticated.** Keyboard and gamepad
   events are appropriate for a local game, not for proving player identity or
   protecting competitive results.

@@ -380,7 +380,10 @@ def prove_sounds(copy: Path) -> list[str]:
     """The sounds: one changed inside the WebAssembly, then a copy beside it.
 
     The change is one byte in the middle of the sound, wherever the module
-    holds it, so that the module is otherwise the one that was built.
+    holds it, so that the module is otherwise the one that was built. The
+    copy goes where the page once fetched it from, in `assets/`, and then
+    into `web/`, so that the check for a sound file anywhere in the
+    distribution is shown to refuse one that is not in `assets/` either.
     """
     sounds = sorted((Path(__file__).resolve().parents[1] / SOUNDS).glob("*.wav"))
     modules = sorted(copy.glob("*.wasm"))
@@ -408,6 +411,12 @@ def prove_sounds(copy: Path) -> list[str]:
     if passes(copy, "dist/assets/ exists"):
         failures.append("verify_web_build.py passes a distribution with an assets/ folder")
     shutil.rmtree(copy / "assets")
+
+    stray = copy / "web" / sound.name
+    stray.write_bytes(wav)
+    if passes(copy, f"a sound file nothing reads is in the distribution: web/{sound.name}"):
+        failures.append("verify_web_build.py passes a distribution with a sound file in web/")
+    stray.unlink()
     return failures
 
 

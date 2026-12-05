@@ -508,11 +508,11 @@ Four ownership lifetimes exist:
   and respawned with the rest of the screen on every dirty rebuild. A new
   Library dialog should follow that respawn path, not the toggle pattern.
 - **Playback-scoped.** One-shot audio entities (`AudioPlayer` plus
-  `PlaybackSettings::DESPAWN`) are spawned by `play_queued_cues` in
-  `PostUpdate` with no screen tag, and despawn themselves when the sound
-  ends. They deliberately outlive a screen change, which is what lets a
-  button's click cue still be heard when that same activation navigates
-  away and despawns the button.
+  `PlaybackSettings::DESPAWN`) are spawned by `play_queued_cues` in `PostUpdate`
+  with no screen tag, and despawn themselves when the sound ends. They
+  deliberately outlive a screen change, which is what lets a button's click cue
+  still be heard when that same activation navigates away and despawns the
+  button.
 
 One case still needs an immediate, non-state-transition despawn:
 [`despawn_screen_entities_now`](../src/app/mod.rs) despawns every entity
@@ -3217,17 +3217,21 @@ Two policies this boundary is meant to keep separate:
   accepted edit on any tab is the retry - see
   [Configuration ownership](#configuration-ownership).
 
-**No startup step fails hard.** Settings and Replay catalog loading degrade
-to defaults or a warning, never an `Err` the caller has to propagate. Nor
-does anything at startup need to know where the executable is: the game's
-sounds are compiled into it, and [`app`](../src/app/mod.rs) gives Bevy's
-asset server an empty source in place of the `assets` folder it would
-otherwise open. That folder could fail hard. Bevy looks for it as the app
-is built, beside the executable unless `BEVY_ASSET_ROOT` or
-`CARGO_MANIFEST_DIR` names another place, and Bevy 0.20 stops the program
-there if `std::env::current_exe` fails. The game's own search for
-`assets/`, while it had one, fell back to a relative path in that case,
-which kept its own code from panicking but not Bevy's.
+**None of the game's own startup steps fails hard.** Settings and Replay catalog
+loading degrade to defaults or a warning, never an `Err` the caller has to
+propagate. Nor does anything at startup need to know where the executable is:
+the game's sounds are compiled into it, and [`app`](../src/app/mod.rs) gives
+Bevy's asset server an empty source in place of the `assets` folder it would
+otherwise open. That folder could fail hard: Bevy looks for it as the app is
+built, beside the executable unless `BEVY_ASSET_ROOT` or `CARGO_MANIFEST_DIR`
+names another place, and Bevy 0.20 stops the program there if
+`std::env::current_exe` fails. The game's own search for `assets/`, while it had
+one, fell back to a relative path in that case, which kept its own code from
+panicking but not Bevy's. The empty source does stop the program if it is added
+after `AssetPlugin`, too late to take effect, but that is the code's own order,
+which a test holds, and nothing on a player's machine can bring it about. Bevy
+itself still stops the program on what no game runs without: a GPU adapter to
+render with, and a window to open.
 
 [`crate::diagnostics`]: ../src/diagnostics.rs
 [`Diagnostics`]: ../src/diagnostics.rs

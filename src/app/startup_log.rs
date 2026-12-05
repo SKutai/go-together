@@ -9,8 +9,7 @@
 //! `NoSubscriber` and dropped: not filtered out by a level, not written
 //! somewhere quieter, just gone.
 //!
-//! Two real startup failures land in that window, both in
-//! [`crate::app::run`]:
+//! Two real startup failures land in that window, both in [`crate::app::run`]:
 //!
 //! * [`crate::settings::load_user_controls`] - unreadable, unsupported, or
 //!   partly corrupt settings, whose detail names the settings file's path.

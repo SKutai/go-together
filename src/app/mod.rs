@@ -360,24 +360,29 @@ fn engine_plugins(platform_window: WindowPlatformConfig) -> PluginGroupBuilder {
 /// Gives Bevy's asset server an empty default source, so that it reads no
 /// files.
 ///
-/// The game loads nothing by path: its sounds are compiled in
-/// (`crate::audio`), and what Bevy loads for itself, its shaders and its
-/// font, Bevy compiles in too. Left as it is, the default source reads an
-/// `assets/` folder: in the checkout under `cargo run` and `cargo test`,
-/// which set `CARGO_MANIFEST_DIR`, beside the executable in a package, and
-/// beside the page in a browser. So a load by path would work in
-/// development and fail in every package. Empty, it refuses every path,
-/// everywhere. It also keeps a native build from looking for that folder at
-/// all, which Bevy 0.20 does as `AssetPlugin` builds, stopping the program
-/// if the executable cannot be located while neither `BEVY_ASSET_ROOT` nor
-/// `CARGO_MANIFEST_DIR` is set.
+/// The game loads nothing by path: its sounds are compiled in (`crate::audio`),
+/// and what Bevy loads for itself, its shaders and its font, Bevy compiles in
+/// too. Left as it is, the default source reads an `assets/` folder: in the
+/// checkout under `cargo run` and `cargo test`, which set `CARGO_MANIFEST_DIR`,
+/// beside the executable in a package, and beside the page in a browser. So a
+/// load by path would work in development and fail in every package. Empty, it
+/// refuses every path, everywhere. It also keeps a native build from looking
+/// for that folder at all, which Bevy 0.20 does as `AssetPlugin` builds,
+/// stopping the program if the executable cannot be located while neither
+/// `BEVY_ASSET_ROOT` nor `CARGO_MANIFEST_DIR` is set.
 ///
-/// It has to be added before `AssetPlugin`, which keeps a default source
-/// that is already registered and builds every source as it is added.
+/// It has to be added before `AssetPlugin`, which keeps a default source that
+/// is already registered and builds every source as it is added. Added after
+/// it, it would change nothing, with no more sign than an error in the log, so
+/// it stops the program instead.
 struct NoAssetFiles;
 
 impl Plugin for NoAssetFiles {
     fn build(&self, app: &mut App) {
+        assert!(
+            !app.world().contains_resource::<AssetServer>(),
+            "NoAssetFiles must be added before AssetPlugin, which builds the asset sources",
+        );
         app.register_asset_source(
             AssetSourceId::Default,
             AssetSourceBuilder::new(|| Box::new(MemoryAssetReader::default())),
@@ -606,34 +611,80 @@ mod tests {
         assert!(plugins.enabled::<InputDispatchPlugin>());
     }
 
-    /// The asset server the game runs with reads no files. A sound that is
-    /// in the checkout is not found through it, while Bevy's own default
-    /// source, which `cargo test` points at the checkout, reads it.
+    /// The asset server the game runs with reads no files. The game's own
+    /// plugin group is built, in its own order, up to `AssetPlugin`, and a
+    /// sound that is in the checkout is then not found through the default
+    /// source, while Bevy's own default source, which `cargo test` points at
+    /// the checkout, reads it. So this fails if `NoAssetFiles` leaves the
+    /// group or moves after `AssetPlugin`.
     #[test]
     fn the_asset_server_reads_no_files() {
-        use bevy::app::TaskPoolPlugin;
+        use bevy::app::{PanicHandlerPlugin, TaskPoolPlugin, TerminalCtrlCHandlerPlugin};
         use bevy::asset::io::AssetReaderError;
+        use bevy::log::LogPlugin;
         use bevy::tasks::block_on;
+        use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
         use std::path::Path;
 
         let sound = Path::new("audio/marimba_a3.wav");
         let checkout = Path::new(env!("CARGO_MANIFEST_DIR"));
         assert!(checkout.join("assets").join(sound).is_file());
-        let read = |no_asset_files: bool| {
-            let mut app = App::new();
-            app.add_plugins(TaskPoolPlugin::default());
-            if no_asset_files {
-                app.add_plugins(NoAssetFiles);
-            }
-            app.add_plugins(AssetPlugin::default());
+        let read = |app: &App| {
             let server = app.world().resource::<AssetServer>();
             let source = server.get_source(AssetSourceId::Default).unwrap();
             block_on(source.reader().read(sound)).map(|_| ())
         };
 
-        assert!(read(false).is_ok(), "Bevy's own default source reads it");
-        assert!(matches!(read(true), Err(AssetReaderError::NotFound(_))));
-        assert!(engine_plugins(window_platform_config()).enabled::<NoAssetFiles>());
+        let mut bevy_alone = App::new();
+        bevy_alone.add_plugins((TaskPoolPlugin::default(), AssetPlugin::default()));
+        assert!(
+            read(&bevy_alone).is_ok(),
+            "Bevy's own default source reads it"
+        );
+
+        // The three plugins that change the whole process (its panic hook,
+        // its logger and its Ctrl+C handler) stay out of the test binary.
+        let group = engine_plugins(window_platform_config())
+            .disable::<PanicHandlerPlugin>()
+            .disable::<LogPlugin>()
+            .disable::<TerminalCtrlCHandlerPlugin>()
+            .add_after::<AssetPlugin>(StopBuilding);
+        let mut game = App::new();
+        match catch_unwind(AssertUnwindSafe(|| {
+            game.add_plugins(group);
+        })) {
+            Err(stopped) if stopped.is::<StopBuilding>() => {}
+            Err(other) => resume_unwind(other),
+            Ok(()) => panic!("the group was built past AssetPlugin"),
+        }
+        assert!(matches!(read(&game), Err(AssetReaderError::NotFound(_))));
+    }
+
+    /// Stops building a plugin group where it is added, so that a test can
+    /// build the game's group up to a point. After `AssetPlugin` come the
+    /// window's event loop and the renderer, which need a display and a GPU.
+    struct StopBuilding;
+
+    impl Plugin for StopBuilding {
+        fn build(&self, _: &mut App) {
+            // `resume_unwind`, unlike `panic!`, skips the panic hook, so
+            // stopping prints nothing.
+            std::panic::resume_unwind(Box::new(StopBuilding));
+        }
+    }
+
+    /// Added after `AssetPlugin`, `NoAssetFiles` would change nothing, and
+    /// Bevy would only log an error, so it stops the program instead.
+    #[test]
+    #[should_panic(expected = "NoAssetFiles must be added before AssetPlugin")]
+    fn no_asset_files_after_the_asset_plugin_stops_the_program() {
+        use bevy::app::TaskPoolPlugin;
+
+        App::new().add_plugins((
+            TaskPoolPlugin::default(),
+            AssetPlugin::default(),
+            NoAssetFiles,
+        ));
     }
 
     /// [`AppScreen::ALL`] is a mirror of the enum with no compiler-visible
