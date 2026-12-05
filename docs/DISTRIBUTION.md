@@ -1601,12 +1601,16 @@ the Linux archive and the sums file with "zip: not a valid zip file".
 from the run's page, fetches a file as it was uploaded.) Nothing is attested or
 released, and nothing is sent to itch.io: the files stay the run's artifacts,
 which anyone signed in to GitHub can download while they are kept, so one from a
-pull request, a fork's included, is a build to try and never a release. None of
-its jobs is a required check, so a pull request can merge without them, but they
-are the only thing that compiles the game's Windows-only code and the only place
-the packaging runs: read their result before merging a change to the build, its
-scripts or the packaging. A run started from the Actions tab's *Run workflow*
-button, on any branch, does the same.
+pull request, a fork's included, is a build to try and never a release. As those
+files are there for anyone to fetch, the repository's Actions settings require
+approval for all external contributors, as GitHub calls everyone but the
+repository's owner and its members, so that no run on a pull request of theirs
+starts until the owner has read the change and approved the run, at every push.
+None of this workflow's jobs is a required check, so a pull request can merge
+without them, but they are the only thing that compiles the game's Windows-only
+code and the only place the packaging runs: read their result before merging a
+change to the build, its scripts or the packaging. A run started from the
+Actions tab's *Run workflow* button, on any branch, does the same.
 
 Two jobs run only then, for mistakes that would otherwise first show on a tag.
 `actionlint` reads every workflow, the jobs that run only on a tag among them,
