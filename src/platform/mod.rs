@@ -119,7 +119,25 @@ pub(crate) struct WindowPlatformConfig {
     /// X11. `None` where the host takes the icon from elsewhere: a Mac from
     /// the application's bundle, and a browser from its page.
     pub(crate) set_window_icon: Option<fn(Entity, f32) -> bool>,
+    /// The name a desktop on Linux finds the window's desktop entry by:
+    /// Bevy's `Window::name`, which winit makes the window's Wayland
+    /// application ID and the class in its X11 `WM_CLASS`. It is `APP_ID`
+    /// there, the name of the entry the Linux archive carries, which is what
+    /// gives the window its icon under Wayland. `None` on Windows, where Bevy
+    /// would make it the name of the window's class instead and nothing needs
+    /// one, and on a Mac and in a browser, which have no use for it.
+    pub(crate) window_name: Option<&'static str>,
 }
+
+/// The game's application ID, in the reverse-DNS form the Desktop Entry
+/// Specification recommends, from the address of the game's repository: the
+/// [`WindowPlatformConfig::window_name`] on Linux, and so the name of the
+/// desktop entry in `packaging/linux/` and of the icon it names. The browser
+/// build's storage keys begin with the same name (`platform::web`), written
+/// out there: they name data already stored, which keeps them whatever
+/// becomes of this one.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) const APP_ID: &str = "io.github.skutai.go-together";
 
 /// The browser adapter's window: drawn into the page's `#go-together`
 /// canvas, opening at `canvas_size`, the size the page has given it, with
@@ -141,6 +159,7 @@ pub(crate) fn browser_window_platform_config(
         fullscreen_chord: false,
         fullscreen_animates: false,
         set_window_icon: None,
+        window_name: None,
     }
 }
 

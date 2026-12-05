@@ -116,13 +116,13 @@ what a green CI run asserts.
 
 A pull request also runs the
 [release workflow](docs/DISTRIBUTION.md#the-release-workflow), which builds the
-game on Windows, macOS and Linux runners with the scripts the release uses, and
-packages and checks the browser, Windows and macOS downloads; until the script
-that packages the Linux one is in place, the Linux job builds the executable
-only. Its jobs are not required checks, and nothing in the list above stands in
-for them: they are the only thing that compiles the game's Windows-only code.
-Read their result before merging a change to the build, its scripts, the
-packaging, or code that only one platform compiles.
+game on Windows, macOS and Linux runners with the scripts the release uses,
+inside a container of an older distribution on Linux, and packages and checks
+the browser, Windows, macOS and Linux downloads. Its jobs are not required
+checks, and nothing in the list above stands in for them: they are the only
+thing that compiles the game's Windows-only code. Read their result before
+merging a change to the build, its scripts, the packaging, or code that only one
+platform compiles.
 
 CI denies compiler warnings beyond Clippy as well: its workflow sets
 `RUSTFLAGS: -D warnings`, so a warning fails `cargo test`, `cargo build` and
@@ -247,11 +247,18 @@ asset errors.
 The package list in Setup above is enough to *build* the client but not to
 *run* it, which is easy to miss because every one of the fifteen required
 checks passes without the difference. On a bare Debian or Ubuntu machine
-`cargo run` needs two more: `libxkbcommon-x11-0`, without which startup
-panics with "Library libxkbcommon-x11.so could not be loaded", and a Vulkan
-driver such as `mesa-vulkan-drivers`, without which wgpu finds no adapter and
-Bevy panics with "Unable to find a GPU!". Neither failure is about your
-change. On a headless machine the window opens under `xvfb-run` with
+`cargo run` needs a Vulkan driver, such as `mesa-vulkan-drivers`, which
+brings the Vulkan loader with it: without one, wgpu finds no adapter and
+Bevy panics with "Unable to find a GPU!". Under X11 it needs four more
+libraries, which winit opens as it starts: `libxkbcommon-x11-0`, without
+which startup panics with "Library libxkbcommon-x11.so could not be loaded",
+and `libx11-xcb1`, `libxcursor1` and `libxi6`. On a bare `ubuntu:26.04` on
+2026-12-05, Setup's list would have installed none of them, and
+`mesa-vulkan-drivers` would have brought only `libx11-xcb1` of the four
+(`apt-get install --simulate`). None of these failures is about your change,
+and [The Linux archive](docs/DISTRIBUTION.md#the-linux-archive) names every
+library the game opens, with its package on Debian and Ubuntu, Fedora and
+RHEL, and Arch. On a headless machine the window opens under `xvfb-run` with
 llvmpipe's software rasterizer, which is slow but renders correctly and is
 enough to check layout and read text.
 

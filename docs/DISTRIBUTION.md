@@ -232,10 +232,12 @@ file carries its signer's name, so where your user name is part of that name
 this command fails on every signed file, and `--name-is-a-word` is the way
 through. The [release workflow](#the-release-workflow) gives it on GitHub's
 Linux and macOS runners, whose account is `runner`, and not on their Windows
-runners, whose account is `runneradmin`, a name no build holds. There is no such
-switch for the shape of a home folder: one that is not a leak is text some
-dependency carries, and the way to pass it is to add that exact text, and where
-it comes from, to the check itself.
+runners, whose account is `runneradmin`, a name no build holds; the Linux
+download is checked without it in its container, as an account named so that no
+file holds its name by chance (see [What the build does](#what-the-build-does)).
+There is no such switch for the shape of a home folder: one that is not a leak
+is text some dependency carries, and the way to pass it is to add that exact
+text, and where it comes from, to the check itself.
 
 Before it reads anything, the check plants cases of its own in a temporary
 folder. Most belong to an invented machine, so that they come out the same
@@ -267,9 +269,10 @@ web build loses the property, if the check stops failing on one of its planted
 cases, or if a script stops failing when the check does. Neither CI job builds a
 native release, and packaging adds files and archives of its own. The
 [release workflow](#the-release-workflow) does both, on every pull request as on
-a tag, and runs this command on every archive it makes, on the runner that built
-it, which is what the [release testing checklist](#release-testing-checklist)
-asks of the files that are published.
+a tag, and runs this command on every archive it makes, where it was built - on
+its runner, or for the Linux download in its container - which is what the
+[release testing checklist](#release-testing-checklist) asks of the files that
+are published.
 
 The check is more than a test of the flags. A dependency can keep a path as
 data instead of as a source location - `env!("CARGO_MANIFEST_DIR")` stored in
@@ -636,17 +639,22 @@ Expected release targets are:
 | Windows 64-bit | `x86_64-pc-windows-msvc` | `go-together.exe` |
 | Linux 64-bit | `x86_64-unknown-linux-gnu` | `go-together` |
 
-A native package is the executable and two text files. The macOS application
-keeps the two files inside its bundle, in `Contents/Resources/`, as
-[The macOS application](#the-macos-application) describes; every other package
+Every native package holds the executable and two text files. The macOS
+application keeps the two files inside its bundle, in `Contents/Resources/`, as
+[The macOS application](#the-macos-application) describes; the Windows package
 lays all three out in a folder:
 
 ```text
 Go Together/
-├── go-together[.exe]
+├── go-together.exe
 ├── LICENSE
 └── THIRD-PARTY-NOTICES.txt
 ```
+
+The Linux archive's folder is `go-together/`. It holds the same three files,
+the executable without `.exe`, and adds `install-desktop-entry.sh` and a
+`share/` folder holding a desktop entry and its icons: see
+[What the archive holds](#what-the-archive-holds).
 
 The game's sounds are compiled into the executable, as Bevy's own shaders and
 font are, so the executable needs no file of the game's beside it: a player can
@@ -666,9 +674,12 @@ download is a zip. A tar records the name and group of whoever made it, on every
 member, unless it is told not to, so the Linux download's tar is told:
 
 ```sh
-# Linux (GNU tar)
-tar --owner=0 --group=0 --numeric-owner \
-  -czf go-together-vMAJOR.MINOR.PATCH-linux.tar.gz "Go Together"
+# Linux (GNU tar), as scripts/build-linux-release.sh makes it, from a folder
+# named go-together, with one time on every member and none in the gzip
+# header: see "The Linux archive" below.
+tar --format=gnu --sort=name --owner=0 --group=0 --numeric-owner \
+  --mtime="@$SOURCE_DATE_EPOCH" -cf - go-together |
+  gzip -n >go-together-vMAJOR.MINOR.PATCH-linux-x86_64.tar.gz
 ```
 
 The macOS download is a zip that `scripts/package_macos.py` makes and checks
@@ -696,16 +707,17 @@ signing named below is work for if that is ever taken up:
   account. Signing the executable and final installer/archive with an
   Authenticode certificate, and timestamping the signature, would come only
   with signing.
-- **Linux:** preserve the executable bit (`chmod 755 go-together`), state the
-  supported distribution/runtime assumptions, and test the archive after
-  extraction. A desktop entry and the icons it names (see [Icons](#icons)),
-  and packaging as AppImage, Flatpak, or distribution packages, would be
-  separate future work.
+- **Linux:** `scripts/build-linux-release.sh` builds the executable in
+  AlmaLinux 8, for an old enough glibc, and makes the archive, with a
+  desktop entry and the icons it names: see
+  [The Linux archive](#the-linux-archive). Packaging as AppImage, Flatpak,
+  or distribution packages, and an arm64 build, would be separate future
+  work.
 
 Do not describe a native package as signed or notarized until the final,
 downloadable bytes have been verified.
 
-### The macOS application
+## The macOS application
 
 The macOS download is a zip that holds one application bundle,
 `Go Together.app`, which runs on Apple silicon and on Intel Macs. One script
@@ -938,12 +950,299 @@ zip that the script made:
 - On 2026-12-05, with `LSSupportsGameMode` added, the bundle again reached Home
   when started with `open --env HOME=<folder>`.
 
+## The Linux archive
+
+The Linux download, `go-together-vMAJOR.MINOR.PATCH-linux-x86_64.tar.gz`, is
+made by one script, which needs Docker and nothing else, and which the
+[release workflow](#the-release-workflow) runs on its Linux runner:
+
+```sh
+scripts/build-linux-release.sh
+```
+
+It writes the archive to `target/linux-release/`, or to the folder given as
+its argument, and writes nothing else outside the container it starts.
+
+### Why AlmaLinux 8
+
+A Linux program asks for the glibc it was built against or a newer one, so
+the system it is built on sets the oldest system it runs on: built on a
+current distribution, the game would run on almost nothing older. The
+archive is built in AlmaLinux 8, whose glibc 2.28 is older than any current
+desktop distribution's, and which AlmaLinux supports with security updates
+until 31 May 2029. Built there on 2026-12-04, the newest glibc version the
+executable asked for was 2.28 itself, and the build fails if it ever asks
+for a newer one.
+
+The image is AlmaLinux's official one on Docker Hub, named in
+`scripts/build-linux-release.sh` by a tag and by the digest of that tag's
+index, which covers both x86-64 and arm64. The digest decides, so every
+build uses the same image until the script names another. The script starts
+the container itself with `docker run`, so the release workflow runs it as a
+step on its runner, and not as the job's `container:`, where GitHub's own
+actions would have to run inside the image as well.
+
+### What the build does
+
+The checkout is mounted read-only, the one variable passed in from the
+machine running Docker is the time the archive's members carry (below), and
+`scripts/build-linux-release-in-container.sh` does the rest inside the
+container:
+
+1. It installs the build's packages from AlmaLinux's own repositories, whose
+   signatures dnf checks: `gcc`, `pkgconf-pkg-config`, the headers of the
+   two libraries the game links (`alsa-lib-devel`, and `systemd-devel` for
+   libudev), `python3.11` for the scripts (the system's `python3` is 3.6),
+   and `desktop-file-utils` to check the desktop entry.
+2. It makes an account for the build, `gtbuild`, and does the build, the
+   checks and the packaging as that account; root then copies the archive
+   out, owned by whoever owns the output folder. `scripts/machine_paths.py`
+   looks for the name of whoever runs it in what it checks, and an account
+   of its own gives it a name that no file holds by chance.
+3. It installs rustup 1.29.3 from that release's own address, held to the
+   SHA-256 the script records for each architecture, turns rustup's
+   self-update off, and installs the toolchain `rust-toolchain.toml` names.
+4. It builds with `scripts/build_native.py`.
+5. It checks the executable: the newest glibc version it asks for, and the
+   libraries it names to the dynamic loader, which must be the ones the
+   script lists, no more and no fewer (see
+   [What a player's system needs](#what-a-players-system-needs)). So a
+   dependency that starts to link another library stops the build.
+6. It puts the folder below together, checks the desktop entry with
+   `desktop-file-validate`, archives the folder with numeric owners (see
+   [Native packages](#native-packages)) and its members in order and at one
+   time, compresses it with `gzip -n`, extracts it again, and checks that
+   the executable is the one built and that both programs kept their
+   executable bit.
+7. It runs `scripts/machine_paths.py check` on the archive, in the
+   container that made it, since the check knows only the machine it runs
+   on.
+
+Every member of the archive carries one time, and `gzip -n` leaves the time
+and the name out of the gzip header. The time is `SOURCE_DATE_EPOCH` when
+that is set, as reproducible builds agree, and otherwise the time of the
+commit being built, which `scripts/build-linux-release.sh` reads with `git`
+and passes in; where git can read no commit, it is the current time. So the
+archive depends on what it holds and not on when it was made: on 2026-12-05,
+two x86-64 builds of one commit, each from nothing, made the same archive,
+byte for byte. Two builds on two machines did too, that day: the release
+workflow's, for a pull request, on GitHub's x86-64 runner, and a rebuild of
+the same files on an arm64 Mac by the same script, under Docker Desktop's
+emulation, with `SOURCE_DATE_EPOCH` set to the time of the commit the runner
+had built; the two archives were compared whole. Two builds of the same
+files, for the same architecture and given the same time, make the same
+archive as long as they fetch the same versions of AlmaLinux's packages and
+of Rust, as both pairs did, and what a build fetches can still differ from
+one day to the next: AlmaLinux's packages, which its repositories update,
+and Rust's stable toolchain, which `rust-toolchain.toml` names by its
+channel; the log records the versions of both. Everything else is fixed: the
+image by its digest, rustup by its checksum, the crates by `Cargo.lock`, and
+the archive's order, owners, modes and times by the script. A run builds the
+checkout as it stands, so a change not yet committed goes into the archive,
+which then carries the time of a commit that does not hold it.
+
+`--platform linux/arm64` builds the same recipe for arm64, which is quicker
+for trying a change to it on an arm64 machine; no arm64 build is published.
+On an arm64 Mac on 2026-12-04, the arm64 build took 9 minutes, and the
+x86-64 one 18 under Docker Desktop's emulation, which is Rosetta, each
+from nothing: fetching the packages and the toolchain, then compiling.
+
+Since 1.90, Rust links an x86-64 Linux program with its own `rust-lld`, by
+passing `-fuse-ld=lld` to the C compiler, an option upstream GCC took on only
+in version 9. AlmaLinux 8's GCC 8.5 carries it: there, on 2026-12-04, it
+refused an unknown `-fuse-ld=` value and took `lld`, and the executable's
+`.comment` section names LLD 23.1.5 as its linker. So the release is linked
+as any newer system would link it, and needs no other toolchain.
+
+### What the archive holds
+
+```text
+go-together/
+├── go-together                 the game
+├── LICENSE
+├── THIRD-PARTY-NOTICES.txt
+├── install-desktop-entry.sh
+└── share/
+    ├── applications/
+    │   └── io.github.skutai.go-together.desktop
+    └── icons/hicolor/<size>x<size>/apps/
+        └── io.github.skutai.go-together.png
+```
+
+The archive's name says the architecture as well as the system, since an
+arm64 Linux machine cannot run it, and an arm64 build could be published
+beside it under a name of its own. The folder is `go-together`, with no
+version and no space, so that a later version unpacked over it keeps a
+desktop entry that points into it working, and so that it is easy to type.
+
+A player extracts the archive anywhere and starts `go-together/go-together`.
+To add the game to the desktop's list of applications, with its icon, they
+run `go-together/install-desktop-entry.sh` as themselves, never as root. It
+copies the entry and the icons under `share/` into `~/.local/share`
+(`$XDG_DATA_HOME` where that is set), with the entry's `Exec` and `TryExec`
+rewritten to the executable beside the script, quoted as the Desktop Entry
+Specification asks, and touches the icon theme's folder so that a desktop
+that caches icons reads them again. Run again after the folder moves, it
+points the entry at the new place, and `--uninstall` takes the entry and
+the icons out. It refuses a folder whose path holds an `=` or a `%`. The
+specification does not allow an `=` in the path of the program an entry
+starts, though `desktop-file-validate` 0.26 and 0.28 passed one on
+2026-12-05. It allows a `%`, written `%%`, but GLib, which GNOME's menus are
+built on, looks for the program before it undoes the doubling, finds
+nothing, and leaves the entry out: on 2026-12-04 `gio launch` refused such
+an entry that `desktop-file-validate` passed. The game keeps its settings
+and Replays in `~/.config/go-together` (`$XDG_CONFIG_HOME/go-together` where
+that is set), which neither touches.
+
+### The window's name
+
+A Linux desktop finds the desktop entry for a window by the window's name,
+which has to equal the entry's file name without `.desktop`: under Wayland
+the window's application ID, and under X11 the class in its `WM_CLASS`, or
+the class an entry names as its `StartupWMClass`. Through the entry the
+window gets its icon under Wayland, and its name and its place in a dock or
+a list of running applications.
+
+On Linux the game names its window `io.github.skutai.go-together`
+(`platform::APP_ID`, given to Bevy as `Window::name`): the reverse-DNS form
+the Desktop Entry Specification recommends, from the address of the game's
+repository, and the name the browser build's storage keys already begin
+with. The specification allows a hyphen in such a name but recommends
+against one, because some related uses of reverse-DNS names do not allow it:
+D-Bus object paths and interface names, and Flatpak application IDs.
+Neither applies to the game: nothing starts it through D-Bus, and it is not
+packaged as a Flatpak. The hyphen stays so that the window, the entry and
+the browser build's storage keys share one name, since those keys cannot
+change without leaving players' saved settings and Replays behind.
+
+Bevy hands the name to winit, which makes it the window's application ID
+under Wayland, where it had none before, and under X11 the class in
+`WM_CLASS`, with an empty instance. Unnamed, the window's `WM_CLASS` was the
+executable's file name, `go-together`, twice over. On 2026-12-04 `xprop`
+read the named window's `WM_CLASS` as `"", "io.github.skutai.go-together"`
+under Xvfb, and sway, a Wayland compositor, run without a screen, listed
+the window with the same name as its `app_id`. The entry names the class
+as its `StartupWMClass` too, for desktops that match by it.
+
+Bevy gives the name to winit on Windows as well, where it becomes the name
+of the window's class, and nothing about the game wants that changed; a Mac
+does not use it. So the window is named only where the operating system is
+neither Windows nor macOS, and tests in `app::window` and `platform::native`
+hold the window's name and the entry's file, icon and class to one another.
+
+### What a player's system needs
+
+glibc 2.28 or newer, and the libraries below. The executable names the
+first group to the dynamic loader, which will not start it without every
+one of them; nearly every installation has them. The game opens the rest
+while it runs: a Vulkan loader and a driver always, since wgpu draws only
+with Vulkan on Linux, and then the libraries of the display server it
+finds, Wayland's where `WAYLAND_DISPLAY` is set and X11's otherwise.
+
+| Library | When | For | Debian, Ubuntu | Fedora, RHEL | Arch |
+| --- | --- | --- | --- | --- | --- |
+| `libc.so.6`, `libm.so.6`, `libpthread.so.0`, `libdl.so.2`, and on x86-64 `ld-linux-x86-64.so.2` | linked | glibc | `libc6` | `glibc` | `glibc` |
+| `libgcc_s.so.1` | linked | GCC's runtime library, which Rust unwinds with | `libgcc-s1` | `libgcc` | `libgcc` |
+| `libasound.so.2` | linked | sound, through ALSA | `libasound2t64`, and `libasound2` before Ubuntu 24.04 and Debian 13 | `alsa-lib` | `alsa-lib` |
+| `libudev.so.1` | linked | finding gamepads | `libudev1` | `systemd-libs` | `systemd-libs` |
+| `libvulkan.so.1` | always | the Vulkan loader | `libvulkan1` | `vulkan-loader` | `vulkan-icd-loader` |
+| a Vulkan driver | always | drawing | `mesa-vulkan-drivers` | `mesa-vulkan-drivers` | `vulkan-radeon`, `vulkan-intel`, `vulkan-nouveau` or `vulkan-swrast` |
+| `libxkbcommon.so.0` | X11 and Wayland | the keyboard | `libxkbcommon0` | `libxkbcommon` | `libxkbcommon` |
+| `libX11.so.6`, `libX11-xcb.so.1` | X11 | the window | `libx11-6`, `libx11-xcb1` | `libX11`, `libX11-xcb` | `libx11` |
+| `libXcursor.so.1` | X11 | the pointer | `libxcursor1` | `libXcursor` | `libxcursor` |
+| `libXi.so.6` | X11 | input | `libxi6` | `libXi` | `libxi` |
+| `libxkbcommon-x11.so.0` | X11 | the keyboard | `libxkbcommon-x11-0` | `libxkbcommon-x11` | `libxkbcommon-x11` |
+| `libwayland-client.so.0` | Wayland | the window | `libwayland-client0` | `libwayland-client` | `wayland` |
+
+Each package named there is the one that held the library in the
+distributions below; Debian's names are Ubuntu's, which takes these packages
+from Debian. What the libraries need in turn, such as `libxcb`, comes with
+them. Mesa's Vulkan drivers cover AMD's and Intel's GPUs, and recent ones
+NVIDIA's, whose own driver brings its own. Mesa also has a driver that draws
+with the CPU, slowly, for a machine with no other: it is in
+`mesa-vulkan-drivers`, and on Arch in `vulkan-swrast`. On RHEL 8 and its
+rebuilds it answers only when `RH_SW_VULKAN=1` is set, so a machine there
+with no GPU driver, such as a virtual one, starts the game only with that
+set.
+
+### Where it has been tried
+
+On 2026-12-04 the x86-64 archive was tried as a player would try it, in the
+official images of five distributions, from the oldest glibc it allows to
+the newest. In each, an ordinary account extracted it into a folder whose
+path held a space, an apostrophe, double quotes, a `$`, a backslash and
+accented letters; `ldd` found every library the executable links;
+`install-desktop-entry.sh` installed the entry and the icons,
+`desktop-file-validate` passed the installed entry everywhere but in Ubuntu
+20.04 (below), and `--uninstall` took them out again; and the game reached
+Home under Xvfb, drawn by Mesa's software Vulkan driver, with `xprop`
+reading the window's class and its 64-pixel icon. Where GLib has
+`gio launch`, which starts an application from its desktop entry as a
+desktop's menu does, it started the game from the installed entry. Under
+Wayland, sway, run without a screen, showed the window with its application
+ID, and the game opened Wayland's client library itself.
+
+| Distribution | glibc | Mesa | Started from the entry | Under Wayland |
+| --- | --- | --- | --- | --- |
+| AlmaLinux 8.10 | 2.28 | 23.1.4 | no `gio launch` | not tried |
+| Ubuntu 20.04 | 2.31 | 21.2.6 | no `gio launch` | not tried |
+| Ubuntu 26.04 | 2.43 | 26.2.4 | yes | application ID read |
+| Fedora 45 | 2.44 | 26.2.8 | yes | application ID read |
+| Arch Linux | 2.44 | 26.3.1 | yes | application ID read |
+
+The arm64 archive, built by the same recipe, passed the same steps in
+AlmaLinux 8's arm64 image, which ran natively. On AlmaLinux 8, on either
+architecture, the game ran with `RH_SW_VULKAN=1` set, without which Mesa's
+software driver does not answer there (above).
+
+Docker Desktop ran the x86-64 images under Rosetta on an arm64 Mac, and one
+thing there was the emulation's and not the archive's: Ubuntu 26.04's and
+Fedora 45's GNU tar extract through the `openat2` system call since a
+security fix (CVE-2025-45582), and Rosetta does not provide that call, so
+there tar could extract no archive with a folder in it, and the archive was
+extracted with bsdtar, from libarchive, instead.
+
+Ubuntu 20.04's `desktop-file-validate`, 0.24, knows the specification's
+versions up to 1.2, and refused the entry's `Version=1.5`; the key is
+optional, and the entry leaves it out. It also misread the escaped double
+quotes of the test folder's path in `Exec`, which GLib and the newer
+validators read as the specification does. The headless sway had no
+keyboard, so that under Wayland winit opens `libxkbcommon.so.0` once there
+is one, and stops the game if it cannot, was read in winit's source and not
+seen. Nothing here looked at a desktop's own menus, dock or panel, or at a
+GPU, and on 2026-12-04 the containers had no sound device: the game went on
+without one, saying so in its log.
+
+On 2026-12-05, with the game's sounds compiled into the executable, the
+archive was tried again in AlmaLinux 8 and Ubuntu 26.04 with a sound server:
+PulseAudio, whose only output was a null sink, and ALSA's PulseAudio plugin
+as ALSA's default device, which the game plays through. The executable,
+copied alone into an empty folder and started from another, reached Home,
+and there 25 key presses sent through XTest played 25 notes on the marimba,
+which letter and digit keys play on Home: a recording of the sink showed a
+note begin with each press, at the presses' intervals.
+
+### Moving to a newer image or rustup
+
+`scripts/build-linux-release.sh` names the image as
+`almalinux:<tag>@sha256:<digest>`. `docker buildx imagetools inspect
+almalinux:8` prints the digest of the index that tag names today, on its
+`Digest:` line; replace the tag and the digest together.
+
+rustup's version and its checksum for each architecture are three lines of
+`scripts/build-linux-release-in-container.sh`. Each release's `rustup-init`
+is at
+`https://static.rust-lang.org/rustup/archive/<version>/<triple>/rustup-init`,
+with its SHA-256 beside it in `rustup-init.sha256`: read it for
+`x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu`, and replace the
+three lines together.
+
 ## Icons
 
 The icon is drawn once, in `icons/go-together.svg`, and
 `tools/render_icons.py` renders every file a platform wants from it;
 [`icons/README.md`](../icons/README.md) lists them and says how they are
-checked. Three are in use, and two wait for packaging that does not exist
+checked. Four are in use, and one waits for packaging that does not exist
 yet.
 
 **In use: the browser page.** `index.html` names `web/favicon.ico`, which
@@ -973,9 +1272,8 @@ Under X11 it is one 64-pixel image that each panel and switcher scales: on
 2026-12-01, under Xvfb in an Ubuntu 24.04 container, the game's window
 carried a 64 by 64 `_NET_WM_ICON` whose pixels were the compiled-in
 image's, read back with `xprop`. No desktop's panel was looked at. A
-Mac and a Wayland desktop take a window's icon from elsewhere, below: a Mac
-from the application bundle, and a Wayland desktop from a desktop entry,
-which the game does not have yet.
+Wayland desktop takes a window's icon from the window's desktop entry, which
+the Linux archive carries, below, and a Mac from the application bundle.
 
 **In use: the macOS application.** `scripts/package_macos.py` copies
 `icons/go-together.icns` into the bundle's `Contents/Resources/` and names it
@@ -995,6 +1293,21 @@ it is. On 2026-12-04 the bundle that `scripts/package_macos.py` made was given
 the same treatment: asked for that bundle's icon, macOS drew the artwork in
 its own shape at 512 points and the image on its pale tile at 32.
 
+**In use: the Linux desktop entry.** The Linux archive carries the PNGs of
+`icons/png/` as
+`share/icons/hicolor/<size>x<size>/apps/io.github.skutai.go-together.png`
+at each of their sizes that the hicolor icon theme has a folder for: 16, 24,
+32, 48, 64, 128, 256 and 512, all but the 20 and the 40. Its desktop entry
+names them as `Icon=io.github.skutai.go-together`, and
+`install-desktop-entry.sh`, beside the executable, puts both where a desktop
+looks for them (see [The Linux archive](#the-linux-archive)). A desktop
+finds the entry for a window by the window's name, which has to equal the
+entry's file name without `.desktop`, and on Linux the game names its window
+so: see [The window's name](#the-windows-name). For this game as it is built,
+the entry is the only way a Wayland desktop shows its icon: Wayland has a
+protocol by which a window hands over an icon of its own,
+`xdg-toplevel-icon`, and winit does not use it.
+
 **Ready, not yet used:**
 
 - **`icons/go-together.ico`, for the Windows executable.** Explorer, the
@@ -1004,20 +1317,6 @@ its own shape at 512 points and the image on its pale tile at 32.
   packaging work to choose, either a resource compiled in when the game is
   built for Windows or a tool that writes it into the finished file, and
   that step comes before signing.
-- **`icons/png/`, for a Linux desktop entry.** Install
-  `go-together-<size>.png` as
-  `share/icons/hicolor/<size>x<size>/apps/go-together.png` for each size a
-  package carries, beside a `.desktop` file with `Icon=go-together`. That
-  is not yet enough for the window to wear it. A desktop finds the entry
-  for a window by the window's own name, which has to equal the entry's
-  file name without `.desktop`, and the game's window has none: it is
-  Bevy's `Window::name`, which becomes the Wayland application ID and
-  X11's `WM_CLASS`, and `primary_window` does not set it. Setting it to
-  match the entry is a change for the packaging work, with the entry, and
-  not for this one. For this game as it is built, that entry is the only
-  way a Wayland desktop shows its icon: Wayland has a protocol by which a
-  window hands over an icon of its own, `xdg-toplevel-icon`, and winit does
-  not use it.
 
 ## HTML5 build for itch.io
 
@@ -1235,27 +1534,25 @@ The downloads are built by `.github/workflows/release.yml`, on GitHub's runners.
 The owner decided on 2026-12-04 that releases are built there and nowhere else:
 a build on a maintainer's own machine is for testing, and for checking what the
 workflow made. Each download is to be built on a runner of its own platform by
-the repository's scripts, and packaged and checked on the runner that built it.
-The browser, Windows and macOS downloads are made that way now, and the Linux
-one not yet:
+the repository's scripts, and packaged and checked where it was built: the Linux
+one in AlmaLinux 8's container on its runner, for the reason
+[The Linux archive](#the-linux-archive) gives. The browser, Windows, macOS and
+Linux downloads are made that way:
 
 | Download | Runner | Built and packaged by |
 | --- | --- | --- |
 | `go-together-vMAJOR.MINOR.PATCH-html5.zip` | `ubuntu-26.04` | `scripts/build-web.sh`, then `zip`, as [HTML5 build for itch.io](#html5-build-for-itchio) shows |
 | `go-together-vMAJOR.MINOR.PATCH-windows.zip` | `windows-2025` | `scripts/build_native.py --target x86_64-pc-windows-msvc`, then the workflow zips the folder [Native packages](#native-packages) lays out |
 | `go-together-vMAJOR.MINOR.PATCH-macos.zip` | `macos-26` | `scripts/package_macos.py --name-is-a-word`, which builds with `scripts/build_native.py` and makes and zips the application [The macOS application](#the-macos-application) describes |
-| `go-together-vMAJOR.MINOR.PATCH-linux.tar.gz` | `ubuntu-26.04` | not yet: the job builds the executable only |
+| `go-together-vMAJOR.MINOR.PATCH-linux-x86_64.tar.gz` | `ubuntu-26.04` | `scripts/build-linux-release.sh`, which builds with `scripts/build_native.py` and packages in AlmaLinux 8's container, as [The Linux archive](#the-linux-archive) says |
 
-The Linux package is to be made by a script of its own, which that job will run
-once it exists. Until then the job builds the bare executable with
-`scripts/build_native.py`, so that a pull request still learns whether the game
-builds there, and uploads nothing, and a tag's run stops at the sums job, before
-anything is attested or drafted. An executable built on the Linux runner itself
-would not do as a download in any case: it needs the C library of the system it
-was built on or a newer one, and that runner's is newer than most players'.
+The Linux job builds nothing on the runner itself: an executable needs the C
+library of the system it was built on or a newer one, and that runner's is newer
+than most players'.
 
-Every archive is checked with `scripts/machine_paths.py check` on the runner
-that built it, after the last change to it (see
+Every archive is checked with `scripts/machine_paths.py check` where it was
+built, after the last change to it: on its runner, or for the Linux download in
+its container, since the check knows only the machine it runs on (see
 [Checking what is published](#checking-what-is-published)). A last job then
 gathers the archives, checks that each carries `LICENSE` and
 `THIRD-PARTY-NOTICES.txt` exactly as the commit has them, and writes their
@@ -1264,29 +1561,35 @@ the same way. The run's summary page lists each file with its size and its sum.
 
 Nothing is cached, so every run follows one recipe, as a release must: the
 crates `Cargo.lock` names, every action pinned to a commit, Trunk,
-`wasm-bindgen` and `cargo-deny` at fixed versions, and the two tools fetched as
+`wasm-bindgen` and `cargo-deny` at fixed versions, the two tools fetched as
 prebuilt files from other projects' GitHub releases, actionlint and butler,
-checked against a SHA-256 written in the workflow. The rest moves by itself.
-Rust is the current stable release, which rustup installs as
-`rust-toolchain.toml` asks. Each runner is named by its operating system's
+checked against a SHA-256 written in the workflow, and the Linux download's
+image and rustup, held to the digest and the SHA-256 its script records. The
+rest moves by itself. Rust is the current stable release, which rustup installs
+as `rust-toolchain.toml` asks, and the Linux download's system packages are
+AlmaLinux 8's current ones. Each runner is named by its operating system's
 version rather than by a `-latest` label, so a release is built on the same
 system as its pull requests, but GitHub rebuilds the image under a label,
 usually every week, with newer tools in it; moving to a newer system is a change
 to the workflow like any other. A tag's run can therefore meet a newer compiler
 or image than its pull requests did, and with them a new warning, which fails
 the build here as it would in CI. The draft's notes record the toolchain and the
-runner image that built each download. The browser build's `wasm-bindgen`, the
-tool that writes the page's JavaScript and the WebAssembly beside it, is built
-from source at the version `Cargo.lock` names, and Trunk runs offline so that it
-can fetch nothing: left to itself, as in CI or a local `scripts/build-web.sh`,
-Trunk downloads that tool prebuilt and checks it against nothing (see
+runner image that built each download, and for the Linux one the container's
+image. The browser build's `wasm-bindgen`, the tool that writes the page's
+JavaScript and the WebAssembly beside it, is built from source at the version
+`Cargo.lock` names, and Trunk runs offline so that it can fetch nothing: left to
+itself, as in CI or a local `scripts/build-web.sh`, Trunk downloads that tool
+prebuilt and checks it against nothing (see
 [SECURITY.md](SECURITY.md#dependencies-and-automation)).
 
 ### On a pull request
 
 Every pull request runs the workflow as far as the sums, and keeps the archives
 and the sums file as the run's artifacts for 14 days, to be downloaded from the
-run's page and tried. (`gh run download` unpacks a zip on the way;
+run's page and tried. (Each file is uploaded as it is, not in a zip of its own,
+and gh 2.106.0's `gh run download` unzips whatever it fetches: on 2026-12-05 it
+unpacked the browser and Windows zips into the files they hold, and failed on
+the Linux archive and the sums file with "zip: not a valid zip file".
 `gh api repos/SKutai/go-together/actions/artifacts/ID/zip > FILE`, with the ID
 from the run's page, fetches a file as it was uploaded.) Nothing is attested or
 released, and nothing is sent to itch.io: the files stay the run's artifacts,
@@ -1320,8 +1623,7 @@ only a tag has:
 2. The [advisory scan](SECURITY.md#the-advisory-scan), as `audit.yml` runs it
    every week, on the tagged commit and with an empty registry. A finding that
    `deny.toml` does not list stops the release; settle it, and tag again.
-3. The sums job stops the release if any of the four downloads is missing,
-   as it does until the Linux package is made.
+3. The sums job stops the release if any of the four downloads is missing.
 4. An attestation of build provenance, naming each archive and the sums file by
    its SHA-256. It is made only here, once the scan and the sums have passed,
    because an attestation is public and permanent from the moment it is made,
@@ -1506,17 +1808,18 @@ Before publishing a draft release:
       `deny.toml` lists as accepted has been read, since each is something the
       release ships with; see [SECURITY.md](SECURITY.md#the-advisory-scan).
 - [ ] Every file in the draft was made by that run, which builds each native
-      executable with `scripts/build_native.py`, the macOS application and its
-      zip with `scripts/package_macos.py`, and `dist/` with
-      `scripts/build-web.sh`; none was added by hand.
+      executable with `scripts/build_native.py`, the Linux one inside
+      `scripts/build-linux-release.sh`, the macOS application and its zip with
+      `scripts/package_macos.py`, and `dist/` with `scripts/build-web.sh`; none
+      was added by hand.
 - [ ] The run's log shows `scripts/machine_paths.py check` passing on every
-      archive, on the runner that built it, and on the sums file. Its last line
-      counts the archives it opened and names nothing it could not look for, or
-      each thing named has been judged. For a file it refuses or does not open,
-      such as a disk image or an installer, the folder the file was made from
-      passed immediately before it was made, and the release notes say that the
-      file itself was not read (see
-      [Checking what is published](#checking-what-is-published)).
+      archive where it was built - on its runner, or for the Linux download in
+      its container - and on the sums file. Its last line counts the archives it
+      opened and names nothing it could not look for, or each thing named has
+      been judged. For a file it refuses or does not open, such as a disk image
+      or an installer, the folder the file was made from passed immediately
+      before it was made, and the release notes say that the file itself was not
+      read (see [Checking what is published](#checking-what-is-published)).
 - [ ] Every package holds `THIRD-PARTY-NOTICES.txt` beside `LICENSE`, and it is
       the tagged commit's file byte for byte, which the run's sums job checks.
       If a package ships anything beside the executable that the file does not
@@ -1525,9 +1828,10 @@ Before publishing a draft release:
 - [ ] Each native executable (on macOS, the `.app`), moved alone to an empty
       folder and started from another one, reaches Home and plays its sounds.
 - [ ] Each platform shows the game's icon where it has one to show: the
-      browser tab, the window on Windows and under X11, the `.app` in the
-      Finder and the Dock, and, once packaging stores them, the `.exe` and
-      a Linux desktop entry (see [Icons](#icons)).
+      browser tab, the window on Windows and under X11, the `.app` in the Finder
+      and the Dock, a Linux desktop's list of applications and the window under
+      Wayland once `install-desktop-entry.sh` has run, and, once packaging
+      stores it, the `.exe` in Explorer (see [Icons](#icons)).
 - [ ] Home, Settings, Match, Replay Library, and Replay Viewer work on each OS.
 - [ ] Keyboard and two-controller behavior are tested where supported.
 - [ ] Native settings and Replays survive restart; corrupt data fails safely.
@@ -1544,6 +1848,11 @@ Before publishing a draft release:
       unverified, not as damaged, and it starts after Open Anyway in System
       Settings > Privacy & Security (see
       [The macOS application](#the-macos-application)).
+- [ ] The Linux archive, extracted as a player would on the oldest and the
+      newest distribution it is meant for, has every library `ldd` lists
+      found, reaches Home, and installs a desktop entry that
+      `desktop-file-validate` passes (see
+      [The Linux archive](#the-linux-archive)).
 - [ ] Each file in the draft matches its line in the sums file, and
       `gh attestation verify` passes on each, held to the release workflow, the
       tag and GitHub's own runners, as
