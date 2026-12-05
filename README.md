@@ -263,7 +263,7 @@ compiles only the core - no rendering, windowing, audio, or storage backend.
 | `src/app/` | Window setup, plugin composition, screen state, and system order | `client` |
 | `src/gameplay/` | Wraps `MatchState` in a Bevy resource: countdown, semantic actions, holds, recording | `client` |
 | `src/input/` | Semantic actions, keyboard bindings, controller assignment, and hysteresis | `client` |
-| `src/platform/` | Host adapters: Settings and Replay storage in native files or browser storage, the wall clock, the asset root, the window's configuration and icon, the sentence saying where Settings are kept, and whether the host asks for reduced motion | `client` |
+| `src/platform/` | Host adapters: Settings and Replay storage in native files or browser storage, the wall clock, the window's configuration and icon, the sentence saying where Settings are kept, and whether the host asks for reduced motion | `client` |
 | `src/diagnostics.rs` | The boundary between subsystem typed errors and what a player sees versus what only a log sees | `client` |
 | `src/replay_library/` | The saved-Replay collection the Library screen browses, its catalog-entry projection, and search/sort | `client` |
 | `src/settings/` | Settings schemas v1-v6, migrations, and atomic persistence | `client` |
