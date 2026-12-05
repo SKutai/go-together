@@ -105,11 +105,11 @@ these scripts on 2026-12-04 held none of their machines' paths either: one
 for `x86_64-pc-windows-gnu`, made on a macOS host with MinGW-w64's tools, and
 one made with Microsoft's tools on GitHub's `windows-2025` runner, with
 the zip it went into (see [The Windows executable](#the-windows-executable)).
-That run was also the first of the parts of the check that exist for Windows -
-either slash, either case, a drive letter - which plant their own cases on
-every run, Windows paths among them (see
-[Checking what is published](#checking-what-is-published)), so it tested both:
-the build by the check, and the check by its cases.
+That run was also the first time the parts of the check that exist for
+Windows - either slash, either case, a drive letter - ran on Windows. The
+check plants its own cases on every run, Windows paths among them (see
+[Checking what is published](#checking-what-is-published)), so that run tested
+both: the build by the check, and the check by its cases.
 
 The stand-ins are modelled on those of Cargo's `trim-paths` profile setting,
 which would do all of this from `Cargo.toml`, with no script. It is not stable
