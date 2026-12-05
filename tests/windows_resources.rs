@@ -1,9 +1,11 @@
-//! The resources the build script gives a Windows executable, read back out
-//! of the object it writes for the linker. The object is made the same way
-//! on every machine, so these tests run wherever the others do, though no
-//! required check builds for Windows: they read it as a linker does, by
-//! its relocations, and then as Windows does, from the root of the
-//! resources' directory down.
+//! The resources the build script gives a Windows executable, read back out of
+//! the object it writes for the linker. The object is made the same way on
+//! every machine, so these tests run wherever the others do, though no required
+//! check builds for Windows: they read it as a linker does, by its relocations,
+//! and then as Windows does, from the root of the resources' directory down,
+//! and they compare it byte for byte with what LLVM's resource compiler and
+//! converter make of a resource script giving the same resources
+//! (`tests/fixtures/windows_resources/README.md`).
 //!
 //! What they cannot show is a linker taking the object, or Windows showing
 //! what it holds. `docs/TESTING.md`, "Icon tests", says how that was seen.
@@ -24,6 +26,45 @@ const DESCRIPTION: Description = Description {
     copyright: "Copyright (c) 2026 SKutai",
 };
 
+/// The icon the fixtures' resource scripts name: the game's icon cut down
+/// to its first two images, so that the objects made from it stay small
+/// and stay the same when the game's icon is drawn again.
+const FIXTURE_ICON: &[u8] = include_bytes!("fixtures/windows_resources/two-images.ico");
+
+/// The description the fixtures' resource scripts give. It is kept apart
+/// from [`DESCRIPTION`], which follows `LICENSE`, so that a change to the
+/// license's copyright line does not mean making the fixtures again.
+const FIXTURE_DESCRIPTION: Description = Description {
+    name: "Go Together",
+    executable: "go-together",
+    copyright: "Copyright (c) 2026 SKutai",
+};
+
+/// What LLVM's `llvm-rc` and `llvm-cvtres` made of the fixtures' resource
+/// scripts, for each machine and for a pre-release.
+const MADE_BY_LLVM: [(&str, &str, &[u8]); 4] = [
+    (
+        "x86_64",
+        "1.0.0",
+        include_bytes!("fixtures/windows_resources/x86_64.obj"),
+    ),
+    (
+        "x86_64",
+        "1.0.0-rc.1",
+        include_bytes!("fixtures/windows_resources/x86_64-pre-release.obj"),
+    ),
+    (
+        "aarch64",
+        "1.0.0",
+        include_bytes!("fixtures/windows_resources/aarch64.obj"),
+    ),
+    (
+        "x86",
+        "1.0.0",
+        include_bytes!("fixtures/windows_resources/x86.obj"),
+    ),
+];
+
 const RT_ICON: u16 = 3;
 const RT_GROUP_ICON: u16 = 14;
 const RT_VERSION: u16 = 16;
@@ -37,18 +78,24 @@ fn u32_at(bytes: &[u8], at: usize) -> u32 {
     u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
 }
 
-/// The object for `arch` and `version`, with the game's icon and
-/// description.
+/// The object for `arch` and `version`, with the game's icon and description.
 fn object_for(arch: &str, version: &str) -> Vec<u8> {
+    object_with(arch, version, ICON, &DESCRIPTION)
+}
+
+/// The object for `arch` and `version`, with `icon` and `description`.
+fn object_with(arch: &str, version: &str, icon: &[u8], description: &Description) -> Vec<u8> {
     let machine = Machine::of(arch).expect("a machine the build knows");
     let version = Version::parse(version).expect("a version the build takes");
-    windows_resources::object(&machine, ICON, &version, &DESCRIPTION).expect("an object")
+    windows_resources::object(&machine, icon, &version, description).expect("an object")
 }
 
 /// What an object holds, as a linker and then Windows read it.
 struct Read {
     /// The file header's machine.
     machine: u16,
+    /// The value of the `@feat.00` symbol.
+    features: u32,
     /// The type of every relocation, which is the machine's.
     relocation_types: Vec<u16>,
     /// Each resource by type, ID and language, in the order the directory
@@ -78,11 +125,19 @@ impl Read {
 /// Reads `object`. A data entry gives its resource's place as an address
 /// that the linker writes from a relocation: here, the value of the symbol
 /// the relocation names, which lies in the data section, plus what the
-/// field already holds.
+/// field already holds. Each resource starts on an eight-byte boundary of
+/// the data, which is where `llvm-cvtres` puts it, and the first symbol is
+/// `@feat.00`, a value rather than a place in a section.
 fn read(object: &[u8]) -> Read {
     assert_eq!(u16_at(object, 2), 2, "two sections");
     assert_eq!(u32_at(object, 4), 0, "no time stamp");
     let symbols_at = u32_at(object, 8) as usize;
+    assert_eq!(&object[symbols_at..symbols_at + 8], b"@feat.00");
+    assert_eq!(
+        u16_at(object, symbols_at + 12),
+        0xffff,
+        "@feat.00 is IMAGE_SYM_ABSOLUTE"
+    );
     let section = |number: usize| {
         let header = 20 + 40 * number;
         let size = u32_at(object, header + 16) as usize;
@@ -125,6 +180,7 @@ fn read(object: &[u8]) -> Read {
                 assert!(data_entry.is_none(), "a language leads to a data entry");
                 let entry = u32_at(directory, language_table + 20) as usize;
                 let start = places[&entry];
+                assert_eq!(start % 8, 0, "resource {kind} {id} is aligned");
                 let length = u32_at(directory, entry + 4) as usize;
                 resources.push(((kind, id, language), data[start..start + length].to_vec()));
             }
@@ -137,15 +193,16 @@ fn read(object: &[u8]) -> Read {
     );
     Read {
         machine: u16_at(object, 0),
+        features: u32_at(object, symbols_at + 8),
         relocation_types,
         resources,
     }
 }
 
 /// The entries of the directory's table at `at`, each an ID and the table it
-/// leads to, or `None` where it leads to a data entry. They are listed by
-/// ID alone, none by name, in ascending order, which is the order the
-/// loader searches them in.
+/// leads to, or `None` where it leads to a data entry. They are listed by ID
+/// alone, none by name, in ascending order, which is the order the loader
+/// searches them in.
 fn table(directory: &[u8], at: usize) -> Vec<(u16, Option<usize>)> {
     assert_eq!(u16_at(directory, at + 12), 0, "no entry by name");
     let entries: Vec<(u16, Option<usize>)> = (0..usize::from(u16_at(directory, at + 14)))
@@ -205,7 +262,9 @@ impl Block<'_> {
 
 /// Reads the block that `bytes` begins with, which ends where its length
 /// says. Its key and its value start on four-byte boundaries, as each child
-/// does; a value of text is measured in UTF-16 units.
+/// does; a value of text is measured in UTF-16 units. The length takes in
+/// the padding before each child and none after the block's last byte, as
+/// `VS_VERSIONINFO`'s documentation says.
 fn block(bytes: &[u8]) -> Block<'_> {
     let length = usize::from(u16_at(bytes, 0));
     let value_length = usize::from(u16_at(bytes, 2));
@@ -220,6 +279,7 @@ fn block(bytes: &[u8]) -> Block<'_> {
         key.push(u16_at(bytes, at));
         at += 2;
     }
+    let key = String::from_utf16(&key).expect("a UTF-16 key");
     at = (at + 2).next_multiple_of(4);
     let value_bytes = if is_text {
         2 * value_length
@@ -229,17 +289,16 @@ fn block(bytes: &[u8]) -> Block<'_> {
     let value = &bytes[at..at + value_bytes];
     at += value_bytes;
     let mut children = Vec::new();
-    loop {
+    while at < length {
         at = at.next_multiple_of(4);
-        if at >= length {
-            break;
-        }
+        assert!(at < length, "{key}'s length takes in padding after it");
         let child = block(&bytes[at..length]);
         at += usize::from(u16_at(&bytes[at..], 0));
         children.push(child);
     }
+    assert_eq!(at, length, "{key} ends where its length says");
     Block {
-        key: String::from_utf16(&key).expect("a UTF-16 key"),
+        key,
         value,
         is_text,
         children,
@@ -266,6 +325,23 @@ fn strings(bytes: &[u8]) -> BTreeMap<String, String> {
         .iter()
         .map(|string| (string.key.clone(), string.text()))
         .collect()
+}
+
+#[test]
+fn the_object_is_byte_for_byte_what_llvms_tools_make_of_a_resource_script() {
+    for (arch, version, made_by_llvm) in MADE_BY_LLVM {
+        let object = object_with(arch, version, FIXTURE_ICON, &FIXTURE_DESCRIPTION);
+        let first_difference = (0..object.len().max(made_by_llvm.len()))
+            .find(|&at| object.get(at) != made_by_llvm.get(at));
+        assert_eq!(
+            first_difference,
+            None,
+            "{arch}, {version}: {} bytes written, {} made by LLVM's tools \
+             (tests/fixtures/windows_resources/README.md)",
+            object.len(),
+            made_by_llvm.len()
+        );
+    }
 }
 
 #[test]
@@ -321,6 +397,7 @@ fn the_version_information_gives_the_version_the_name_and_the_copyright() {
         [0x0001_0000, 0],
         "the product version, 1.0.0.0"
     );
+    assert_eq!(fixed[6], 0x3f, "the mask: each of the six flags is meant");
     assert_eq!(fixed[7], 0, "no flag: not a pre-release");
     assert_eq!(
         fixed[8..10],
@@ -346,6 +423,27 @@ fn the_version_information_gives_the_version_the_name_and_the_copyright() {
         translation.value,
         [0x09, 0x04, 0xb0, 0x04],
         "English (United States), in UTF-16, as the table's key 040904B0 says"
+    );
+}
+
+#[test]
+fn a_block_that_holds_only_blocks_is_marked_as_text() {
+    let (bytes, _) = version_information(&object_for("x86_64", "1.0.0"));
+    let root = block(&bytes);
+    let string_file_info = root.child("StringFileInfo");
+    let var_file_info = root.child("VarFileInfo");
+    for parent in [
+        string_file_info,
+        string_file_info.child("040904B0"),
+        var_file_info,
+    ] {
+        assert!(parent.value.is_empty(), "{} has no value", parent.key);
+        assert!(parent.is_text, "{} is marked as text", parent.key);
+    }
+    assert!(!root.is_text, "VS_FIXEDFILEINFO is bytes");
+    assert!(
+        !var_file_info.child("Translation").is_text,
+        "the translation is bytes"
     );
 }
 
@@ -387,6 +485,7 @@ fn each_machine_gets_its_own_header_and_relocations() {
     ] {
         let read = read(&object_for(arch, "1.0.0"));
         assert_eq!(read.machine, machine, "{arch}");
+        assert_eq!(read.features & 1, 1, "{arch}: safe for /SAFESEH");
         assert_eq!(read.relocation_types.len(), read.resources.len(), "{arch}");
         assert!(
             read.relocation_types.iter().all(|&kind| kind == relocation),

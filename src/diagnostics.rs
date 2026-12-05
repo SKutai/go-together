@@ -27,8 +27,9 @@
 //! wires a subscriber that reaches the browser console on WASM and the
 //! terminal natively, so the same call produces visible output on both.
 //! The one exception is a release build for Windows, which has no console:
-//! there the output is seen only where standard error was sent to a file
-//! (`docs/DISTRIBUTION.md`, "No console window").
+//! there the output is seen only if whatever started the game handed its
+//! standard error somewhere, such as a file (`docs/DISTRIBUTION.md`,
+//! "No console window").
 //!
 //! # What this is not
 //!

@@ -217,9 +217,10 @@ It looks for four things:
   command that does not).
 
 The first two fail wherever they are found. The last two fail this command and
-are noted by the two build scripts, which every contributor and CI run: a
-user name may be an ordinary word (`runner`, on a GitHub runner, is in a
-winit file name), and a build script reads text that nobody here wrote. Two
+are noted by the scripts that build what is published, `scripts/build_native.py`
+and `scripts/build-web.sh`, which every contributor and CI run: a user name may
+be an ordinary word (`runner`, on a GitHub runner, is in a winit file name),
+and those scripts read builds full of text that nobody here has written. Two
 things follow for a maintainer. If your user name is an ordinary word,
 `--name-is-a-word` makes this command note it too; an archive member owned by
 your account fails regardless, since an owner is never a word. And a signed
@@ -235,11 +236,11 @@ whatever this machine is called and wherever it keeps things: its locations
 and names in each form the check claims to find, and beside everything the
 check passes over, the nearest thing it must not. The rest are this machine's
 own locations and names, plainly. Each case is judged by whether the command
-would fail on it - this command, this command with `--name-is-a-word`, and a
-build script - and if one comes out wrong the check stops with "the check
-cannot be trusted". A check that had quietly stopped failing would otherwise
-pass every build it was shown, and CI only ever shows it builds that are meant
-to be clean.
+would fail on it - this command, this command with `--name-is-a-word`, and the
+two scripts that build what is published - and if one comes out wrong the check
+stops with "the check cannot be trusted". A check that had quietly stopped
+failing would otherwise pass every build it was shown, and CI only ever shows it
+builds that are meant to be clean.
 
 Its last line says what it read and looked for, and names anything it could
 not look for. It knows this machine as it is when it runs, so run it where the
@@ -248,7 +249,7 @@ meaning: a path written another way - with JSON's escaped slashes,
 percent-encoded in a URL, or compressed inside a file format it does not open
 - is not found as a path, though the builder's user name in it usually is.
 
-Both build scripts run the check, on what they have just built:
+Both scripts that build what is published run the check on what they have built:
 `scripts/build_native.py` on the executable, and `scripts/build-web.sh` on
 every file in `dist/`, through `scripts/verify_web_build.py`. That script
 then runs the scripts themselves on what they must refuse: itself on a copy
@@ -542,18 +543,20 @@ new file that should have been read as well.
   answered here. The crate's `src/lib.rs` names the descriptions it is
   generated from and is one of the files held to a checksum, so a
   description added upstream stops the script.
-- **Microsoft's C runtime, in the Windows build.** Microsoft's linker adds
-  code of Microsoft's to every program it links: the start-up code always,
-  and, in the release build, the parts of the C runtime the game uses, which
+- **Microsoft's C runtime, in the Windows build.** Microsoft's linker adds code
+  of Microsoft's to every program it links: the start-up code always, and, in
+  the release build, the parts of the C runtime the game uses, which
   [The C runtime](#the-c-runtime) says why the build links in. Microsoft
-  licenses that code with its build tools, and Visual Studio's license terms
-  let a program carry it on conditions that pass to whoever passes the
-  program on. The part says what the code is, that neither the game's
-  license nor any other in the file covers it, and what those conditions
-  are, and points to Microsoft's terms. It was written from the terms of
-  Visual Studio 2026 on 2026-12-04, and rests on no file of a crate, so
-  nothing stops the script when the terms change: read them again when the
-  Windows runner moves to another Visual Studio.
+  licenses that code with the tools it comes with, Visual Studio and the Windows
+  SDK, whose license terms let a program carry it on conditions. The part says
+  what the code is, that neither the game's license nor any other in the file
+  covers it, and which of those conditions pass to whoever receives the game,
+  and points to Microsoft's terms; the conditions that fall on whoever
+  distributes the game are under [The C runtime](#the-c-runtime). It was written
+  from the terms of Visual Studio 2026, read on 2026-12-04, and of the Windows
+  SDK, read on 2026-12-05, and rests on no file of a crate, so nothing stops the
+  script when the terms change: read them again when the Windows runner moves to
+  another Visual Studio or Windows SDK.
 
 ### What the file does not cover
 
@@ -705,14 +708,13 @@ runtime it needs. None of it reaches a build for another target.
 
 ### No console window
 
-`src/main.rs` makes a release build for Windows a program of Windows'
-graphical subsystem (`windows_subsystem = "windows"`) rather than of the
-console's. Started from Explorer, a shortcut or the Start menu, the game opens
-its own window and nothing else, where a console program also gets a console
-window, which stays behind the game for as long as it runs. A debug build
-keeps the console, where its log is wanted while working on the game: the
-attribute is given only when `debug_assertions` is off, and other targets
-ignore it.
+`src/main.rs` makes a release build for Windows a program of Windows' graphical
+subsystem (`windows_subsystem = "windows"`) rather than of the console's.
+Started from Explorer, a shortcut or the Start menu, the game opens its own
+window and nothing else, where a console program also gets a console window,
+which stays behind the game for as long as it runs. A debug build keeps the
+console, where its log is wanted while working on the game: the attribute is
+given only when `debug_assertions` is off, and other targets ignore it.
 
 What a player gives up is the console's text: Bevy's log, warnings included,
 and the message of a panic, all of which go to standard error. A program of
@@ -739,18 +741,19 @@ with one of the commands above.
 ### Icon and version information
 
 Cargo's build script, `build/main.rs`, runs before the game is compiled. For a
-Windows target it writes an object file holding the executable's resources
-into the build's output folder and has Cargo give it to the linker for the
-executable alone, not for the library or the tests; for any other target it
-does nothing. The resources are:
+Windows target it writes an object file holding the executable's resources into
+the build's output folder and has Cargo give it to the linker for the binary
+target alone - the executable, and the test harness Cargo builds from it - not
+for the library or the integration tests; for any other target it does nothing.
+The resources are:
 
 - **The icon:** every image of `icons/go-together.ico`, in the file's order,
   and a group that lists them, from which Windows picks the image for the size
   it draws. Explorer shows it, for the file and for a shortcut to it. The
   running game's taskbar button shows the window's icon instead (see
   [Icons](#icons)).
-- **The version information,** which the Details tab of the file's
-  Properties shows:
+- **The version information,** which the Details tab of the file's Properties
+  shows:
 
   | Field | Value |
   | --- | --- |
@@ -761,104 +764,137 @@ does nothing. The resources are:
   | `OriginalFilename` | `go-together.exe` |
   | `LegalCopyright` | the copyright line of `LICENSE` |
 
-  Windows shows `FileDescription` as the program's name, in Task Manager
-  among other places, so it holds the game's name and not a description. The
-  numeric versions beside the text hold four numbers of up to 65,535 each:
-  the version's three, then 0, since the game has no build number. The
-  Details tab gives the file version from those numbers, 1.0.0.0, and the
-  product version as written. A pre-release keeps its three numbers and is
-  marked as a pre-release, so `1.0.0-rc.1` is 1.0.0.0 with that flag set,
-  and build metadata after a `+` is left out of the numbers. A version with
-  a number above 65,535 stops the build with a message that says so. There
-  is no `CompanyName`. Microsoft's documentation of the resource calls that
-  field required, but Windows runs a program without it and shows it only
-  where it is set; no company publishes the game, and `LegalCopyright` names
-  whose it is. The fields `Comments`, `LegalTrademarks`, `PrivateBuild` and
-  `SpecialBuild` have nothing to say.
+  Windows shows `FileDescription` as the program's name, in Task Manager among
+  other places, so it holds the game's name and not a description. The numeric
+  versions beside the text hold four numbers of up to 65,535 each: the version's
+  three, then 0, since the game has no build number. The Details tab gives the
+  file version from those numbers, 1.0.0.0, and the product version as written.
+  A pre-release keeps its three numbers and is marked as a pre-release, so
+  `1.0.0-rc.1` is 1.0.0.0 with that flag set, and build metadata after a `+` is
+  left out of the numbers. A version with a number above 65,535 stops the build
+  with a message that says so. There is no `CompanyName`. Microsoft's
+  documentation of the resource calls that field required, but Windows runs a
+  program without it and shows it only where it is set; no company publishes the
+  game, and `LegalCopyright` names whose it is. The fields `Comments`,
+  `LegalTrademarks`, `PrivateBuild` and `SpecialBuild` have nothing to say.
 
 No resource compiler runs. `build/windows_resources.rs` writes the object
-itself, in the form that Microsoft's resource converter, `cvtres`, gives it:
-a COFF object whose sections `.rsrc$01` and `.rsrc$02` hold the resources'
-directory and their data. Microsoft's linker merges those into the
-executable's `.rsrc` section, and GNU ld's default linker script does the
-same. The alternatives were Microsoft's `rc.exe`, which the Windows SDK puts
+itself, in the form that a resource converter, Microsoft's `cvtres` or LLVM's
+`llvm-cvtres`, gives it: a COFF object whose sections `.rsrc$01` and `.rsrc$02`
+hold the resources' directory and their data. Microsoft's linker merges those
+into the executable's `.rsrc` section, and GNU ld's default linker script does
+the same. The alternatives were Microsoft's `rc.exe`, which the Windows SDK puts
 on `PATH` only in a developer prompt, MinGW-w64's `windres`, or a crate that
 finds and runs one of them, such as `embed-resource` or `winresource`. Each
 needs a tool found on each machine that builds the game, and a crate adds a
-dependency with its notices. Written directly, the object needs neither, is
-the same bytes wherever it is built, carries no timestamp, and names no path:
-it holds the icon's bytes, not its file name. `tests/windows_resources.rs`
-reads the object back on every host, and
-[docs/TESTING.md](TESTING.md#icon-tests) says how it was compared with what
-those tools make.
+dependency with its notices. Written directly, the object needs neither, is the
+same bytes wherever it is built, carries no timestamp, and names no path: it
+holds the icon's bytes, not its file name. `tests/windows_resources.rs` reads
+the object back on every host, and compares it byte for byte with what `llvm-rc`
+and `llvm-cvtres` make of a resource script giving the same resources;
+[docs/TESTING.md](TESTING.md#icon-tests) says what else it was compared with,
+and what was not.
 
 ### The C runtime
 
-A program built for an `*-windows-msvc` target uses Microsoft's C runtime,
-which Rust links dynamically unless told otherwise. The executable then needs
-`VCRUNTIME140.dll`, which comes with Visual Studio's redistributable package
-and not with Windows, besides the Universal C Runtime, which every Windows
-from 10 on has. A player who never installed that package would be told that
-the DLL was not found, and get no game. So `scripts/build_native.py` links
-the runtime into the executable for such a target, with
-`-Ctarget-feature=+crt-static`. Cargo ignores `rustflags` from a
-configuration file once the script has set its own (see
-[Paths of the build machine](#paths-of-the-build-machine)), so the script
+A program built for an `*-windows-msvc` target uses Microsoft's C runtime, which
+Rust links dynamically unless told otherwise. The executable then needs
+`VCRUNTIME140.dll`, which comes with Visual Studio's redistributable package and
+not with Windows, besides the Universal C Runtime, which every Windows from 10
+on has. A player who never installed that package would be told that the DLL was
+not found, and get no game. So `scripts/build_native.py` links the runtime into
+the executable for such a target, with `-Ctarget-feature=+crt-static`. Cargo
+ignores `rustflags` from a configuration file once the script has set its own
+(see [Paths of the build machine](#paths-of-the-build-machine)), so the script
 adds this one itself. It takes the target from `--target`, from
 `CARGO_BUILD_TARGET` or, failing both, from the host, and it refuses to build
-for an MSVC target and another at once, since the flag would reach both. A
-plain `cargo build --release` on Windows still links the runtime dynamically.
+for an MSVC target and another at once, since the flag would reach both. A plain
+`cargo build --release` on Windows still links the runtime dynamically.
 
 Microsoft advises against linking the runtime into a program, because the
-runtime's fixes then reach the program only when it is built again; a
-download of the game is built again for each release. The one crate that
-compiles C code for Windows, `blake3`, does it through the `cc` crate, which
-compiles for the linked-in runtime when the flag is set, as every object in
-the executable has to.
+runtime's fixes then reach the program only when it is built again; a download
+of the game is built again for each release. The one crate that compiles C code
+for Windows, `blake3`, does it through the `cc` crate, which compiles for the
+linked-in runtime when the flag is set, as every object in the executable has
+to.
 
-The runtime that is linked in is Microsoft's code, under Microsoft's license
-terms for its build tools, and those set conditions for a program that
-carries it: part 6 of `THIRD-PARTY-NOTICES.txt` says what they are. They were
-read on 2026-12-04, in the terms of Visual Studio 2026, which GitHub's
-`windows-2025` runner has; read them again when the runner that builds the
-Windows download moves to another Visual Studio, and correct part 6 if they
-have changed.
+The runtime that is linked in is Microsoft's code, under the license terms of
+the tools it comes with: the Visual C++ runtime, and the start-up code that
+every program linked with Microsoft's tools carries, come with Visual Studio,
+and the Universal C Runtime's static library, `libucrt.lib`, comes with the
+Windows SDK. Both sets of terms let a program carry what they call
+"Distributable Code", on conditions. The Windows SDK's list of it names the
+Universal C Runtime's static libraries, to be distributed only as built into a
+program. Visual Studio's names the runtime's DLLs and not its static libraries;
+Microsoft documents linking the runtime in as one way of deploying a program,
+and part 6 of `THIRD-PARTY-NOTICES.txt` takes what is linked in to be
+Distributable Code, the stricter reading.
+
+Two of the conditions pass to whoever receives the game, and part 6 states them:
+whoever distributes the game must require those who pass it on, and those who
+use it, to agree to terms that protect Microsoft's code at least as much as
+Microsoft's own terms do, and may not use Microsoft's trademarks in the game's
+name or so as to suggest that Microsoft made or endorses it. The others fall on
+whoever distributes the game, and no notice can meet them:
+
+- Both sets of terms ask that the program add significant primary functionality
+  to Microsoft's code, and forbid putting that code under a license that would
+  require it to be disclosed in source form, or let others modify it.
+- Both ask whoever distributes the program to indemnify, defend and hold
+  Microsoft harmless from any claims, including attorneys' fees, related to its
+  distribution or use. Visual Studio's terms leave out a claim based solely on
+  Microsoft's code; the Windows SDK's do not.
+- Visual Studio's terms forbid distributing its unreleased components, or a
+  program developed with its preview releases or that depends on such
+  components.
+- The Windows SDK's terms ask that the program display a valid copyright notice
+  of its own, and that a static library be distributed only as the result of
+  linking it into the program, and they forbid distributing the code to run on a
+  platform other than Microsoft's operating system, or in a malicious, deceptive
+  or unlawful program.
+
+Visual Studio's terms were read on 2026-12-04, in the version for Visual Studio
+Enterprise 2026, which GitHub's `windows-2025` runner has, with the list of
+Distributable Code they point to. The Windows SDK's were read on 2026-12-05 in
+the text Microsoft publishes on its Learn site, the terms of the Windows SDK for
+Windows 10, with their list; the runner has version 10.0.26100 of the SDK, and
+the copy of the terms that version installs was not read. Read both again when
+the runner that builds the Windows download moves to another Visual Studio or
+Windows SDK, and correct this section and part 6 if they have changed.
 
 A build for `x86_64-pc-windows-gnu`, made with MinGW-w64's tools rather than
-Microsoft's, links MinGW-w64's runtime instead, and the script adds no flag
-for it. One built on 2026-12-04, on a macOS host with Homebrew's MinGW-w64,
-needed no DLL that Windows lacks: its C runtime was the Universal C Runtime,
-which that MinGW-w64 builds against, and nothing of GCC's or MinGW-w64's own
-was left to a DLL of theirs. No package is built for that target, and
-part 6 does not speak of it (see
-[What the file does not cover](#what-the-file-does-not-cover)).
+Microsoft's, links MinGW-w64's runtime instead, and the script adds no flag for
+it. One built on 2026-12-04, on a macOS host with Homebrew's MinGW-w64, needed
+no DLL that Windows lacks: its C runtime was the Universal C Runtime, which that
+MinGW-w64 builds against, and nothing of GCC's or MinGW-w64's own was left to a
+DLL of theirs. No package is built for that target, and part 6 does not speak of
+it (see [What the file does not cover](#what-the-file-does-not-cover)).
 
 ### What has been seen, and what has not
 
-Built with Microsoft's tools on GitHub's `windows-2025` runner on
-2026-12-04, before the attribute and the flag were added, the executable
-imported `VCRUNTIME140.dll` and six of the Universal C Runtime's DLLs, and
-its header named the console subsystem: what this section changes, seen
-where the Windows release is built. The path check found nothing of the
-runner in it.
+Built with Microsoft's tools on GitHub's `windows-2025` runner on 2026-12-04,
+before the attribute and the flag were added, the executable imported
+`VCRUNTIME140.dll` and six of the Universal C Runtime's DLLs, and its header
+named the console subsystem: what this section changes, seen where the Windows
+release is built. The path check found nothing of the runner in it.
 
-A build for `x86_64-pc-windows-gnu` with all of it in, made on 2026-12-04
-on a macOS host, was run the same day in the Windows 11 virtual machine
-described under [Icons](#icons). Started from Explorer, it opened its
-window and reached Home, and no console came with it: its process had no
-child process, where `cmd.exe` started the same way had a `conhost.exe`,
-and no console window appeared. Explorer showed its icon, and the Details
-tab the version information above. What a terminal showed of it is under
+A build for `x86_64-pc-windows-gnu` with all of it in, made on 2026-12-04 on a
+macOS host, was run the same day in the Windows 11 virtual machine described
+under [Icons](#icons). Started from Explorer, it opened its window and reached
+Home, and no console came with it: its process had no child process, where
+`cmd.exe` started the same way had a `conhost.exe`, and no console window
+appeared. Explorer showed its icon, and the Details tab the version information
+above. What a terminal showed of it is under
 [No console window](#no-console-window).
 
-No build with all of this in it has yet been made with Microsoft's tools.
-The first, on that runner, is the first to show that Microsoft's linker
-takes the resources as GNU ld does and links the runtime in. What it should
-then show is on the [release checklist](#release-testing-checklist):
-`dumpbin /dependents` naming no `VCRUNTIME140.dll`, `dumpbin /headers`
-naming the Windows GUI subsystem, the Details tab giving the tag's version
-as the product version, and the path check passing on an executable that
-now holds Microsoft's runtime as well.
+No build with all of this in it has yet been made with Microsoft's tools. The
+first, on that runner, is the first to show that Microsoft's linker takes the
+resources as GNU ld does and links the runtime in. What it should then show is
+on the [release checklist](#release-testing-checklist): `dumpbin /dependents`
+naming no `VCRUNTIME140.dll`, `dumpbin /headers` naming the Windows GUI
+subsystem, the Details tab giving the tag's version as the product version, and
+the path check passing on an executable that now holds Microsoft's runtime as
+well.
 
 ## Icons
 
@@ -892,9 +928,9 @@ that fits is that the taskbar asks a window for its icon once and gives up
 on one that is slow to answer. What it shows then is Windows' default icon,
 not the executable's: on 2026-12-04, with the icon stored in the executable
 as well, a trial build that set it only once showed the default on five
-runs of six while that machine was slowed far below its usual pace, and
-the game's icon on every run once it was not. `app::window`'s
-documentation has the account.
+runs of six while that machine was slowed far below its usual pace, and the
+game's icon on every run once it was not. `app::window`'s documentation has
+the account.
 Under X11 it is one 64-pixel image that each panel and switcher scales: on
 2026-12-01, under Xvfb in an Ubuntu 24.04 container, the game's window
 carried a 64 by 64 `_NET_WM_ICON` whose pixels were the compiled-in

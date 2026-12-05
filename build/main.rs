@@ -1,6 +1,6 @@
-//! The build script. When the game is built for Windows it gives the
-//! executable its icon and its version information, as resources; for every
-//! other target it does nothing. `windows_resources` writes them, and
+//! The build script. When the game is built for Windows it gives the executable
+//! its icon and its version information, as resources; for every other target
+//! it does nothing. `windows_resources` writes them, and
 //! `docs/DISTRIBUTION.md`, "The Windows executable", describes them.
 
 mod windows_resources;
@@ -11,8 +11,8 @@ use std::path::Path;
 
 use windows_resources::{Description, Machine, Version};
 
-/// The icon the executable shows in Explorer, the Start menu and on the
-/// taskbar.
+/// The icon the executable shows for itself: in Explorer, on a shortcut, in
+/// the Start menu and on a pinned taskbar button.
 const ICON: &str = "icons/go-together.ico";
 
 /// The file whose copyright line the version information repeats.
@@ -26,10 +26,11 @@ const NAME: &str = "Go Together";
 const EXECUTABLE: &str = "go-together";
 
 fn main() {
-    // On every target, so that this runs again only when one of these
-    // changes: a build script that names nothing to watch runs again after
-    // any change to the package, a document included, and the crate is then
-    // compiled again too.
+    // On every target, so that this runs again only when one of these changes,
+    // or the package's version, which gives the build a directory of its own: a
+    // build script that names nothing to watch runs again after any change to
+    // the package, a document included, and the crate is then compiled again
+    // too.
     println!("cargo::rerun-if-changed=build");
     println!("cargo::rerun-if-changed={ICON}");
     println!("cargo::rerun-if-changed={LICENSE}");
@@ -64,8 +65,10 @@ fn give_the_executable_its_resources() -> Result<(), String> {
     let path = Path::new(&output).join("resources.o");
     fs::write(&path, object)
         .map_err(|error| format!("cannot write {}: {error}", path.display()))?;
-    // Only the executable is given the object. A library has no resources,
-    // and the tests do not need them.
+    // Only the binary target is given the object: the executable, and the
+    // test harness Cargo builds from the same source when it tests the
+    // binary. A library has no resources, and the integration tests do not
+    // need them.
     println!("cargo::rustc-link-arg-bins={}", path.display());
     Ok(())
 }

@@ -8,8 +8,8 @@ repository = "https://github.com/SKutai/go-together"
 readme = "README.md"
 publish = false
 # Gives the executable its icon and version information when it is built for
-# Windows, and does nothing for any other target. See "The Windows
-# executable" in docs/DISTRIBUTION.md.
+# Windows, and does nothing for any other target. See "The Windows executable"
+# in docs/DISTRIBUTION.md.
 build = "build/main.rs"
 
 [lib]

@@ -8,17 +8,19 @@
 //! draws. Its **version information** is what the Details tab of the file's
 //! Properties shows: the version in fields of four numbers, and text.
 //!
-//! The usual way to make them is a resource script, compiled by the
-//! toolchain's resource compiler: Microsoft's `rc.exe`, whose output the
-//! MSVC linker converts to an object with its `cvtres`, or binutils'
-//! `windres` for the GNU toolchain. [`object`] writes, from the same inputs,
-//! the object that `cvtres` hands the MSVC linker: the resources' directory
-//! in a section named `.rsrc$01`, the resources themselves in `.rsrc$02`,
-//! and a relocation for each entry of the directory, which the linker fills
-//! in with where that resource lies in the finished executable. The GNU
-//! linker takes the same object. `docs/DISTRIBUTION.md`, "The Windows
-//! executable", says why the build writes it itself, and `docs/TESTING.md`,
-//! "Icon tests", how it was compared with what those tools make.
+//! The usual way to make them is a resource script, compiled by the toolchain's
+//! resource compiler: Microsoft's `rc.exe`, whose output the MSVC linker
+//! converts to an object with its `cvtres`, or binutils' `windres` for the GNU
+//! toolchain. [`object`] writes, from the same inputs, the kind of object such
+//! a converter hands the linker: the resources' directory in a section named
+//! `.rsrc$01`, the resources themselves in `.rsrc$02`, and a relocation for
+//! each entry of the directory, which the linker fills in with where that
+//! resource lies in the finished executable. The GNU linker takes the same
+//! object. What it writes is byte for byte what LLVM's `llvm-rc` and
+//! `llvm-cvtres` make of a resource script giving the same resources;
+//! Microsoft's own tools were not compared. `docs/DISTRIBUTION.md`, "The
+//! Windows executable", says why the build writes it itself, and
+//! `docs/TESTING.md`, "Icon tests", how it was compared and with what.
 //!
 //! The formats are Microsoft's: the resource section and COFF objects in
 //! its specification of the PE format, and `VS_VERSIONINFO` in the
@@ -33,23 +35,23 @@ const RT_VERSION: u16 = 16;
 /// language of the game's text.
 const LANGUAGE: u16 = 0x0409;
 
-/// The code page the version information's text is declared in: 1200,
-/// UTF-16, the encoding it is written in.
+/// The code page the version information's text is declared in: 1200, UTF-16,
+/// the encoding it is written in.
 const CODE_PAGE: u16 = 1200;
 
 /// The `Characteristics` of both sections: initialised data that is read
 /// and never written or run.
 const SECTION_CHARACTERISTICS: u32 = 0x4000_0040;
 
-/// What `cvtres` writes as the file header's `Characteristics`,
+/// What `llvm-cvtres` writes as the file header's `Characteristics`,
 /// `IMAGE_FILE_32BIT_MACHINE`, on every machine. Nothing reads it in an
-/// object; it is kept so that the object is the one `cvtres` makes.
+/// object; it is kept so that the object is the one `llvm-cvtres` makes.
 const FILE_CHARACTERISTICS: u16 = 0x0100;
 
-/// The value of the `@feat.00` symbol, as `cvtres` writes it. Its lowest bit
-/// says the object is safe for a 32-bit x86 executable linked with
-/// `/SAFESEH`, which an object with no code is; without it, such a link
-/// fails. Other machines do not read it.
+/// The value of the `@feat.00` symbol, as `llvm-cvtres` writes it. Its
+/// lowest bit says the object is safe for a 32-bit x86 executable linked
+/// with `/SAFESEH`, which an object with no code is; without it, such a
+/// link fails. Other machines do not read it.
 const FEATURES: u32 = 0x11;
 
 /// The fourth number of the file and product versions, which a version has
@@ -190,9 +192,9 @@ struct Resource {
     bytes: Vec<u8>,
 }
 
-/// One image of an `.ico` file: the part of its entry in the file's
-/// directory that a group repeats (its size, colours, planes, bits per
-/// pixel and length), and its bytes, a bitmap or a PNG.
+/// One image of an `.ico` file: the part of its entry in the file's directory
+/// that a group repeats (its size, colours, planes, bits per pixel and length),
+/// and its bytes, a bitmap or a PNG.
 struct Image<'a> {
     entry: &'a [u8],
     bytes: &'a [u8],
@@ -251,9 +253,9 @@ fn group(images: &[Image]) -> Vec<u8> {
     group
 }
 
-/// The version information: `VS_VERSIONINFO`, holding the version as
-/// numbers, its text in a `StringFileInfo`, and in a `VarFileInfo` the
-/// language and code page that text is in.
+/// The version information: `VS_VERSIONINFO`, holding the version as numbers,
+/// its text in a `StringFileInfo`, and in a `VarFileInfo` the language and code
+/// page that text is in.
 fn version_information(version: &Version, description: &Description) -> Vec<u8> {
     let file_name = format!("{}.exe", description.executable);
     let strings = [
@@ -333,8 +335,8 @@ enum Value<'a> {
 /// type (0 for bytes, 1 for text), its key, its value and its children,
 /// each starting on a four-byte boundary. The length takes in the padding
 /// before each child, and none after the last; a value of text is measured
-/// in UTF-16 units, its terminating zero among them. That is how `rc.exe`
-/// writes it, and what `VS_VERSIONINFO`'s documentation describes.
+/// in UTF-16 units, its terminating zero among them. That is what
+/// `VS_VERSIONINFO`'s documentation describes, and how `llvm-rc` writes it.
 fn block(key: &str, value: Value, children: &[Vec<u8>]) -> Vec<u8> {
     let mut block = vec![0; 6];
     utf16_terminated(&mut block, key);
@@ -392,7 +394,7 @@ struct Sections {
 /// Lays `resources` out in the two sections, in order of type and ID, which
 /// is the order the loader searches a directory's entries in. Each level of
 /// the directory follows the one above it, and the data entries follow the
-/// last, as `cvtres` lays them out.
+/// last, as `llvm-cvtres` lays them out.
 fn sections(resources: &mut [Resource]) -> Sections {
     const TABLE: usize = 16;
     const ENTRY: usize = 8;
@@ -431,8 +433,8 @@ fn sections(resources: &mut [Resource]) -> Sections {
         put_u32(&mut directory, at, u32::from(kind));
         put_u32(&mut directory, at + 4, TO_A_TABLE | offset(id_table));
     }
-    // The IDs: an entry for each resource of the type, leading to its
-    // table of languages.
+    // The IDs: an entry for each resource of the type, leading to its table of
+    // languages.
     let mut resource_index = 0;
     for (&kind, &id_table) in kinds.iter().zip(&id_tables) {
         let count = of_kind(kind).count();
@@ -483,13 +485,13 @@ fn table(directory: &mut [u8], at: usize, count: usize) {
     directory[at + 14..at + 16].copy_from_slice(&count.to_le_bytes());
 }
 
-/// The COFF object holding `sections`, laid out as `cvtres` lays it out:
-/// the file header, the two section headers, the directory, its
-/// relocations, the data, and the symbol table. The symbols are `@feat.00`,
-/// a symbol for each section, and one for each resource's bytes, named
-/// `$R` and its number in six hexadecimal digits, which the relocations
-/// point at. Its time stamp is zero, so that the same inputs make the same
-/// object.
+/// The COFF object holding `sections`, laid out as LLVM's `llvm-cvtres`
+/// lays it out: the file header, the two section headers, the directory,
+/// its relocations, the data from the next eight-byte boundary of the file,
+/// and the symbol table. The symbols are `@feat.00`, a symbol for each
+/// section, and one for each resource's bytes, named `$R` and its number in
+/// six hexadecimal digits, which the relocations point at. Its time stamp
+/// is zero, so that the same inputs make the same object.
 fn coff(machine: &Machine, sections: &Sections) -> Vec<u8> {
     const FILE_HEADER: usize = 20;
     const SECTION_HEADER: usize = 40;
@@ -504,7 +506,7 @@ fn coff(machine: &Machine, sections: &Sections) -> Vec<u8> {
     let relocations = sections.places.len();
     let directory_at = FILE_HEADER + 2 * SECTION_HEADER;
     let relocations_at = directory_at + sections.directory.len();
-    let data_at = relocations_at + RELOCATION * relocations;
+    let data_at = (relocations_at + RELOCATION * relocations).next_multiple_of(8);
     let symbols_at = data_at + sections.data.len();
     let symbols = FIRST_RESOURCE_SYMBOL + relocations;
     let relocations = u16::try_from(relocations).expect("a few resources, not 65535");
@@ -531,6 +533,7 @@ fn coff(machine: &Machine, sections: &Sections) -> Vec<u8> {
         object.extend_from_slice(&offset(FIRST_RESOURCE_SYMBOL + index).to_le_bytes());
         object.extend_from_slice(&machine.image_relative.to_le_bytes());
     }
+    pad(&mut object, 8);
     object.extend_from_slice(&sections.data);
 
     symbol(&mut object, b"@feat.00", FEATURES, ABSOLUTE, 0);
@@ -555,7 +558,7 @@ fn coff(machine: &Machine, sections: &Sections) -> Vec<u8> {
         symbol(&mut object, &name, data, 2, 0);
     }
     // The string table, which no name here is long enough to need: four
-    // zero bytes, as the converter writes it.
+    // zero bytes, as `llvm-cvtres` writes it.
     object.extend_from_slice(&[0; 4]);
     object
 }
