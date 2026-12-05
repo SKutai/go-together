@@ -1,6 +1,6 @@
 [package]
 name = "go-together"
-version = "1.0.0"
+version = "1.0.0-rc.1"
 edition = "2024"
 description = "A local two-player simultaneous-move Go variant built with Bevy"
 license = "MIT"
