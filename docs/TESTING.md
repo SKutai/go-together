@@ -778,17 +778,20 @@ bytes without modifying the repository.
 The icon files are rendered ahead of time and committed, so their tests are
 about the files agreeing with each other, not about drawing.
 
-`tools/render_icons.py --check` holds every rendered file to
-`icons/go-together.svg` by a manifest of checksums, makes again everything
-that is made from a PNG and compares it, and refuses a PNG that carries
-anything but its picture. It cannot render again and compare, as the audio
-check regenerates and compares, because a renderer's output differs between
-machines. So that it cannot quietly stop failing, it ends each run by
-planting ten faults in a copy of the files, each of which it must report:
-a changed source, a missing, an added and a changed file, a line of the
-manifest reworded by hand, and five changes made with the manifest written
-again to hide them. Beside them stand two copies it must pass: the files as
-they are, and the same with a file manager's own dotfile left in a folder.
+`tools/render_icons.py --check` holds `icons/go-together.svg` and every rendered
+file to the checksums a manifest recorded, makes again everything that is made
+from a PNG and compares it, refuses an `.icns` that holds two different images
+of one size, and refuses a PNG that carries anything but its picture. It cannot
+render again and compare, as the audio check regenerates and compares, because a
+renderer's output differs between machines. A manifest written again without
+rendering therefore lets a changed SVG through, and a hand edit to an image held
+in one place only; the script's own documentation lists what it does not hold.
+So that it cannot quietly stop failing, it ends each run by planting ten faults
+in a copy of the files, each of which it must report: a changed source, a
+missing, an added and a changed file, a line of the manifest reworded by hand,
+and five changes made with the manifest written again to hide them. Beside them
+stand two copies it must pass: the files as they are, and the same with a file
+manager's own dotfile left in a folder.
 
 `platform::window_icon`'s tests read the pixels compiled into the game for
 its window's icon: each image is the length its size says and one winit
@@ -1036,10 +1039,11 @@ to find wordings that kept both paragraphs at four lines, and the probe
 then confirmed it. It is a guide, not a substitute: the tests above are
 what say a page fits, and the probe is what measures how much room it
 leaves. In one column `bevy_ui` wraps the page, and breaks a line after a
-hyphen as `textwrap` does by default: at 1040x900 Shared Controller Actions
-wraps `mid-match` and takes 24 lines, where a wrap at spaces alone counts
-25. In two columns the game wraps the page itself, at spaces alone but
-otherwise the same greedy way (`ui::text_metrics::wrap_lines`), at a column's
+hyphen as `textwrap` does by default: at 1040x900 Shared Controller
+Actions breaks `mid-match` after its hyphen, where a wrap at spaces alone
+would carry the whole word to the next line, and takes 24 lines. In two
+columns the game wraps the page itself, at spaces alone but otherwise the
+same greedy way (`ui::text_metrics::wrap_lines`), at a column's
 characters, so `textwrap` at 43 (with `break_on_hyphens=False`) predicts a
 page's lines at the minimum, and `geometry::split_page` says where they
 divide between the columns. The two-column test compares those counts, not
@@ -1744,7 +1748,7 @@ an image twice the size. The game ran with an empty `HOME` and with `TZ=UTC`,
 because a Replay's date is drawn in the machine's time zone.
 
 Enter on Home starts the Match, with Black's cursor on (7,4) and White's on
-(1,4), counting columns and then rows from the bottom-left corner. Each
+(1,4), counting columns and then rows from (0,0) at the bottom-left corner. Each
 line below gives Black's point and then White's:
 
 ```text
