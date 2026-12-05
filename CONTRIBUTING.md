@@ -58,9 +58,12 @@ behavior unless the pull request explicitly proposes a design change.
 A pull request is the only way a change reaches `main`; nobody pushes to it
 directly, the owner included. Yours can be merged once both CI jobs have
 passed on it and its branch is up to date with `main`, so bring `main` into
-the branch again if it has moved on since you started. On your first pull
-request here the jobs do not start until the owner has approved the run, so
-two checks that sit waiting are expected and say nothing about your change.
+the branch again if it has moved on since you started. GitHub counts everyone
+but the repository's owner and its members as an external contributor, and no
+job runs on an external contributor's pull request here until the owner has
+approved its runs, each time they push: every pull request builds the game's
+four downloads, which anyone signed in to GitHub can fetch from its run for
+14 days. So checks that wait for approval say nothing about your change.
 Do not mark a commit `[skip ci]`, even one that touches documents alone: a
 pull request whose newest commit skips CI has no passing jobs and cannot be
 merged. The owner merges it once it has been read, with a merge commit and

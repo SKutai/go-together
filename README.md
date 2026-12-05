@@ -287,7 +287,7 @@ compiles only the core - no rendering, windowing, audio, or storage backend.
 | `THIRD-PARTY-NOTICES.txt` | The notices of everything in a build that the game's own license does not cover; generated, and shipped beside `LICENSE` | - |
 | `tools/generate_notices.py` | Writes `THIRD-PARTY-NOTICES.txt` from the crates of the builds, and holds it to them in `--check` mode | - |
 | `tools/notices/` | What the notices script reads besides the crates, `about.toml` and `deny.toml`: `notices.toml`, every decision about a crate's text with its reason, and the texts kept beside it | - |
-| `about.toml`, `deny.toml` | The targets the builds are made for and the licenses allowed, as `cargo-about` and `cargo deny` read them, which the two must agree on; `deny.toml` also holds the sources allowed and what the weekly advisory scan reports | - |
+| `about.toml`, `deny.toml` | The targets the builds are made for and the licenses allowed, as `cargo-about` and `cargo deny` read them, which the two must agree on; `deny.toml` also holds the sources allowed and what the advisory scan reports, weekly and on every release tag | - |
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the headless/client
 boundary, plugin composition, state flow, dependency direction, and safe
