@@ -62,17 +62,26 @@ ICON = REPOSITORY / "icons" / "go-together.icns"
 DOCUMENTS = (REPOSITORY / "LICENSE", REPOSITORY / "THIRD-PARTY-NOTICES.txt")
 CATEGORY = "public.app-category.board-games"
 
-# The oldest macOS the download runs on. Both halves are built for it, which
-# is what each records as its minimum, and Info.plist states it. It is the
-# oldest macOS an Apple silicon Mac runs, so the arm64 half cannot record
+# The oldest macOS the download is built for. Both halves are built for it,
+# which is what each records as its minimum, and Info.plist states it. It is
+# the oldest macOS an Apple silicon Mac runs, so the arm64 half cannot record
 # less, and the Intel half is held to the same so that one version is true
 # of the whole bundle. `docs/DISTRIBUTION.md` has the reasoning.
 MINIMUM_MACOS = "11.0"
 
+# The package whose binary the bundle holds.
+PACKAGE = "go-together"
+
 # Each half of the universal executable: lipo's name for its architecture,
 # and the Rust target that builds it.
 HALVES = (("arm64", "aarch64-apple-darwin"), ("x86_64", "x86_64-apple-darwin"))
-TOOLS = ("codesign", "ditto", "lipo", "plutil", "vtool")
+
+# The tools the script runs. lipo and vtool come with the Xcode command-line
+# tools, and `/usr/bin` holds a stand-in for each whether or not those are
+# installed, so they are looked for with `xcrun --find`. The others are part
+# of macOS.
+DEVELOPER_TOOLS = ("lipo", "vtool")
+SYSTEM_TOOLS = ("codesign", "ditto", "plutil")
 
 # A version as Cargo allows it: three numbers, then perhaps a pre-release
 # and build metadata.
@@ -85,10 +94,11 @@ EXECUTABLE_MODE = 0o755
 FILE_MODE = 0o644
 
 # The times a zip can give its members, in seconds since 1970: none before
-# 1980, which its own field cannot hold, and none from 2106 on, which the
-# extended-timestamp field cannot.
+# 1980, which its own field cannot hold, and none from 03:14:08 UTC on
+# 19 January 2038, since the extended-timestamp field holds a signed 32-bit
+# count of seconds.
 EARLIEST_TIME = 315532800
-LATEST_TIME = 2**32
+LATEST_TIME = 2**31
 
 
 class Failure(Exception):
@@ -114,12 +124,17 @@ def run(command: list, cwd: Path | None = None) -> subprocess.CompletedProcess:
 def check_host() -> None:
     if sys.platform != "darwin":
         raise Failure("the macOS application can only be made on macOS")
-    missing = [tool for tool in TOOLS if shutil.which(tool) is None]
+    missing = [tool for tool in SYSTEM_TOOLS if shutil.which(tool) is None]
     if missing:
-        raise Failure(
-            f"{', '.join(missing)} not found: install the Xcode command-line tools "
-            "(xcode-select --install)"
-        )
+        raise Failure(f"{', '.join(missing)} not found, though macOS comes with them")
+    for tool in DEVELOPER_TOOLS:
+        try:
+            run(["xcrun", "--find", tool])
+        except Failure as failure:
+            raise Failure(
+                f"{tool} not found: install the Xcode command-line tools "
+                f"(xcode-select --install). {failure}"
+            ) from failure
     rustc = os.environ.get("RUSTC", "rustc")
     for _, target in HALVES:
         # Asked from the checkout, so that rust-toolchain.toml chooses the
@@ -138,7 +153,7 @@ def read_package() -> tuple:
     metadata, why = machine_paths.cargo_metadata()
     if metadata is None:
         raise Failure(f"cannot read the package from Cargo.toml, since {why}")
-    packages = [package for package in metadata["packages"] if package["name"] == "go-together"]
+    packages = [package for package in metadata["packages"] if package["name"] == PACKAGE]
     binaries = [
         target["name"]
         for package in packages
@@ -146,7 +161,7 @@ def read_package() -> tuple:
         if "bin" in target["kind"]
     ]
     if len(packages) != 1 or len(binaries) != 1:
-        raise Failure("Cargo.toml does not describe one package `go-together` with one binary")
+        raise Failure(f"Cargo.toml does not describe one package `{PACKAGE}` with one binary")
     return packages[0]["version"], binaries[0], Path(metadata["target_directory"])
 
 
@@ -194,13 +209,17 @@ def info_plist(version: str) -> dict:
         "CFBundleVersion": numbers,
         "LSApplicationCategoryType": CATEGORY,
         "LSMinimumSystemVersion": MINIMUM_MACOS,
+        "LSSupportsGameMode": False,
         "NSHighResolutionCapable": True,
         "NSHumanReadableCopyright": copyright_line(),
     }
 
 
-def build(target: str, binary: str, build_directory: Path) -> Path:
+def build(architecture: str, target: str, binary: str, build_directory: Path) -> Path:
     """Build one half with `scripts/build_native.py`, and return where Cargo put it."""
+    executable = build_directory / target / "release" / binary
+    if executable.is_file():
+        clear_other_build(architecture, target, executable)
     say(f"building {target} for macOS {MINIMUM_MACOS} and later")
     environment = dict(os.environ, MACOSX_DEPLOYMENT_TARGET=MINIMUM_MACOS)
     status = subprocess.call(
@@ -210,21 +229,73 @@ def build(target: str, binary: str, build_directory: Path) -> Path:
     )
     if status != 0:
         raise Failure(f"scripts/build_native.py --target {target} failed ({status})")
-    executable = build_directory / target / "release" / binary
     if not executable.is_file():
         raise Failure(f"the build reported success and left no executable at {executable}")
     return executable
 
 
-def recorded_minimum(executable: Path, architecture: str) -> str:
-    """Return the oldest macOS that one architecture of an executable records."""
-    shown = run(["vtool", "-arch", architecture, "-show-build", str(executable)]).stdout
-    fields = dict(
-        line.split(None, 1) for line in shown.splitlines() if len(line.split(None, 1)) == 2
+def clear_other_build(architecture: str, target: str, executable: Path) -> None:
+    """Make Cargo build a half again if the build it would reuse is for an older macOS.
+
+    Cargo does not build again when only `MACOSX_DEPLOYMENT_TARGET` changes,
+    so a half built earlier for another macOS would otherwise be reused as it
+    is: `scripts/build_native.py --target x86_64-apple-darwin` builds that
+    half for macOS 10.12, Rust's default for the target. The oldest macOS is
+    written when the executable is linked, so for an older one it is enough
+    to remove the game's own crate, since what the other crates were compiled
+    for runs on a later macOS too. A build for a later macOS, or one whose
+    macOS cannot be read, may hold crates compiled for a macOS later than
+    this download's, and the script stops rather than remove all of it.
+    """
+    try:
+        recorded = recorded_minimum(executable, architecture)
+    except Failure:
+        recorded = None
+    if recorded == MINIMUM_MACOS:
+        return
+    if recorded is None or not is_older(recorded, MINIMUM_MACOS):
+        found = f"macOS {recorded}" if recorded else "a macOS that vtool cannot read"
+        raise Failure(
+            f"the {target} build in Cargo's build directory is for {found}, and may hold "
+            f"crates compiled for a macOS later than {MINIMUM_MACOS}: run `cargo clean`, "
+            "then this script again"
+        )
+    say(f"the {target} build here is for macOS {recorded}: building the game's crate again")
+    run(
+        ["cargo", "clean", "--locked", "--release", "--target", target, "--package", PACKAGE],
+        cwd=REPOSITORY,
     )
-    if fields.get("platform") != "MACOS" or "minos" not in fields:
-        raise Failure(f"the {architecture} half records no macOS build version: {shown.strip()}")
-    return fields["minos"].strip()
+
+
+def is_older(version: str, than: str) -> bool:
+    """Whether one macOS version, such as 10.12, is older than another, such as 11.0."""
+    try:
+        return tuple(map(int, version.split("."))) < tuple(map(int, than.split(".")))
+    except ValueError:
+        return False
+
+
+def recorded_minimum(executable: Path, architecture: str) -> str | None:
+    """Return the oldest macOS that one architecture of an executable records.
+
+    The linker records it in `LC_BUILD_VERSION`, as `minos`, for macOS 10.14
+    and later, and in `LC_VERSION_MIN_MACOSX`, as `version`, for an older
+    one. None if the executable records neither.
+    """
+    shown = run(["vtool", "-arch", architecture, "-show-build", str(executable)]).stdout
+    for command in re.split(r"^Load command \d+$", shown, flags=re.MULTILINE)[1:]:
+        fields = {}
+        for line in command.splitlines():
+            parts = line.split(None, 1)
+            if len(parts) == 2:
+                # The first of each name, since a tool listed after the
+                # build version has a `version` of its own.
+                fields.setdefault(parts[0], parts[1].strip())
+        if fields.get("cmd") == "LC_BUILD_VERSION" and fields.get("platform") == "MACOS":
+            return fields.get("minos")
+        if fields.get("cmd") == "LC_VERSION_MIN_MACOSX":
+            return fields.get("version")
+    return None
 
 
 def join(halves: dict, universal: Path) -> None:
@@ -240,10 +311,10 @@ def join(halves: dict, universal: Path) -> None:
     for architecture in halves:
         minimum = recorded_minimum(universal, architecture)
         if minimum != MINIMUM_MACOS:
+            found = f"macOS {minimum}" if minimum else "no macOS"
             raise Failure(
-                f"the {architecture} half records macOS {minimum} as its oldest where "
-                f"{MINIMUM_MACOS} was asked for: a build left by an earlier run with "
-                "another MACOSX_DEPLOYMENT_TARGET, perhaps (`cargo clean` and run again)"
+                f"the {architecture} half records {found} as its oldest where "
+                f"{MINIMUM_MACOS} was asked for"
             )
 
 
@@ -283,7 +354,9 @@ def archive_time() -> int:
 
     One time, so that the zip's bytes depend on what it holds and not on when
     it was made: `SOURCE_DATE_EPOCH` if it is set, as reproducible builds
-    agree, and otherwise the time of the commit the bundle was built from.
+    agree, and otherwise the time of the checkout's HEAD commit, which is the
+    commit the bundle was built from unless the checkout holds changes not
+    yet committed.
     """
     given = os.environ.get("SOURCE_DATE_EPOCH")
     if not given:
@@ -296,7 +369,7 @@ def archive_time() -> int:
     except ValueError as error:
         raise Failure(f"{given!r} is not a time in seconds since 1970") from error
     if seconds >= LATEST_TIME:
-        raise Failure(f"{given} seconds since 1970 is later than a zip can hold")
+        raise Failure(f"{given} seconds since 1970 is later than the zip's time fields can hold")
     return max(seconds, EARLIEST_TIME)
 
 
@@ -332,7 +405,7 @@ def make_archive(bundle: Path, archive: Path) -> None:
     """
     seconds = archive_time()
     stamp = time.gmtime(seconds)[:6]
-    extended_timestamp = struct.pack("<HHBI", 0x5455, 5, 1, seconds)
+    extended_timestamp = struct.pack("<HHBi", 0x5455, 5, 1, seconds)
     with zipfile.ZipFile(archive, "w") as zip_file:
         for path, name, mode in members(bundle):
             member = zipfile.ZipInfo(name, date_time=stamp)
@@ -383,7 +456,10 @@ def package(output: Path | None, name_is_a_word: bool) -> tuple:
     check_host()
     version, binary, build_directory = read_package()
     bundle_version(version)  # Fail on a version Info.plist cannot hold before building.
-    halves = {architecture: build(target, binary, build_directory) for architecture, target in HALVES}
+    halves = {
+        architecture: build(architecture, target, binary, build_directory)
+        for architecture, target in HALVES
+    }
 
     folder = (output or build_directory / "macos").resolve()
     folder.mkdir(parents=True, exist_ok=True)
@@ -438,8 +514,9 @@ def main() -> int:
         return 1
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     print(
-        f"Made {machine_paths.path_search.shown(bundle)}, universal and signed ad hoc, for macOS "
-        f"{MINIMUM_MACOS} and later, and {machine_paths.path_search.shown(archive)} "
+        f"Made {machine_paths.path_search.shown(bundle)}, universal, built for macOS "
+        f"{MINIMUM_MACOS} and later and signed ad hoc, and "
+        f"{machine_paths.path_search.shown(archive)} "
         f"({archive.stat().st_size} bytes, SHA-256 {digest})."
     )
     return 0

@@ -487,12 +487,13 @@ Do not infer authenticity from a filename alone.
 
 The macOS download, once there is one, is signed ad hoc and not notarized. An
 ad-hoc signature names nobody: it holds the hashes of what the application
-bundle contains, so macOS can tell an intact copy from one changed since it
-was made, and it says nothing about who made it. So it is no evidence that a
-copy came from this project, and the first time a player opens a downloaded
-copy, macOS will not open it until they choose Open Anyway in System
-Settings > Privacy & Security. What ties a download to the project is where
-it was downloaded from and the checksum published beside it. See
+bundle contains, so macOS can tell a copy changed after it was signed from an
+intact one, unless whoever changed it signed it again, which anyone can. It says
+nothing about who made it, so it is no evidence that a copy came from this
+project, and the first time a player opens a downloaded copy, macOS will not
+open it until they choose Open Anyway in System Settings > Privacy & Security.
+What ties a download to the project is where it was downloaded from and the
+checksum published beside it. See
 [The macOS application](DISTRIBUTION.md#the-macos-application).
 
 A release build is made so that it carries no path of the machine that built

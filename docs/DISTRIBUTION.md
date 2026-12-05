@@ -243,17 +243,19 @@ meaning: a path written another way - with JSON's escaped slashes,
 percent-encoded in a URL, or compressed inside a file format it does not open
 - is not found as a path, though the builder's user name in it usually is.
 
-Both build scripts run the check, on what they have just built:
-`scripts/build_native.py` on the executable, and `scripts/build-web.sh` on
-every file in `dist/`, through `scripts/verify_web_build.py`. That script
-then runs the scripts themselves on what they must refuse: itself on a copy
-of the distribution with a path planted in it, and this command on a file
-that names this account and on an archive the account owns. So CI's `web` job
-fails if the web build loses the property, if the check stops failing on one
-of its planted cases, or if a script stops failing when the check does. No CI
-job builds a native release, and packaging adds files and archives of its
-own, which is why the [release testing checklist](#release-testing-checklist)
-runs the check on the files that are published.
+The build scripts run the check on what they have just built:
+`scripts/build_native.py` on the executable, `scripts/package_macos.py` on the
+macOS application and its zip, and `scripts/build-web.sh` on every file in
+`dist/`, through `scripts/verify_web_build.py`. That last script then runs the
+scripts themselves on what they must refuse: itself on a copy of the
+distribution with a path planted in it, and this command on a file that names
+this account and on an archive the account owns. So CI's `web` job fails if the
+web build loses the property, if the check stops failing on one of its planted
+cases, or if a script stops failing when the check does. No CI job builds a
+native release, and the Windows and Linux packages add files and archives of
+their own that no script makes yet, which is why the
+[release testing checklist](#release-testing-checklist) runs the check on the
+files that are published.
 
 The check is more than a test of the flags. A dependency can keep a path as
 data instead of as a source location - `env!("CARGO_MANIFEST_DIR")` stored in
@@ -630,9 +632,9 @@ everything in the executable that the first does not cover; see
 [Third-party notices](#third-party-notices).
 
 Copy `assets/` into the package folder instead of linking it, and archive the
-folder so that the archive itself names nobody. A zip made with `zip -r`
-records no owner. A tar records the name and group of whoever made it, on
-every member, unless it is told not to:
+folder so that the archive itself names nobody. A zip made with `zip -r` records
+owners by number, not by name. A tar records the name and group of whoever made
+it, on every member, unless it is told not to:
 
 ```sh
 # Linux (GNU tar)
@@ -747,10 +749,11 @@ each, and `plutil -lint` checks it:
 | `CFBundleExecutable` | `Go Together` | The executable in `Contents/MacOS/` |
 | `CFBundleIconFile` | `go-together.icns` | The icon in `Contents/Resources/` (see [Icons](#icons)) |
 | `CFBundleShortVersionString` and `CFBundleVersion` | `1.0.0` | The version in `Cargo.toml`, as three numbers |
-| `LSMinimumSystemVersion` | `11.0` | The oldest macOS, below |
+| `LSMinimumSystemVersion` | `11.0` | The oldest macOS it is built for, below |
 | `NSHighResolutionCapable` | true | Drawing at a Retina display's full resolution |
 | `NSHumanReadableCopyright` | `Copyright (c) 2026 SKutai` | `LICENSE`'s copyright line, which the About window shows |
 | `LSApplicationCategoryType` | `public.app-category.board-games` | The kind of application, from Apple's list of categories |
+| `LSSupportsGameMode` | false | That Game Mode is not wanted, below |
 | `CFBundlePackageType` | `APPL` | That the bundle is an application |
 | `CFBundleInfoDictionaryVersion` | `6.0` | The version of the file's format, which every bundle states |
 | `CFBundleDevelopmentRegion` | `en` | The language the bundle is written in; it has no translations |
@@ -761,106 +764,119 @@ pre-release such as `1.0.0-rc.1` is written `1.0.0` in both, the version it
 leads to, and the zip's name and the Home screen keep it whole.
 
 Some keys that bundles often carry are left out on purpose:
-`CFBundleDisplayName`, which is for a name that differs from the bundle's or
-is translated; `NSPrincipalClass`, which only `NSApplicationMain` reads, and
-the game never calls it, since winit makes the application object itself; the
-`DT` keys and `BuildMachineOSBuild`, in which Xcode records its SDK and the
-system it ran on, which tell a player nothing and would describe the build
-machine; usage descriptions such as `NSMicrophoneUsageDescription`, the
-reasons macOS shows when an application asks for the microphone, the camera, a
-protected folder and the like, none of which the game asks for; and
-`LSSupportsGameMode`, read from macOS 26 on, which lets Game Mode turn on for
-a game and hold background work back. A board game has little need of Game
-Mode, and it was not tried here.
+`CFBundleDisplayName`, which is for a name that differs from the bundle's or is
+translated; `NSPrincipalClass`, which only `NSApplicationMain` reads, and the
+game never calls it, since winit makes the application object itself; the `DT`
+keys and `BuildMachineOSBuild`, in which Xcode records its SDK and the system it
+ran on, which tell a player nothing and would describe the build machine; and
+usage descriptions such as `NSMicrophoneUsageDescription`, the reasons macOS
+shows when an application asks for the microphone, the camera, a protected
+folder and the like, none of which the game asks for.
 
-**The oldest macOS is 11.0.** Both halves are built with
-`MACOSX_DEPLOYMENT_TARGET=11.0`, which the linker records in each as the
-oldest macOS it runs on, and `LSMinimumSystemVersion` says the same, so that
-an older macOS refuses to open the bundle rather than start it and fail. The
-script reads what each half of the universal executable records
-(`vtool -show-build`) and fails if it is not 11.0.
+**It declines Game Mode.** macOS reads `LSApplicationCategoryType` to tell that
+an application is a game, and from macOS 14 on it can turn Game Mode on while a
+game is full screen and in front, keeping background activity down for steadier
+frame rates. From macOS 26 on it also reads
+[`LSSupportsGameMode`](https://developer.apple.com/documentation/bundleresources/information-property-list/lssupportsgamemode),
+which Apple asks a game that is not demanding enough to benefit from Game Mode
+to set to NO. A board game that waits on its players is such a game, so the
+bundle sets it to false, which is NO in an `Info.plist`. Whether Game Mode turns
+on, with the key or without it, was not tried here.
 
-11.0 is the first macOS that runs on Apple silicon, so the arm64 half can
-record nothing older, and it is Rust's own default for that target. The
-Intel half could go lower. Rust's default for `x86_64-apple-darwin` is
-10.12, and of the crates that open the window and draw in it, as
-`Cargo.lock` pinned them on 2026-12-04, winit 0.30.13 states macOS 10.11 or
-later and wgpu-hal 30.0.1 states that its Metal back end's minimum is 10.13.
-It is held at 11.0 all the same, so that one `LSMinimumSystemVersion` is
-true of the whole bundle and only one oldest macOS needs to be borne in
-mind. What that leaves out is the Intel Macs that cannot run macOS 11, every
-one of them made in 2013 or earlier by Apple's list,
-[macOS Big Sur is compatible with these computers](https://support.apple.com/en-us/HT211238).
-Nothing older than macOS 26 has been tried: 11.0 is what the build records
-and states, not a version the game has been seen to run on.
+**It is built for macOS 11 and later.** Both halves are built with
+`MACOSX_DEPLOYMENT_TARGET=11.0`, which the linker records in each as the oldest
+macOS it runs on, and `LSMinimumSystemVersion` says the same, so that an older
+macOS refuses to open the bundle rather than start it and fail. The script reads
+what each half of the universal executable records (`vtool -show-build`) and
+fails if it is not 11.0. Cargo does not build again when only
+`MACOSX_DEPLOYMENT_TARGET` changes, so before it builds a half, the script reads
+what the build Cargo would reuse records. A build for an older macOS loses the
+game's own crate, so that the executable is linked again for 11.0;
+`build_native.py --target x86_64-apple-darwin`, run on its own, leaves one for
+macOS 10.12. A build for a later macOS may hold crates compiled for one, and
+there the script stops and asks for `cargo clean`.
 
-**It is signed ad hoc, as a whole.** An Apple silicon Mac runs no code that
-has no signature, and an ad-hoc signature is one that names nobody: it holds
-the hashes of what it covers and no certificate. The linker gives each arm64
-executable one as it links it, but that one covers the executable alone. A
-bundle's signature also covers its `Info.plist`, which is bound into the
-executable's signature, and every file in `Contents/Resources/`, whose
-hashes are kept in `Contents/_CodeSignature/CodeResources`: change any of
-them afterwards and the bundle no longer verifies. So the script signs the
-bundle once everything is in it (`codesign --force --sign -`) and checks it
-with `codesign --verify --strict --deep`, where `--deep` also checks any
-code nested in the bundle, of which there is none today. It asks for no
-hardened runtime and no entitlements, which notarization and the App Sandbox
-need and the game does not. Call the download signed ad hoc, never signed: it
-carries no one's identity.
+11.0 is the first macOS that runs on Apple silicon, so the arm64 half can record
+nothing older, and it is Rust's own default for that target. The Intel half
+could go lower. Rust's default for `x86_64-apple-darwin` is 10.12, and of the
+crates that open the window and draw in it, as `Cargo.lock` pinned them on
+2026-12-04, winit 0.30.13 states macOS 10.11 or later and wgpu-hal 30.0.1 states
+that its Metal back end's minimum is 10.13. It is held at 11.0 all the same, so
+that one `LSMinimumSystemVersion` is true of the whole bundle and only one
+oldest macOS needs to be borne in mind. What that leaves out is the Intel Macs
+that cannot run macOS 11, all of them made in 2013 or earlier, as Apple's list
+[macOS Big Sur is compatible with these computers](https://support.apple.com/en-us/HT211238)
+shows. The game has been tried on macOS 26 only, on Apple silicon, with the
+Intel half under Rosetta: 11.0 is what the build records and states, not a
+version it has been seen to run on, and no Intel Mac has run it.
 
-On 2026-12-04, on macOS 26.6.2, a bundle laid out as above whose
-executable carried only the linker's signature failed
-`codesign --verify --strict --deep` with "code has no resources but
-signature indicates they must be present". A copy of it with the quarantine
-attribute, extracted by Archive Utility, was refused as damaged, where the
-same bundle signed as a whole was reported as unverified, which the next
-paragraph describes.
+**It is signed ad hoc, as a whole.** An Apple silicon Mac runs no arm64 code
+that has no signature, though Intel code under Rosetta needs none, and an ad-hoc
+signature is one that names nobody: it holds the hashes of what it covers and no
+certificate. The linker gives each arm64 executable one as it links it, but that
+one covers the executable alone. A bundle's signature also covers its
+`Info.plist`, which is bound into the executable's signature, and every file in
+`Contents/Resources/`, whose hashes are kept in
+`Contents/_CodeSignature/CodeResources`: change any of them afterwards and the
+bundle no longer verifies. So the script signs the bundle once everything is in
+it (`codesign --force --sign -`) and checks it with
+`codesign --verify --strict --deep`, where `--deep` also checks any code nested
+in the bundle, of which there is none today. It asks for no hardened runtime and
+no entitlements, which notarization and the App Sandbox need and the game does
+not. Call the download signed ad hoc, never signed: it carries no one's
+identity.
+
+On 2026-12-04, on macOS 26.6.2, a bundle laid out as above whose executable
+carried only the linker's signature failed `codesign --verify --strict --deep`
+with "code has no resources but signature indicates they must be present". A
+copy of it with the quarantine attribute, extracted by Archive Utility, was
+refused as damaged, where the same bundle signed as a whole was reported as
+unverified, which the next paragraph describes.
 
 **What a player meets.** A browser gives what it downloads the quarantine
-attribute, and Archive Utility, which extracts a zip opened in the Finder,
-gives it to the bundle and to every file in it. macOS checks a quarantined
-application the first time it is opened, and this one, neither notarized
-nor signed with a Developer ID, does not pass. On 2026-12-04, on macOS
-26.6.2, a copy of the zip given that attribute and extracted by Archive
-Utility still verified with `codesign --verify --strict --deep`;
-`spctl --assess -vv --type execute` said "rejected", and
-`syspolicy_check distribution` reported it as signed ad hoc (a warning) and
-as having no notarization ticket (fatal). Opened, it was not started, and a
-dialog said "Go Together.app" Not Opened, that Apple could not verify that
-it is free of malware that may harm the Mac or compromise the player's
-privacy, and offered Done and Move to Trash. That is the message for an
-application nobody vouches for. A copy whose signature no longer matches
-what it holds is called damaged instead, with no way offered to open it.
-While the dialog was open a process for the game was there, started from a
-read-only copy of the bundle in a hidden folder of macOS's own, App
-Translocation, which is how macOS runs a quarantined application that has
-not been moved; no window opened, and Done ended the process and left the
-copy where it was, still quarantined.
+attribute, and Archive Utility, which extracts a zip opened in the Finder, gives
+it to the bundle and to every file in it. macOS checks a quarantined application
+the first time it is opened, and this one, neither notarized nor signed with a
+Developer ID, does not pass. On 2026-12-04, on macOS 26.6.2, a copy of the zip
+given that attribute and extracted by Archive Utility still verified with
+`codesign --verify --strict --deep`; `spctl --assess -vv --type execute` said
+"rejected", and `syspolicy_check distribution` reported it as signed ad hoc (a
+warning) and as having no notarization ticket (fatal). Opened, it showed no
+window, and a dialog said "Go Together.app" Not Opened, that Apple could not
+verify that it is free of malware that may harm the Mac or compromise the
+player's privacy, and offered Done and Move to Trash. That is the message for an
+application nobody vouches for. A copy whose signature no longer matches what it
+holds is called damaged instead, with no way offered to open it. While the
+dialog was open, a process for the game existed, started from a read-only copy
+of the bundle in a hidden folder of macOS's own, App Translocation, which is how
+macOS runs a quarantined application that has not been moved. Done ended it and
+left the copy where it was, still quarantined.
 
-From there Apple's guide,
-[Open a Mac app from an unknown developer](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac),
-has the player open System Settings > Privacy & Security and click Open
-Anyway, a button that is there for about an hour after they tried to open
-the application, enter their login password, and then choose Open; macOS
-keeps the application as an exception, and it opens with a double-click
-after that.
-[Safely open apps on your Mac](https://support.apple.com/en-us/102445) gives
-the same steps. That part is Apple's account and was not clicked through
-here.
+From there, Apple's guide
+[Open a Mac app from an unknown developer](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac)
+has the player go to Security in System Settings > Privacy & Security and click
+Open Anyway, a button that is there for about an hour after they tried to open
+the application, then enter their login password and click OK. macOS keeps the
+application as an exception to its security settings, and it opens with a
+double-click after that. Apple's
+[Safely open apps on your Mac](https://support.apple.com/en-us/102445) has the
+player click Open Anyway in Privacy & Security too, after which the warning
+appears again and they click Open; it mentions no password and no hour. That
+part is Apple's account and was not clicked through here.
 
 **The zip** holds the bundle's folders and files, each with its name, its
-permissions (the executable and the folders 755, every other file 644) and
-one time, and nothing else. A zip made by `ditto` with its defaults carries
-each file's extended attributes as `._` members beside the file, or, with
+permissions (the executable and the folders 755, every other file 644) and one
+time, and nothing else. A zip made by `ditto` with its defaults carries each
+file's extended attributes as `._` members beside the file, or, with
 `--sequesterRsrc`, in a `__MACOSX` folder; extracted by a tool that does not
 know that convention they become files inside the bundle, which its signature
-does not cover. A zip records no owner, so it cannot name the account that
-made it. The time is that of the commit the bundle was built from, or
-`SOURCE_DATE_EPOCH` when it is set, so that two zips of the same bundle are
-the same bytes. The script checks that the zip holds exactly the bundle's
-files, byte for byte and with those permissions, extracts it with `ditto`, and
-checks the signature of the copy.
+does not cover. This zip records no owner, so it cannot name the account that
+made it. The time is that of the checkout's HEAD commit, which is the commit the
+bundle was built from unless the checkout holds changes not yet committed, or
+`SOURCE_DATE_EPOCH` when it is set, so that two zips of the same bundle are the
+same bytes. The script checks that the zip holds exactly the bundle's files,
+byte for byte and with those permissions, extracts it with `ditto`, and checks
+the signature of the copy.
 
 A zip's own field for a member's time holds a date and a time of day and no
 time zone, so the script fills it in as UTC, and gives every member the same
@@ -890,6 +906,8 @@ zip that the script made:
 - `open --arch x86_64` started the Intel half under Rosetta: the kernel
   marked the process as translated, Rosetta's runtime was loaded into it,
   and it reached Home as the arm64 half did.
+- On 2026-12-05, with `LSSupportsGameMode` added, the bundle again reached Home
+  when started with `open --env HOME=<folder>`.
 
 ## Icons
 
