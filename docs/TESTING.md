@@ -825,8 +825,11 @@ on one. The writer now does as `llvm-cvtres` does. MinGW-w64's `windres` wrote
 the same resources in an object of its own form, and GNU ld linked the build
 script's object into executables whose resources `llvm-readobj --coff-resources`
 listed as the same. Microsoft's own `rc.exe` and `cvtres` were not run, since
-the build has no use for them, and Microsoft's linker first takes the object in
-the first build on a Windows runner.
+the build has no use for them. Microsoft's linker first took the object on
+GitHub's `windows-2025` runner on 2026-12-05, and the executable's resource
+section came out at the size of the object's two sections, rounded up to a page;
+[DISTRIBUTION.md](DISTRIBUTION.md#what-has-been-seen-and-what-has-not) says what
+else that build showed.
 
 `scripts/verify_web_build.py` requires the page's icon in a web
 distribution, and after a distribution passes it runs itself on a copy

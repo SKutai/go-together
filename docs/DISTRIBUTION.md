@@ -901,14 +901,18 @@ appeared. Explorer showed its icon, and the Details tab the version information
 above. What a terminal showed of it is under
 [No console window](#no-console-window).
 
-No build with all of this in it has yet been made with Microsoft's tools. The
-first, on that runner, is the first to show that Microsoft's linker takes the
-resources as GNU ld does and links the runtime in. What it should then show is
-on the [release checklist](#release-testing-checklist): `dumpbin /dependents`
-naming no `VCRUNTIME140.dll`, `dumpbin /headers` naming the Windows GUI
-subsystem, the Details tab giving the tag's version as the product version, and
-the path check passing on an executable that now holds Microsoft's runtime as
-well.
+Built with all of it in by the [release workflow](#the-release-workflow), with
+Microsoft's tools on the same runner on 2026-12-05, the executable imported none
+of the C runtime's DLLs: `dumpbin /dependents` named the same twenty-one of
+Windows' own as the build of the day before, and neither `VCRUNTIME140.dll` nor
+any of the Universal C Runtime's. `dumpbin /headers` named the Windows GUI
+subsystem. Microsoft's linker took the build script's object: the executable's
+resource section, which the build of the day before did not have, came to
+0x1C000 bytes, the 0x1B618 bytes of the object's directory and data rounded up
+to a page. The path check found nothing of the runner in the executable or in
+the zip made from it. Nothing on the runner shows what Windows makes of the
+resources, so the [release checklist](#release-testing-checklist) has the icon
+in Explorer and the Details tab looked at on Windows.
 
 ## Icons
 
