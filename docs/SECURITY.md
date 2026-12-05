@@ -461,6 +461,16 @@ version was yanked. An accepted finding that no longer applies fails the scan,
 and so does one that has since gained a fix the game could take: the list of
 what is accepted stays a list of what is still true.
 
+A run's log can warn of a yanked version just above a scan that passes, and the
+two do not conflict. The warning is Cargo's, printed while it builds the scan's
+tool, which every tag's run does and another run does when it has no cached copy
+of the tool. It is about the tool's own lockfile, which `--locked` holds the
+install to as it was published, and so about crates the tool is made of. The
+scan reads the game's crates, and its own last line is its answer. On 2026-12-05
+the tag's run of the [release workflow](DISTRIBUTION.md#on-a-tag) printed
+"package `sha2 v0.11.2` in Cargo.lock is yanked in registry `crates-io`" as it
+installed `cargo-deny` 0.22.2, and the scan after it ended `advisories ok`.
+
 It runs **weekly, on manual dispatch, and on a release's tag** - never on a pull
 request or on a push to a branch, and it is not one of the required checks. A
 new advisory is not a statement about the change in front of a reviewer, so it
@@ -559,26 +569,29 @@ rather than posting it.
 
 ## Distribution status
 
-No release has been published yet, and no download of the game. One attestation
-is public all the same. On 2026-12-05 a rehearsal of the first release, tagged
-`v1.0.0-rc.1`, ran the release workflow to its end: it built the four downloads
-and their sums file into a draft pre-release, and attested them, and an
-attestation is public from the moment it is made. That one names the five files
-by their SHA-256, which makes those sums public too; the files are not, since
-the draft has not been published, and they are no release.
-[The rehearsal of 2026-12-05](DISTRIBUTION.md#the-rehearsal-of-2026-12-05) says
-what it made and what was checked. The
-[release workflow](DISTRIBUTION.md#the-release-workflow) is to build every
-download on GitHub's runners from a version tag, check it, and give each file a
-SHA-256 and an attestation of build provenance, in a draft release that a person
-publishes. Today it makes the browser, Windows, macOS and Linux downloads. No
-download is signed with a certificate that Windows or macOS recognises, and none
-is notarized, so Windows may warn before the game first runs, and macOS will not
-open it the first time until the player allows it, as the next paragraph says;
-checking a download's sum and attestation, as
-[Checking a download](DISTRIBUTION.md#checking-a-download) says, is what tells a
-player that it is the file this repository built. Do not infer authenticity from
-a filename alone.
+No release has been published yet, and no download of the game. The
+[release workflow](DISTRIBUTION.md#the-release-workflow) builds every download
+on GitHub's runners from a version tag, checks it, and gives each file a SHA-256
+and all of them together one attestation of build provenance, in a draft release
+that a person publishes. It makes the browser, Windows, macOS and Linux
+downloads. It has done all of that once, on 2026-12-05, for a rehearsal of the
+first release tagged `v1.0.0-rc.1`, whose draft has not been published. Two
+things of that rehearsal are within reach all the same. Its attestation is
+public, as an attestation is from the moment it is made, and names the five
+files by their SHA-256. And for 14 days the run keeps the files themselves as
+its artifacts, where anyone signed in to GitHub can fetch them. Neither makes
+them a release, and what was made and what was checked of it is in
+[The rehearsal of 2026-12-05](DISTRIBUTION.md#the-rehearsal-of-2026-12-05).
+
+No download is signed with a certificate that Windows or macOS recognises, and
+none is notarized, so Windows may warn before the game first runs, and macOS
+will not open it the first time until the player allows it, as the next
+paragraph says. What tells a player that a download is the file this repository
+built is its attestation, checked as
+[Checking a download](DISTRIBUTION.md#checking-a-download) says, which as
+written there takes GitHub's CLI signed in to a GitHub account. A player without
+one has the release's sums file, and a matching sum is only as good as the page
+it was read from. Do not infer authenticity from a filename alone.
 
 The macOS download is signed ad hoc, with no certificate. An ad-hoc signature
 names nobody: it holds the hashes of what the application bundle contains, so
@@ -588,9 +601,10 @@ made it, so it is no evidence that a copy came from this project, and the first
 time a player opens a downloaded copy, macOS will not open it until they choose
 Open Anyway in System Settings > Privacy & Security; see
 [The macOS application](DISTRIBUTION.md#the-macos-application). What ties a
-download to the project is its line in the release's sums file and its
-attestation of build provenance, which
-[Checking a download](DISTRIBUTION.md#checking-a-download) says how to check.
+download to the project is its attestation of build provenance, and its line in
+the release's sums file for as far as the release's page is trusted;
+[Checking a download](DISTRIBUTION.md#checking-a-download) says how to check
+each, and what the first needs.
 
 A release build is made so that it carries no path of the machine that built
 it - a compiled program otherwise holds its builder's home folder, and so

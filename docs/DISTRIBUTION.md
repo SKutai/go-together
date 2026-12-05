@@ -1,26 +1,31 @@
 # Distribution
 
 Go Together has not published a release yet: no download of the game has been
-released, here or on itch.io, and no release's checksums have been published.
-A release is to be built by the release workflow, on GitHub's runners, from a
+released, here or on itch.io, and no release's checksums have been published. A
+release is to be built by the release workflow, on GitHub's runners, from a
 version tag, into a draft that is then published by hand;
 [The release workflow](#the-release-workflow) says how, and nothing in this
 guide implies that a release has happened. The workflow has been through one
-rehearsal, a `v1.0.0-rc.1` tag on 2026-12-05 whose draft has not been published:
-[The rehearsal of 2026-12-05](#the-rehearsal-of-2026-12-05) says what it made,
-and what of that is public all the same. By the owner's decision of 2026-11-26,
-no download is signed with a certificate that Windows or macOS recognises, and
-none is notarized; the macOS one is signed ad hoc, a signature that names nobody
-(see [The macOS application](#the-macos-application)).
+rehearsal, a `v1.0.0-rc.1` tag on 2026-12-05 whose draft has not been published.
+That left an attestation that is public and names the SHA-256 of that
+pre-release's five files, and for 14 days the files themselves, where anyone
+signed in to GitHub can fetch them:
+[The rehearsal of 2026-12-05](#the-rehearsal-of-2026-12-05) says what it made
+and what was checked of it. By the owner's decision of 2026-11-26, no download
+is signed with a certificate that Windows or macOS recognises, and none is
+notarized; the macOS one is signed ad hoc, a signature that names nobody (see
+[The macOS application](#the-macos-application)).
 
 ## Versioning and release inputs
 
 A release is a `vMAJOR.MINOR.PATCH` Git tag on `main` whose version is the
-package version in `Cargo.toml`. Pushing it starts the release workflow, which
-refuses a tag that does not match that version or is not on `main`, builds
-from the tagged commit with the locked dependency graph, and writes into the
-draft release's notes the versions of the tools and the runner image each
-download was built with, and each file's SHA-256.
+package version in `Cargo.toml`; a pre-release's tag carries the rest of its
+version too, as `v1.0.0-rc.1` did. Pushing it starts the release workflow, which
+refuses a tag that does not match that version, is not on `main`, or has
+workflows that differ from `main`'s newest, builds from the tagged commit with
+the locked dependency graph, and writes into the draft release's notes the
+versions of the tools and the runner image each download was built with, and
+each file's SHA-256.
 
 The first public version is 1.0.0, which the owner decided on 2026-11-30. It is
 a 1.0, and not the 0.1.0 a new Cargo package begins at, for two reasons. On a
@@ -47,12 +52,14 @@ entry in `Cargo.lock`, which records the same number: the required checks run
 Cargo with `--locked`, and it refuses to run that way until the two agree.
 `cargo update --workspace` rewrites that entry and, on 2026-12-01 and twice on
 2026-12-05, nothing else; read the lockfile's diff all the same, and take that
-one line only. A pre-release for rehearsing a release, such as `1.0.0-rc.1`, is
-written the same way. Cargo words what it did by which of the two versions
-orders first, and a pre-release orders before the version it leads to: on
-2026-12-05 Cargo 1.100.0 reported the move from `1.0.0` to `1.0.0-rc.1` as
-"Downgrading" the game, and the move back as "Updating" it. Neither word is
-about a dependency, and the diff is still the one line.
+one line only. A pre-release for rehearsing a release is written the same way,
+as `1.0.0-rc.1` was on 2026-12-05; that one is spent, and
+[Making a release](#making-a-release) says which is next. Cargo words what it
+did by which of the two versions orders first, and a pre-release orders before
+the version it leads to: on 2026-12-05 Cargo 1.100.0 reported the move from
+`1.0.0` to `1.0.0-rc.1` as "Downgrading" the game, and the move back as
+"Updating" it. Neither word is about a dependency, and the diff is still the one
+line.
 
 That version is also what a player sees, and what a bug report names its
 build by: the Home screen shows it in its bottom-left corner as `Version`
@@ -701,8 +708,9 @@ everything in the executable that the first does not cover; see
 [Third-party notices](#third-party-notices).
 
 Archive the folder so that the archive itself names nobody. A zip made with
-`zip -r` records owners by number at most, never by name, and the Windows
-download is a zip. A tar records the name and group of whoever made it, on every
+`zip -r` records owners by number at most, never by name, and one written by
+Python's `zipfile`, as the release workflow writes the Windows download, records
+no owner at all. A tar records the name and group of whoever made it, on every
 member, unless it is told not to, so the Linux download's tar is told:
 
 ```sh
@@ -725,10 +733,11 @@ script sets and checks. The Linux archive gives the executable,
 The Windows zip's are not chosen. The release workflow writes it with Python's
 `zipfile` on the Windows runner, where a file has no such permissions, and it
 records what Python reports there: 777 for the folder and the executable, 666
-for the two text files, in entries marked as made on a FAT file system. Windows
-reads none of it. Elsewhere it depends on the tool. On macOS 26.6, on
-2026-12-05, with the zip of the [rehearsal](#the-rehearsal-of-2026-12-05) and a
-umask of 022:
+for the two text files, in entries marked as made on a FAT file system.
+(`zipinfo` lists the executable there as `-rwx---`, which is how it reads a FAT
+entry and not what is recorded.) Windows reads none of it. Elsewhere it depends
+on the tool. On macOS 26.6, on 2026-12-05, with the zip of the
+[rehearsal](#the-rehearsal-of-2026-12-05) and a umask of 022:
 
 | Extracted with | Folder | Executable | Text files |
 | --- | --- | --- | --- |
@@ -2004,18 +2013,19 @@ pull request learns if that file has gone or changed.
 
 ### On a tag
 
-Pushing a tag `vMAJOR.MINOR.PATCH`, or one with a pre-release such as
-`v1.0.0-rc.1`, runs every job a pull request runs except the two above, from
-the tagged commit, and then the ones only a tag has:
+Pushing a tag `vMAJOR.MINOR.PATCH`, or one with a pre-release, as `v1.0.0-rc.1`
+was, runs every job a pull request runs except the two above, from the tagged
+commit, and then the ones only a tag has:
 
 1. Before anything is built, the first job refuses the tag unless its version is
    the one `Cargo.toml` and `Cargo.lock` give, its commit is on `main`, and that
    commit's `.github/workflows/` is the same as on `main`'s newest. The last is
    GitHub's rule, not the project's: a workflow's own token may not create a
    release whose commit adds or changes a workflow compared with the default
-   branch. Each of the three prints a line only when it fails. When they hold,
-   all the job's log has to show for them is `release: true` in the one line its
-   step prints, which for the first tag was
+   branch. Each of the three prints a line only when it fails, so when they hold
+   the job's log has one line to show for them, the step's last. That line is
+   the proof: the step reaches it only when none of the three failed, and only
+   then does it say `release: true`. For the first tag it was
    `Version 1.0.0-rc.1; release: true; pre-release: true.`, where a pull
    request's run has `release: false`.
 2. The [advisory scan](SECURITY.md#the-advisory-scan), as `audit.yml` runs it
@@ -2040,6 +2050,13 @@ the tagged commit, and then the ones only a tag has:
    stops if the tag already has a release or a draft, and never creates a tag:
    `gh release create` is given `--verify-tag`.
 
+The draft is not the only place its files are. A tag's run keeps the same five
+files as its artifacts for 14 days, as a pull request's run does, and
+[On a pull request](#on-a-pull-request) says who can fetch those: anyone signed
+in to GitHub. They are the bytes that were attested, so a copy fetched from the
+run's page passes both checks in [Checking a download](#checking-a-download)
+whether or not the draft is ever published.
+
 Publishing the draft is a person's step, once it has been checked.
 
 ### The rehearsal of 2026-12-05
@@ -2051,7 +2068,10 @@ from commit `4bf4789`. All nine jobs passed, and the two that a tag leaves out
 showed as skipped. The run took 20 minutes 28 seconds. The Windows and macOS
 builds set that, at just under twenty minutes each, side by side; the browser
 build took under ten minutes and the Linux one about eleven, and the sums, the
-attestation and the draft followed in half a minute.
+attestation and the draft followed in half a minute. It is one measurement and
+not what to expect: three runs on pull requests that day, each with the same
+four builds and stopping at the sums, took 19 minutes 53 seconds, 22 minutes 22
+seconds and 30 minutes 38 seconds.
 
 It made two things. One is an attestation, a single statement naming five files
 by their SHA-256: the four downloads and the sums file. It is public, and stays
@@ -2061,7 +2081,10 @@ request with no credentials, and Sigstore's transparency log holds its entry.
 The other is a draft pre-release, "Go Together 1.0.0-rc.1", holding the same
 five files, with the notes step 5 above describes. On 2026-12-05 it had not been
 published: a request with no credentials got "not found" for its page and for
-each file, so the files themselves are not public, and they are no release.
+each file, and they are no release. The files are within reach all the same. The
+run lists the same five as its artifacts until 2026-12-19, each with the SHA-256
+the attestation names; that list answered a request with no credentials, and a
+download asked for the same way was refused for want of a sign-in.
 
 The same day the draft's five files were downloaded with `gh release download`
 and checked against the [release testing checklist](#release-testing-checklist):
@@ -2136,8 +2159,8 @@ card. Those items of the checklist stand as they were for the first release.
    the reason step 1 of [On a tag](#on-a-tag) gives.
 3. When the run has finished, check the draft against the
    [release testing checklist](#release-testing-checklist), then publish it. The
-   one tag's run there has been, on 2026-12-05, took 20 minutes 28 seconds,
-   which the Windows and macOS builds set (see
+   one tag's run there has been took 20 minutes 28 seconds, on 2026-12-05, and
+   some runs on pull requests that day over half an hour (see
    [The rehearsal of 2026-12-05](#the-rehearsal-of-2026-12-05)).
 
 If a job fails for a reason outside the commit, such as a runner or a network
@@ -2177,9 +2200,12 @@ already exists, so what becomes of the old one depends on how far its run went:
 A pre-release is the way to rehearse all of this: `1.0.0-rc.1` was tagged,
 built, attested and drafted as `1.0.0` would be, on 2026-12-05, and its draft
 and its tag can be deleted afterwards. Being attested, that version is not
-tagged again: the next rehearsal is `1.0.0-rc.2`. A rehearsal is two pull
-requests, one that moves the version to the pre-release and one that moves it
-back, and between the two `main` builds as the pre-release and shows it on Home.
+tagged again: the next rehearsal is `1.0.0-rc.2`. That is a rule to keep by
+hand, since once the tag and the draft are deleted nothing in the workflow
+refuses the same version a second time. A rehearsal is two pull requests, one
+that moves the version to the pre-release and one that moves it back, as the one
+after that rehearsal did, and between the two `main` builds as the pre-release
+and shows it on Home.
 
 ## Uploading to itch.io
 
@@ -2365,14 +2391,17 @@ Before publishing a draft release:
       has run (see [Icons](#icons)).
 - [ ] The Windows executable opens no console window when started from Explorer,
       and the Details tab of its Properties gives the tag's version as its
-      product version. `dumpbin /dependents` on it names the Universal C
-      Runtime's `api-ms-win-crt-*` DLLs and no `VCRUNTIME140.dll`, and
-      `dumpbin /headers` names the Windows GUI subsystem, as the release
-      workflow's Windows job checks (see
-      [The Windows executable](#the-windows-executable)). No job reads the
-      version information. Where there is no Explorer to look in, PowerShell
-      reads it from the file: `(Get-Item .\go-together.exe).VersionInfo` gives
-      `ProductVersion`, `FileVersion` and `IsPreRelease`.
+      product version. Nothing in the run reads the version information out of
+      the built executable; `tests/windows_resources.rs` reads it from the
+      object the build script writes, before the linker has it. Where there is
+      no Explorer to look in, PowerShell reads it from the file:
+      `(Get-Item .\go-together.exe).VersionInfo` gives `ProductVersion`,
+      `FileVersion` and `IsPreRelease`.
+- [ ] The log of the run's Windows job shows the two things it checks in the
+      executable: `dumpbin /dependents` names the Universal C Runtime's
+      `api-ms-win-crt-*` DLLs and no `VCRUNTIME140.dll`, and `dumpbin /headers`
+      names the Windows GUI subsystem (see
+      [The Windows executable](#the-windows-executable)).
 - [ ] Home, Settings, Match, Replay Library, and Replay Viewer work on each OS.
 - [ ] Keyboard and two-controller behavior are tested where supported.
 - [ ] Native settings and Replays survive restart; corrupt data fails safely.
@@ -2409,13 +2438,16 @@ Before publishing a draft release:
       [Checking a download](#checking-a-download) shows.
 - [ ] On a machine that has never had the game, its saved data or its build
       tools, the draft's files can be checked against the sums file, extracted,
-      started and removed.
+      started and removed. Someone who cannot see the draft can fetch the same
+      files there as the run's artifacts, signed in to GitHub, while the run
+      keeps them.
 
 After publishing it:
 
 - [ ] A browser signed in to nothing can download each file from the release's
-      page, and each matches its line in the sums file. A draft cannot show
-      this: signed out, its page and its files are not found.
+      page, and each matches its line in the sums file. Nothing before
+      publishing can show this: signed out, a draft's page and its files are not
+      found, and a run's artifacts are refused.
 - [ ] Once the [itch.io upload](#uploading-to-itchio) is switched on: its job
       passed, and each channel's download from the itch.io page starts on its
       platform.
