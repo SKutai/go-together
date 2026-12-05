@@ -967,9 +967,18 @@ quotes of the test folder's path in `Exec`, which GLib and the newer
 validators read as the specification does. The headless sway had no
 keyboard, so that under Wayland winit opens `libxkbcommon.so.0` once there
 is one, and stops the game if it cannot, was read in winit's source and not
-seen. Nothing here looked at a desktop's own menus, dock or panel, at a GPU,
-or at sound: the containers had no sound device, and the game went on
+seen. Nothing here looked at a desktop's own menus, dock or panel, or at a
+GPU, and on 2026-12-04 the containers had no sound device: the game went on
 without one, saying so in its log.
+
+On 2026-12-05, with the game's sounds compiled into the executable, the
+archive was tried again in AlmaLinux 8 and Ubuntu 26.04 with a sound server:
+PulseAudio, whose only output was a null sink, and ALSA's PulseAudio plugin
+as ALSA's default device, which the game plays through. The executable,
+copied alone into an empty folder and started from another, reached Home,
+and there 25 key presses sent through XTest played 25 notes on the marimba,
+which letter and digit keys play on Home: a recording of the sink showed a
+note begin with each press, at the presses' intervals.
 
 ### Moving to a newer image or rustup
 
