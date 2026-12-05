@@ -63,6 +63,9 @@ executable=$here/go-together
 [ -x "$executable" ] || fail "no go-together beside this script"
 case $executable in
   *[[:cntrl:]]*) fail "this folder's path holds a control character, which a desktop entry cannot" ;;
+  # The specification does not allow an = in the path of the program an entry
+  # starts, though desktop-file-validate does not look for one.
+  *=*) fail "this folder's path holds an =, which a desktop entry cannot start a program from: rename or move the folder, then run this again" ;;
   # The specification allows a % written as %%, but GLib, which GNOME's menus
   # are built on, looks for the program before it undoes that, finds nothing,
   # and leaves the entry out.

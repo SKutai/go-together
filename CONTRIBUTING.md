@@ -224,7 +224,8 @@ Bevy panics with "Unable to find a GPU!". Under X11 it needs four more
 libraries, which winit opens as it starts: `libxkbcommon-x11-0`, without
 which startup panics with "Library libxkbcommon-x11.so could not be loaded",
 and `libx11-xcb1`, `libxcursor1` and `libxi6`. On a bare `ubuntu:26.04` on
-2026-12-04, Setup's list would have installed none of them
+2026-12-05, Setup's list would have installed none of them, and
+`mesa-vulkan-drivers` would have brought only `libx11-xcb1` of the four
 (`apt-get install --simulate`). None of these failures is about your change,
 and [The Linux archive](docs/DISTRIBUTION.md#the-linux-archive) names every
 library the game opens, with its package on Debian and Ubuntu, Fedora and

@@ -575,7 +575,10 @@ maximised where every monitor listed is short of room, and otherwise shown at
 1040x900 where the platform puts it. That is Wayland, which names no primary
 monitor but lists its outputs, and lets a window be maximised though not
 positioned, nor hidden, so there the first frames are drawn at 1040x900 until
-the maximised size arrives; Wayland has not been tried with the game. An X
+the maximised size arrives. Under Wayland the game has been run only in sway
+without a screen, on 2026-12-04, where its window opened with its application
+ID ([Where it has been tried](DISTRIBUTION.md#where-it-has-been-tried)); how a
+Wayland desktop sizes and places the window has not been looked at. An X
 server whose RandR lists no monitor, and a Mac whose display is asleep as the
 game starts, when macOS lists no active display (seen 2026-11-28; macOS then
 centres the window itself), list none. Nothing about the window is remembered
@@ -596,8 +599,10 @@ two, and on none of six with them. It knows nothing else about the icon. The
 function itself is `platform::window_icon`'s: the images, rendered ahead of
 time from `icons/go-together.svg` and compiled in as raw pixels so that nothing
 decodes one, the choice of an image for a size, and the call into winit, which
-is the one place the game names winit's own types and so the one use of the
-`winit` dependency in `Cargo.toml`. That line adds no crate to the graph: it is
+is the one place the game names winit's own types and so the one use its code
+makes of the `winit` dependency in `Cargo.toml`. That line also switches on
+winit's `wayland-dlopen` feature for the Linux build, which Bevy leaves off
+(the comment beside it says why), and it adds no crate to the graph: it is
 the winit Bevy already builds, at Bevy's version, and if the two ever differ
 the icon's type stops matching and the build fails. [`docs/DISTRIBUTION.md`](DISTRIBUTION.md#icons) says which icons
 each platform shows and from where.

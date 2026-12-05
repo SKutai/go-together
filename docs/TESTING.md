@@ -1387,10 +1387,11 @@ X server. Learned on 2026-10-03: `libxkbcommon-x11-0`, without which winit
 panics before a window exists, and `mesa-vulkan-drivers`, whose software
 Vulkan driver (lavapipe) is the only adapter Bevy will find - this build
 has no GL backend, so `WGPU_BACKEND=gl` finds nothing. A bare `ubuntu:26.04`
-image needs three more as well, which winit's X11 backend opens as it
-starts: `libx11-xcb1`, `libxcursor1` and `libxi6`
-([What a player's system needs](DISTRIBUTION.md#what-a-players-system-needs)
-lists every library the game opens). Then
+image needs two more as well, which winit's X11 backend opens as it starts:
+`libxcursor1` and `libxi6`. `libx11-xcb1`, which it opens too, comes with
+`mesa-vulkan-drivers` (`apt-get install --simulate`, 2026-12-05), and
+[What a player's system needs](DISTRIBUTION.md#what-a-players-system-needs)
+lists every library the game opens. Then
 `xvfb-run -a -s "-screen 0 1280x1024x24" ./target/debug/go-together` runs
 the game, slowly, and both probes work unchanged. Bevy warns that the
 adapter is software; that warning is expected. A run of a few hundred frames with a screenshot on

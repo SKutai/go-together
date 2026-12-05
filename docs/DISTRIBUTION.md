@@ -641,9 +641,11 @@ tar --no-mac-metadata --uname '' --gname '' --uid 0 --gid 0 \
   -czf go-together-vMAJOR.MINOR.PATCH-macos.tar.gz "Go Together"
 
 # Linux (GNU tar), as scripts/build-linux-release.sh makes it, from a folder
-# named go-together: see "The Linux archive" below.
-tar --owner=0 --group=0 --numeric-owner --sort=name \
-  -czf go-together-vMAJOR.MINOR.PATCH-linux-x86_64.tar.gz go-together
+# named go-together, with one time on every member and none in the gzip
+# header: see "The Linux archive" below.
+tar --format=gnu --sort=name --owner=0 --group=0 --numeric-owner \
+  --mtime="@$SOURCE_DATE_EPOCH" -cf - go-together |
+  gzip -n >go-together-vMAJOR.MINOR.PATCH-linux-x86_64.tar.gz
 ```
 
 Then check the archive, not only the folder it was made from:
@@ -709,19 +711,21 @@ have to run inside the image as well.
 
 ### What the build does
 
-The checkout is mounted read-only, no variable of the machine running
-Docker is passed in, and `scripts/build-linux-release-in-container.sh` does
-the rest inside the container:
+The checkout is mounted read-only, the one variable passed in from the
+machine running Docker is the time the archive's members carry (below), and
+`scripts/build-linux-release-in-container.sh` does the rest inside the
+container:
 
 1. It installs the build's packages from AlmaLinux's own repositories, whose
    signatures dnf checks: `gcc`, `pkgconf-pkg-config`, the headers of the
    two libraries the game links (`alsa-lib-devel`, and `systemd-devel` for
    libudev), `python3.11` for the scripts (the system's `python3` is 3.6),
    and `desktop-file-utils` to check the desktop entry.
-2. It makes an account for the build, `gtbuild`, and does everything after
-   as that account. `scripts/machine_paths.py` looks for the name of whoever
-   runs it in what it checks, and an account of its own gives it a name that
-   no file holds by chance.
+2. It makes an account for the build, `gtbuild`, and does the build, the
+   checks and the packaging as that account; root then copies the archive
+   out, owned by whoever owns the output folder. `scripts/machine_paths.py`
+   looks for the name of whoever runs it in what it checks, and an account
+   of its own gives it a name that no file holds by chance.
 3. It installs rustup 1.29.3 from that release's own address, held to the
    SHA-256 the script records for each architecture, turns rustup's
    self-update off, and installs the toolchain `rust-toolchain.toml` names.
@@ -733,16 +737,30 @@ the rest inside the container:
    dependency that starts to link another library stops the build.
 6. It puts the folder below together, checks the desktop entry with
    `desktop-file-validate`, archives the folder with numeric owners (see
-   [Native packages](#native-packages)), extracts it again, and checks that
+   [Native packages](#native-packages)) and its members in order and at one
+   time, compresses it with `gzip -n`, extracts it again, and checks that
    the executable is the one built and that both programs kept their
    executable bit.
 7. It runs `scripts/machine_paths.py check` on the archive, in the
    container that made it, since the check knows only the machine it runs
    on.
 
-Two builds of one commit differ only in what the repositories hold on the
-day: AlmaLinux's packages, and Rust's stable toolchain. The log records the
-versions of both.
+Every member of the archive carries one time, and `gzip -n` leaves the time
+and the name out of the gzip header. The time is `SOURCE_DATE_EPOCH` when
+that is set, as reproducible builds agree, and otherwise the time of the
+commit being built, which `scripts/build-linux-release.sh` reads with `git`
+and passes in; where git can read no commit, it is the current time. So the
+archive depends on what it holds and not on when it was made: on 2026-12-05,
+two x86-64 builds of one commit, each from nothing, made the same archive,
+byte for byte. What a build fetches can still differ from one day to the
+next: AlmaLinux's packages, which its repositories update, and Rust's stable
+toolchain, which `rust-toolchain.toml` names by its channel; the log records
+the versions of both. Everything else is fixed: the image by its digest,
+rustup by its checksum, the crates by `Cargo.lock`, and the archive's order,
+owners, modes and times by the script. A run builds the checkout as it
+stands, so a change not yet committed, or any file left under `assets/`,
+goes into the archive, which then carries the time of a commit that does not
+hold it.
 
 `--platform linux/arm64` builds the same recipe for arm64, which is quicker
 for trying a change to it on an arm64 machine; no arm64 build is published.
@@ -788,8 +806,10 @@ rewritten to the executable beside the script, quoted as the Desktop Entry
 Specification asks, and touches the icon theme's folder so that a desktop
 that caches icons reads them again. Run again after the folder moves, it
 points the entry at the new place, and `--uninstall` takes the entry and
-the icons out. It refuses a folder whose path holds a `%`. The
-specification allows one, written `%%`, but GLib, which GNOME's menus are
+the icons out. It refuses a folder whose path holds an `=` or a `%`. The
+specification does not allow an `=` in the path of the program an entry
+starts, though `desktop-file-validate` 0.26 and 0.28 passed one on
+2026-12-05. It allows a `%`, written `%%`, but GLib, which GNOME's menus are
 built on, looks for the program before it undoes the doubling, finds
 nothing, and leaves the entry out: on 2026-12-04 `gio launch` refused such
 an entry that `desktop-file-validate` passed. The game keeps its settings
@@ -809,9 +829,13 @@ On Linux the game names its window `io.github.skutai.go-together`
 (`platform::APP_ID`, given to Bevy as `Window::name`): the reverse-DNS form
 the Desktop Entry Specification recommends, from the address of the game's
 repository, and the name the browser build's storage keys already begin
-with. The specification allows the hyphen, and suggests avoiding it in a
-name that D-Bus has to carry as well; nothing starts the game through
-D-Bus.
+with. The specification allows a hyphen in such a name but recommends
+against one, because some related uses of reverse-DNS names do not allow it:
+D-Bus object paths and interface names, and Flatpak application IDs.
+Neither applies to the game: nothing starts it through D-Bus, and it is not
+packaged as a Flatpak. The hyphen stays so that the window, the entry and
+the browser build's storage keys share one name, since those keys cannot
+change without leaving players' saved settings and Replays behind.
 
 Bevy hands the name to winit, which makes it the window's application ID
 under Wayland, where it had none before, and under X11 the class in
@@ -969,15 +993,15 @@ there is done.
 **In use: the Linux desktop entry.** The Linux archive carries the PNGs of
 `icons/png/` as
 `share/icons/hicolor/<size>x<size>/apps/io.github.skutai.go-together.png`
-at each size the hicolor icon theme has a folder for: 16, 24, 32, 48, 64,
-128, 256 and 512, all but the 20 and the 40. Its desktop entry names them as
-`Icon=io.github.skutai.go-together`, and `install-desktop-entry.sh`, beside
-the executable, puts both where a desktop looks for them (see
-[The Linux archive](#the-linux-archive)). A desktop finds the entry for a
-window by the window's name, which has to equal the entry's file name
-without `.desktop`, and on Linux the game names its window so: see
-[The window's name](#the-windows-name). For this game as it is built, the
-entry is the only way a Wayland desktop shows its icon: Wayland has a
+at each of their sizes that the hicolor icon theme has a folder for: 16, 24,
+32, 48, 64, 128, 256 and 512, all but the 20 and the 40. Its desktop entry
+names them as `Icon=io.github.skutai.go-together`, and
+`install-desktop-entry.sh`, beside the executable, puts both where a desktop
+looks for them (see [The Linux archive](#the-linux-archive)). A desktop
+finds the entry for a window by the window's name, which has to equal the
+entry's file name without `.desktop`, and on Linux the game names its window
+so: see [The window's name](#the-windows-name). For this game as it is built,
+the entry is the only way a Wayland desktop shows its icon: Wayland has a
 protocol by which a window hands over an icon of its own,
 `xdg-toplevel-icon`, and winit does not use it.
 

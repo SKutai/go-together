@@ -3,10 +3,10 @@
 #
 # Started as root, it installs what the build needs from AlmaLinux's own
 # repositories, makes an account for the build, and runs itself again as that
-# account with the argument `build`, which installs Rust, builds, checks what
-# the executable links, packages and checks the archive. Root then copies the
-# archive to the output folder. It is not meant to run anywhere else: it
-# installs packages and makes an account.
+# account with the argument `build` and the time SOURCE_DATE_EPOCH holds,
+# which installs Rust, builds, checks what the executable links, packages and
+# checks the archive. Root then copies the archive to the output folder. It is
+# not meant to run anywhere else: it installs packages and makes an account.
 
 set -euo pipefail
 
@@ -28,8 +28,9 @@ RUSTUP_VERSION=1.29.3
 RUSTUP_SHA256_x86_64=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55
 RUSTUP_SHA256_aarch64=9f608c142e0e38a78957d0661ba1dfaf0b6fb37184cfaa4b9a0aa57af6184282
 
-# The newest glibc version the executable may ask for: AlmaLinux 8's own. The
-# image cannot give a newer one, so this only says so if that ever changes.
+# The newest glibc version the executable may ask for: AlmaLinux 8's own.
+# Built in this image, it cannot ask for a newer one, so the check below can
+# fail only if the image changes.
 GLIBC_FLOOR=2.28
 
 # The icon sizes a desktop entry's icon is installed at: those of the PNGs in
@@ -58,10 +59,19 @@ fail() {
   exit 1
 }
 
+# The time every member of the archive carries, which
+# scripts/build-linux-release.sh passes in: whole seconds since 1970.
+check_time() {
+  case "$1" in
+    '' | *[!0-9]*) fail "SOURCE_DATE_EPOCH is not a whole number of seconds: scripts/build-linux-release.sh passes it in" ;;
+  esac
+}
+
 as_root() {
   if [ "$(id -u)" -ne 0 ] || ! grep -qs '^AlmaLinux release 8\.' /etc/almalinux-release; then
     fail "this runs as root in the container that scripts/build-linux-release.sh starts"
   fi
+  check_time "${SOURCE_DATE_EPOCH:-}"
 
   # A C compiler for the crates that build C code and for linking, pkg-config
   # and the headers of the two libraries the game links (ALSA, and libudev,
@@ -74,7 +84,9 @@ as_root() {
 
   useradd --create-home "$BUILDER"
   # A login shell, so that the build starts from the account's own environment.
-  runuser --login "$BUILDER" --command "bash $SOURCE/scripts/build-linux-release-in-container.sh build"
+  # It keeps no variable of root's, so the time goes to it as an argument.
+  runuser --login "$BUILDER" \
+    --command "bash $SOURCE/scripts/build-linux-release-in-container.sh build $SOURCE_DATE_EPOCH"
 
   local archive
   archive=$(cat "/home/$BUILDER/package/name")
@@ -85,6 +97,10 @@ as_root() {
 }
 
 as_builder() {
+  check_time "$1"
+  # The build sees the time too, as reproducible builds agree, for any tool in
+  # it that would otherwise record the time it ran.
+  export SOURCE_DATE_EPOCH=$1
   umask 022
   export PYTHONDONTWRITEBYTECODE=1
   local architecture expected_sha
@@ -127,7 +143,7 @@ as_builder() {
   local linked expected
   linked=$(readelf --dynamic "$executable" | sed -n 's/^.*(NEEDED).*\[\(.*\)\]$/\1/p' | LC_ALL=C sort)
   expected=$(linked_libraries | LC_ALL=C sort)
-  echo "It is linked against: $(echo $linked)."
+  echo "It is linked against: $(paste --serial --delimiters=' ' <<<"$linked")."
   if [ "$linked" != "$expected" ]; then
     echo "Linked but not listed: $(LC_ALL=C comm -13 <(echo "$expected") <(echo "$linked") | xargs)" >&2
     echo "Listed but not linked: $(LC_ALL=C comm -23 <(echo "$expected") <(echo "$linked") | xargs)" >&2
@@ -161,10 +177,14 @@ as_builder() {
   done
   desktop-file-validate "$folder/share/applications/$app_id.desktop"
 
-  # Numeric owners, so that the archive names nobody: see "Native packages" in
-  # docs/DISTRIBUTION.md.
-  tar --create --gzip --file "$HOME/package/$name" --directory "$stage" \
-    --owner=0 --group=0 --numeric-owner --sort=name go-together
+  # Numeric owners, so that the archive names nobody, and its members in order
+  # and at one time, with none in gzip's header either, so that it depends only
+  # on what it holds: see "Native packages" and "The Linux archive" in
+  # docs/DISTRIBUTION.md. GNU's format, named so that no other default can add
+  # the times a file was read or changed.
+  tar --create --format=gnu --file - --directory "$stage" --sort=name \
+    --owner=0 --group=0 --numeric-owner --mtime="@$SOURCE_DATE_EPOCH" go-together |
+    gzip --no-name >"$HOME/package/$name"
   tar --list --verbose --gzip --file "$HOME/package/$name"
 
   # What a player gets: extracted again, the executable is the one built, and
@@ -182,6 +202,6 @@ as_builder() {
 
 case "${1:-}" in
   "") as_root ;;
-  build) as_builder ;;
+  build) as_builder "${2:-}" ;;
   *) fail "unknown argument $1" ;;
 esac

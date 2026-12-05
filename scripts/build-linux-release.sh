@@ -10,7 +10,9 @@
 # scripts/build_native.py, checking what the executable links, packaging, and
 # checking the archive with scripts/machine_paths.py, which knows only the
 # machine it runs on. The checkout is mounted read-only, and nothing from this
-# machine's environment is passed in. What comes out is one archive,
+# machine is passed in but one time, which every member of the archive
+# carries: SOURCE_DATE_EPOCH when it is set, and otherwise the time of the
+# commit being built. What comes out is one archive,
 # go-together-vVERSION-linux-ARCH.tar.gz, written to OUTPUT_FOLDER
 # (target/linux-release unless given).
 #
@@ -65,11 +67,33 @@ if ! command -v docker >/dev/null 2>&1; then
   exit 1
 fi
 
+# The one time every member of the archive carries, so that the archive
+# depends on what it holds and not on when it was made: SOURCE_DATE_EPOCH when
+# it is set, as reproducible builds agree, otherwise the time of the commit
+# being built, and the current time only where git can read no commit here.
+if [ -n "${SOURCE_DATE_EPOCH:-}" ]; then
+  time_from='SOURCE_DATE_EPOCH'
+elif SOURCE_DATE_EPOCH=$(git -C "$repository" log -1 --format=%ct 2>/dev/null) &&
+  [ -n "$SOURCE_DATE_EPOCH" ]; then
+  time_from="the time of commit $(git -C "$repository" rev-parse --short HEAD)"
+else
+  SOURCE_DATE_EPOCH=$(date +%s)
+  time_from='the current time, since git can read no commit here'
+fi
+case "$SOURCE_DATE_EPOCH" in
+  '' | *[!0-9]*)
+    echo "error: SOURCE_DATE_EPOCH is a whole number of seconds since 1970, not $SOURCE_DATE_EPOCH" >&2
+    exit 2
+    ;;
+esac
+echo "Every member of the archive carries $time_from, $SOURCE_DATE_EPOCH seconds since 1970."
+
 # The container's own paths, which are what the build can record, are the same
 # wherever this runs: /build/src for the checkout and /build/out for the folder
 # the archive is written to.
 exec docker run --rm \
   --platform "$platform" \
+  --env "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH" \
   --volume "$repository:/build/src:ro" \
   --volume "$output:/build/out" \
   "$IMAGE" \
