@@ -60,9 +60,11 @@ minimum - fullscreen on a smaller screen, a window manager that ignores the
 minimum, a program that sets the size, or a browser page - is laid out as
 the window raised to the minimum and drawn scaled down to fit.
 `docs/ARCHITECTURE.md`'s "The window's size, and what answers to it" says
-how. What the goal leaves for later is remembering the window's size, place
-and fullscreen state between runs, which nothing does yet, and text that
-grows with the window, which is goal 5's.
+how. What the goal left for later was remembering the window's size, place
+and fullscreen state between runs, and text that grows with the window,
+which is goal 5's. The first has been done since (2026-12-05): a desktop
+window opens as it was when the game last closed, which the same section of
+`docs/ARCHITECTURE.md` describes.
 
 Until then it was a documented constraint, not an oversight: the window was
 made with `resizable: false` in both platform adapters, `CONTRIBUTING.md`'s UI

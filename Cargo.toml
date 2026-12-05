@@ -47,15 +47,16 @@ serde_json = "1.0"
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 atomicwrites = { version = "0.4", optional = true }
 chrono = { version = "0.4", default-features = false, features = ["clock"], optional = true }
-# Bevy's own windowing library, at the version Bevy uses, named here for one
-# type and one feature. The type is the `Icon` a window is given
-# (`src/platform/window_icon.rs`), which Bevy does not re-export. The feature,
-# `wayland-dlopen`, which Bevy leaves off, has the Linux build open the Wayland
-# client library while it runs, as it does the X11 ones, instead of linking
-# it: the executable then starts under X11 without it, and building it needs
-# no Wayland headers. It adds no crate to any build. If Bevy moves to another
-# winit and this line does not follow, the two `Icon` types differ and the
-# build fails.
+# Bevy's own windowing library, at the version Bevy uses, named here for a
+# few types and one feature. The types are the `Icon` a window is given
+# (`src/platform/window_icon.rs`), which Bevy does not re-export, and the
+# window, monitor and fullscreen types a desktop build reads its window by
+# (`src/platform/window_memory.rs`). The feature, `wayland-dlopen`, which Bevy
+# leaves off, has the Linux build open the Wayland client library while it
+# runs, as it does the X11 ones, instead of linking it: the executable then
+# starts under X11 without it, and building it needs no Wayland headers. It
+# adds no crate to any build. If Bevy moves to another winit and this line
+# does not follow, the two libraries' types differ and the build fails.
 winit = { version = "0.30.13", default-features = false, features = ["wayland-dlopen"], optional = true }
 uuid = { version = "1.18", features = ["v4"] }
 

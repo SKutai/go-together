@@ -13,8 +13,7 @@
 //! the minimum's layout scaled down to fit it. In a browser the window is
 //! the page's canvas, which `web/shell.js` sizes to fill the page and never
 //! lays out smaller than the minimum; winit writes the minimum on the
-//! canvas too, as its CSS `min-width` and `min-height`. Nothing about the
-//! window is remembered from one run to the next.
+//! canvas too, as its CSS `min-width` and `min-height`.
 //!
 //! # Its icon
 //!
@@ -61,14 +60,23 @@
 //!
 //! # Where it opens
 //!
-//! A desktop window opens at [`WINDOW_WIDTH`] by [`WINDOW_HEIGHT`], centred
-//! on the primary monitor when that monitor has room for it, and maximised
-//! when it has not. Which is [`opening_for`]'s to say, from the monitor's
-//! logical size alone, because winit reports nothing about the bars a
-//! desktop keeps for itself - a taskbar, a Dock, a menu bar - only each
-//! monitor's size and scale factor. So "room" is the window's size plus
-//! [`OPENING_ALLOWANCE`] for those bars, an estimate whose sources are on
-//! the constant.
+//! A desktop window opens as it was when the game last closed, where the
+//! game has that written down and can use it: the `memory` module beside
+//! this file, which a browser build leaves out, says what is kept, how it
+//! is fitted to the screens found now, and what each system gives back.
+//! The rest of this section is the other start, the first run, which is
+//! every start with nothing remembered: the first of all, one after the
+//! player deleted what was kept, and one whose kept state cannot be read
+//! or used. A browser's page remembers nothing of its canvas.
+//!
+//! On a first run a desktop window opens at [`WINDOW_WIDTH`] by
+//! [`WINDOW_HEIGHT`], centred on the primary monitor when that monitor has
+//! room for it, and maximised when it has not. Which is [`opening_for`]'s
+//! to say, from the monitor's logical size alone, because winit reports
+//! nothing about the bars a desktop keeps for itself - a taskbar, a Dock, a
+//! menu bar - only each monitor's size and scale factor. So "room" is the
+//! window's size plus [`OPENING_ALLOWANCE`] for those bars, an estimate
+//! whose sources are on the constant.
 //!
 //! Bevy makes the window before it knows the monitors, so the window opens
 //! hidden, and [`place_the_opening_window`] places it on the first frame,
@@ -79,9 +87,11 @@
 //! an X11 window manager ignores a request from a window not yet mapped -
 //! the window is shown at the opening size and asked again on the next
 //! frame, once it is shown, and on that path it is drawn at the opening
-//! size until the maximised size arrives, if it ever does. Centring is
-//! Bevy's: it puts the window's frame where its inside would stand centred,
-//! so the window stands a title bar below the middle.
+//! size until the maximised size arrives, if it ever does. On Windows the
+//! maximise itself puts the hidden window on screen for a moment, which is
+//! winit's way of maximising one (`memory::restore` has what was seen of
+//! it). Centring is Bevy's: it puts the window's frame where its inside
+//! would stand centred, so the window stands a title bar below the middle.
 //!
 //! With no primary monitor known the window cannot be centred, but it can
 //! still be maximised: it is where every monitor listed is short of room,
@@ -90,15 +100,18 @@
 //! monitor there, though it lists the outputs, and a window cannot be
 //! positioned, only maximised - nor hidden, so there its first frames are drawn
 //! at the opening size until the maximised size arrives. Under Wayland the game
-//! has been run only in sway without a screen, on 2026-12-04, where its window
-//! opened with its application ID (`docs/DISTRIBUTION.md`'s "Where it has been
-//! tried"); how a Wayland desktop sizes and places the window has not been
-//! looked at. An X server whose RandR lists no monitor, where winit's only
-//! answer is a 1x1 stand-in it never lists, and a Mac whose display is asleep
-//! as the game starts, when macOS lists no active display at all (seen on
-//! 2026-11-28), list none, and the window is shown where the platform puts it.
-//! A browser's canvas is neither hidden nor placed: the page puts it where it
-//! stands.
+//! has been run in sway and in labwc, both without a screen and on an output
+//! with room for the window (2026-12-04, for its application ID, which
+//! `docs/DISTRIBUTION.md`'s "Where it has been tried" records, and
+//! 2026-12-05): each put the window where it chose, sway as a tile unless
+//! told to float it, and where it was not tiled it stood at the opening
+//! size. GNOME's and KDE's compositors have not been tried, nor a first run
+//! maximised under Wayland. An X server whose RandR lists no monitor, where
+//! winit's only answer is a 1x1 stand-in it never lists, and a Mac whose
+//! display is asleep as the game starts, when macOS lists no active display
+//! at all (seen on 2026-11-28), list none, and the window is shown where the
+//! platform puts it. A browser's canvas is neither hidden nor placed: the
+//! page puts it where it stands.
 //!
 //! # Fullscreen
 //!
@@ -184,6 +197,9 @@ use super::visuals::{
 };
 use crate::platform::WindowPlatformConfig;
 
+#[cfg(not(target_arch = "wasm32"))]
+mod memory;
+
 /// How much more than the opening window a monitor needs, in logical
 /// pixels, to have room for it: nothing across, and 160 down. Bevy centres
 /// a window by its inside's size but places its frame there: the frame's
@@ -246,6 +262,50 @@ pub(crate) fn primary_window(platform: &WindowPlatformConfig) -> Window {
         fit_canvas_to_parent: platform.fit_canvas_to_parent,
         prevent_default_event_handling: platform.prevent_default_event_handling,
         ..default()
+    }
+}
+
+/// Reads what a desktop build remembers of its window into `app`, before
+/// the window is made, and answers why a document that was there could not
+/// be used, for the log. A browser build remembers nothing, and this does
+/// nothing there.
+pub(crate) fn load_window_memory(app: &mut App) -> Option<String> {
+    #[cfg(not(target_arch = "wasm32"))]
+    return memory::load(app);
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = app;
+        None
+    }
+}
+
+/// The window as the game makes it for `app`: [`primary_window`]'s, at the
+/// size the window was remembered at where `app` holds a remembered window
+/// ([`load_window_memory`]), so that it is made once at the size it opens
+/// at. Its place and its states come after it is made (`memory::restore`).
+pub(crate) fn opening_window(app: &App, platform: &WindowPlatformConfig) -> Window {
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(size) = memory::saved_size(app) {
+        return Window {
+            resolution: WindowResolution::new(size.x, size.y),
+            ..primary_window(platform)
+        };
+    }
+    #[cfg(target_arch = "wasm32")]
+    let _ = app;
+    primary_window(platform)
+}
+
+/// Adds what remembers the window to `app`, and answers whether the
+/// opening of a remembered window takes the place of a first run's. Never
+/// in a browser build.
+fn remembers_the_opening(app: &mut App) -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    return memory::add_systems(app);
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = app;
+        false
     }
 }
 
@@ -323,11 +383,14 @@ impl Plugin for GameWindowPlugin {
                 .add_systems(PreUpdate, give_the_window_its_icon);
         }
         if self.placed_on_a_monitor {
-            app.init_resource::<WindowOpening>().add_systems(
-                PreUpdate,
-                place_the_opening_window
-                    .run_if(|opening: Res<WindowOpening>| *opening != WindowOpening::Shown),
-            );
+            app.init_resource::<WindowOpening>();
+            if !remembers_the_opening(app) {
+                app.add_systems(
+                    PreUpdate,
+                    place_the_opening_window
+                        .run_if(|opening: Res<WindowOpening>| *opening != WindowOpening::Shown),
+                );
+            }
         }
         if self.fullscreen_key {
             app.init_resource::<SystemFullscreen>().add_systems(

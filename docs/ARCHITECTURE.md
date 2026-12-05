@@ -526,12 +526,12 @@ Every other screen relies on the automatic mechanism exclusively.
 
 ## The window's size, and what answers to it
 
-The window opens at 1040x900 logical pixels where the screen has room for
-it, and every screen was first laid out for exactly that. A player can
-resize it down to 1040x600, maximise it and make it fullscreen, and the
-browser build's canvas fills its page; every screen - the Match screen,
-Home, Settings, both Replay screens and the Help modal - is laid out for
-any size from 1040x600 up.
+The window first opens at 1040x900 logical pixels where the screen has room
+for it, and every screen was first laid out for exactly that. A player can
+resize it down to 1040x600, maximise it and make it fullscreen, a desktop
+build opens it the next time as it was left, and the browser build's canvas
+fills its page; every screen - the Match screen, Home, Settings, both Replay
+screens and the Help modal - is laid out for any size from 1040x600 up.
 
 **One input.** `app::visuals::WindowSize` is the primary window's logical
 size, kept equal to it by `track_window_size` in `PreUpdate` and written
@@ -545,43 +545,130 @@ change while it is open, to know whether the label takes a third line in
 the window's header; and the Help modal's place reads the screen it is
 open over - over the Match, where the Match's heading and board stand,
 which are laid out from the size in their turn. `WINDOW_WIDTH` and
-`WINDOW_HEIGHT` are only the opening size; nothing adapted positions itself
-from them.
+`WINDOW_HEIGHT` are only a first run's opening size; nothing adapted
+positions itself from them.
 
 **The window itself** (`app::window`). `primary_window` makes it from what the
-two hosts do differently, `platform::WindowPlatformConfig`, and what they share:
-it can be resized, and no smaller than 1040x600 logical pixels, which winit asks
-the platform to hold it to and, in a browser, writes on the canvas as its CSS
-`min-width` and `min-height`. A desktop window opens at 1040x900 centred on the
-primary monitor where that monitor's logical size is at least 1040x1060, and
-maximised where it is not: winit reports no work area - no taskbar, Dock or menu
-bar - only each monitor's size, so the room a window needs is its own size plus
-an allowance of 160 px down for those bars, an estimate whose sources
-`OPENING_ALLOWANCE` gives. It is twice a title bar and a bar together, because
-Bevy puts a centred window's frame, title bar and all, where its inside would
-stand centred on the whole screen, so the window stands a title bar below the
-middle, and the room under it is half the spare height less the title bar. Bevy
-makes the window before it knows the monitors, so the window opens hidden and
-`place_the_opening_window` places it on the first frame and then shows it: at
-once when centred, and when maximised once the maximised size has arrived, so
-that no frame is drawn at a size the window is about to leave. Where no
-maximised size comes within half a second - a desktop with no window manager
-sends none, and an X11 window manager ignores a request from a window not yet
-mapped - the window is shown at 1040x900 and asked again on the next frame, once
-it is shown, and is drawn at 1040x900 until the maximised size arrives, if it
-does. With no primary monitor known the window cannot be centred, but it is
-maximised where every monitor listed is short of room, and otherwise shown at
-1040x900 where the platform puts it. That is Wayland, which names no primary
-monitor but lists its outputs, and lets a window be maximised though not
-positioned, nor hidden, so there the first frames are drawn at 1040x900 until
-the maximised size arrives. Under Wayland the game has been run only in sway
-without a screen, on 2026-12-04, where its window opened with its application
-ID ([Where it has been tried](DISTRIBUTION.md#where-it-has-been-tried)); how a
-Wayland desktop sizes and places the window has not been looked at. An X
+two hosts do differently, `platform::WindowPlatformConfig`, and what they
+share: it can be resized, and no smaller than 1040x600 logical pixels, which
+winit asks the platform to hold it to and, in a browser, writes on the canvas
+as its CSS `min-width` and `min-height`. On a first run - a start with nothing
+remembered of the window, which is the next subject - a desktop window opens
+at 1040x900 centred on the primary monitor where that monitor's logical size is
+at least 1040x1060, and maximised where it is not: winit reports no work area -
+no taskbar, Dock or menu bar - only each monitor's size, so the room a window
+needs is its own size plus an allowance of 160 px down for those bars, an
+estimate whose sources `OPENING_ALLOWANCE` gives. It is twice a title bar and a
+bar together, because Bevy puts a centred window's frame, title bar and all,
+where its inside would stand centred on the whole screen, so the window stands
+a title bar below the middle, and the room under it is half the spare height
+less the title bar. Bevy makes the window before it knows the monitors, so the
+window opens hidden and `place_the_opening_window` places it on the first frame
+and then shows it: at once when centred, and when maximised once the maximised
+size has arrived, so that no frame is drawn at a size the window is about to
+leave. Where no maximised size comes within half a second - a desktop with no
+window manager sends none, and an X11 window manager ignores a request from a
+window not yet mapped - the window is shown at 1040x900 and asked again on the
+next frame, once it is shown, and is drawn at 1040x900 until the maximised size
+arrives, if it does. With no primary monitor known the window cannot be
+centred, but it is maximised where every monitor listed is short of room, and
+otherwise shown at 1040x900 where the platform puts it. That is Wayland, which
+names no primary monitor but lists its outputs, and lets a window be maximised
+though not positioned, nor hidden, so there the first frames are drawn at
+1040x900 until the maximised size arrives. Under Wayland the game has been run
+in sway and in labwc, both without a screen and on an output with room for the
+window (2026-12-04, for its application ID, which
+[Where it has been tried](DISTRIBUTION.md#where-it-has-been-tried) records, and
+2026-12-05): each put the window where it chose, sway as a tile unless told to
+float it, and where it was not tiled it stood at 1040x900. GNOME's and KDE's
+compositors have not been tried, nor a first run maximised under Wayland. An X
 server whose RandR lists no monitor, and a Mac whose display is asleep as the
 game starts, when macOS lists no active display (seen 2026-11-28; macOS then
-centres the window itself), list none. Nothing about the window is remembered
-from one run to the next.
+centres the window itself), list none. On Windows the maximise itself puts the
+hidden window on screen for a moment, which is how winit maximises a hidden
+window; the table below has what was seen of it.
+
+**What is remembered of it** (`app::window::memory`). A desktop window opens
+as it was when the game last closed. The game keeps its last ordinary size -
+ordinary meaning neither maximised, fullscreen nor minimised - on a Mac and
+on Windows its place as well, whether it was maximised and whether it was
+fullscreen, and the size and scale of the screen it stood on, as whole
+numbers in `window.json` beside the settings
+([Persistence boundaries](#persistence-boundaries) says why that is a file of
+its own and what is promised of it). A minimised window is never remembered
+as one, and the browser build remembers nothing. A start with no such file,
+or with one the game cannot read or use, is a first run, exactly as above,
+and deleting the file is how a player makes the window forget: the game has
+no control for it.
+
+How a remembered window opens is a rule over numbers alone (`memory::fit`):
+
+- **On its own screen, as it was.** Where the screen that now holds most of
+  where the window was has the size and scale that were kept, and the
+  window's title bar can be reached where it was, the window opens exactly
+  as saved, and nothing else is tested.
+- **On another screen, as a first run would.** Otherwise the place is
+  dropped. The window opens on the screen that holds most of where it was,
+  or on the primary screen where none holds any of it: centred, at the saved
+  size cut down to that screen less the 160 px allowance and never under the
+  minimum, and maximised as well where a first run is maximised there.
+- **Maximised and fullscreen return over that ordinary window**, each on the
+  screen the window was in that state on where a screen of that size and
+  scale still lies there, so that leaving the state returns to the
+  remembered ordinary window.
+- **What the game changed for itself is not written back** (`memory::track`).
+  A window cut to fit a borrowed screen leaves the file as it was, so the
+  saved window is there again when its own screen is. Only a change the
+  player makes after the window has opened is recorded, a field at a time,
+  and a window the system moved because the list of screens changed is the
+  system's and not the player's.
+- **On Linux no place is kept**, since the desktop places every window. Under
+  X11 the window goes where a first run's goes, the centre of the primary
+  screen, at its saved size where that screen is the one kept and cut as
+  above where it is not; under Wayland the game asks for the saved size and
+  states and tests nothing, having been told nothing of where its window is.
+
+What each system gives back, in the order `memory::restore` asks for it:
+
+| System | Size | Place | Maximised | Fullscreen |
+| --- | --- | --- | --- | --- |
+| macOS | yes | yes | yes, while the window is hidden | yes. Over a maximised window it is entered hidden, and the game shows the window as soon as it is fullscreen: an empty window stood for 3 to 4 frames of a 60-a-second film before Home. Over an ordinary one macOS plays its own animation into fullscreen, once, from the remembered window, and shows the window as it ends, about half a second later: winit offers no way in without it |
+| Windows | yes | yes | yes, before the game shows the window, though winit's maximise of a hidden window (`SW_MAXIMIZE`, then `SW_HIDE`) has the maximised window on screen for a moment first | yes, while the window is hidden |
+| Linux, X11 | yes | no | yes, with one change as the window appears: a window manager ignores a maximise asked of a window not yet mapped | yes, likewise, where the game's own F11 entered it |
+| Linux, Wayland | yes | no | yes, asked before the window's first buffer, so in its one appearance | yes, likewise |
+
+That table is what was seen on 2026-12-05, each start filmed from outside the
+game ([Filming a start from outside](TESTING.md#filming-a-start-from-outside)
+says how, and what such a film can show): on macOS 26 with one screen; on
+Windows 11 in a virtual machine that draws in software, where the maximised
+window stood for 28 to 43 ms before it was hidden again and a film of the
+screen had only its title bar; and on Linux in a container, under Xvfb with
+openbox, xfwm4 and i3, and under sway and labwc run without a screen, all
+drawn by Mesa's software driver. Not seen: a second screen on any system, so
+the rules about screens stand on their tests alone; a real PC, where the
+Windows moment may or may not be visible; GNOME's and KDE's own desktops.
+
+Four limits are known:
+
+- Under X11 winit reports only the fullscreen the game asked for, so F11 is
+  remembered and a fullscreen entered by a window manager's own key is not.
+- A window manager may place the window as it likes whatever the game asks:
+  xfwm4 put it in the top-left corner, on a first run too.
+- The size a desktop gives the window as it opens is not the player's and is
+  not written: a tiling desktop's tile, or the window a compositor gives on
+  the way out of a state the game opened in. labwc 0.7.1 gave 640x480 there
+  in place of the remembered size, which the file kept. A size the desktop
+  changes later for reasons of its own is written like the player's: the
+  game cannot tell the two apart.
+- A screen that is connected but switched off, or showing another input, is
+  still listed by the system at its size and scale, so a window remembered
+  on it opens on it, unseen. Deleting `window.json` is the way back.
+
+A remembered window that is both maximised and fullscreen is asked for the
+two straight through winit on Linux, maximised first: Bevy sends a frame's
+fullscreen before its maximise, and openbox and labwc then took no maximise
+of the fullscreen window, so that leaving fullscreen did not return to the
+maximised one.
 
 **Its icon.** Bevy has no window icon of its own, and which hosts leave a
 window's icon to the program is a host difference like the rest, so
@@ -2322,7 +2409,7 @@ state.
 | `input` (`GameAction`, `SemanticInput`, `fusion`) | The device-independent semantic vocabulary and the per-frame fusion that produces it | Its own device submodules + player identity + presentation terms | No |
 | `input::keyboard` | The key allow-list and its bindings to semantic actions | Semantic vocabulary | No |
 | `input::controller` (`bindings`, `assignment`, `analog`, `capture`) | Profiles, device assignment, analog interpretation, rebinding capture | Semantic vocabulary + presentation terms | No |
-| `platform` | Native/browser persistence adapters, and what the two hosts do differently about the window, its icon included | Serialized settings and Replays, plus `replay_library`'s catalog vocabulary (the storage-port cycle below) | No |
+| `platform` | Native/browser persistence adapters, and what the hosts do differently about the window, its icon and what a desktop build remembers it by included | Serialized settings and Replays, plus `replay_library`'s catalog vocabulary (the storage-port cycle below) | No |
 | `settings` (`schema`, `compat`, `config`, `store`) | The persisted settings wire format, the migrating loaders over it, the live preference resources, and the storage backend | Input types + `match_settings` + platform adapter | No |
 | `audio` | Cue mapping, the sounds compiled into the game, playback | Preferences + `cue` | No |
 | `gameplay` | Wraps one `authority::MatchState` in a Bevy resource; orchestration | Authority, input, Replay, audio intents | No |
@@ -2557,14 +2644,51 @@ On native platforms, the application-data root is shared by:
 
 ```text
 controls.json
+window.json
 replays/
   <match-uuid>.json
   catalog.json
 ```
 
-In a browser the same two records live in two same-origin `localStorage`
-items: `io.github.skutai.go-together.settings.v1` holds the settings
-document unchanged, and `io.github.skutai.go-together.replays.v1` holds one
+`window.json` is what a desktop build remembers of its window
+([The window's size, and what answers to it](#the-windows-size-and-what-answers-to-it)),
+and it differs from its neighbours in two ways that were decided, on
+2026-12-05, and are not accidents.
+
+It is a file of its own and not a section of `controls.json`. That file is
+written whole, and only when the player accepts an edit in Settings: window
+state kept in it would write it when nobody had edited anything, and would
+replace a settings file that had failed to load before the player could see
+why. A browser stores the same settings document, where a section about a
+window would mean nothing. And where a window stood is a fact about one
+computer's screens, not a preference.
+
+And it stands **outside the promise that saved settings and Replays keep
+loading**. It carries a version of its own, a build reads only the version it
+writes, and a later version of the game may change the format with no
+migration: a file of another version is treated as no file, and the window
+opens as on a first run. The promise protects what a player would lose with
+it: the Settings they chose and the Replays of what they played. A lost window
+costs one drag, and promising it would owe a migration for every later change
+of its shape.
+
+The native adapter for it (`platform::window_memory`) reads it as the Replay
+catalog cache is read - anything that is not a regular file is refused, and so
+is a file over 4 KiB, before a byte of it is read - and writes it by the same
+atomic replace. It differs from that cache in three ways. It cannot be rebuilt
+from anything else. Nothing about it is ever shown to the player: a file that
+cannot be read or used is no file, with one line in the log, and a write that
+fails is a line in the log. And it is written while the game runs, a Match
+included, where the cache is written once before the game has a window; so
+its writes are handed to a thread of their own and never wait on the disk
+from a frame ([Replay-save timing](#replay-save-timing) has what one costs),
+and the game's end is the one moment the main thread waits for one, for up to
+two seconds.
+
+In a browser the window's file has no counterpart, and the other two records
+live in two same-origin `localStorage` items:
+`io.github.skutai.go-together.settings.v1` holds the settings document
+unchanged, and `io.github.skutai.go-together.replays.v1` holds one
 JSON catalog, `{ "version": 1, "records": { "<match-uuid>": <Replay>, ... } }`,
 replaced whole on every mutation - see
 [Platform adapter boundary](#platform-adapter-boundary). The `.v1` in each
@@ -2898,7 +3022,7 @@ pretty-printing, against the 110-127, 570-614, and 5,934-6,007 us above:
 a few percent, not a half. Serialization is dominated by
 `to_storage_value` - building the JSON value and running the board-compaction
 pass over it - rather than by encoding that value to text, and the write
-column is dominated by `atomicwrites`' two `sync_all` calls, which cost
+column is dominated by `atomicwrites`' three `sync_all` calls, which cost
 essentially the same for a file of either size. The size change bought
 headroom against `MAX_REPLAY_JSON_BYTES`, not speed.
 
@@ -2978,10 +3102,20 @@ dependencies. See
 [Four mutual dependencies, and why they stay](#four-mutual-dependencies-and-why-they-stay)
 for why moving the traits does not remove those cycles and what would.
 
-The native adapter keeps `controls.json` and individual Replay files under the
-application-data root. Its replacement writes are atomic. Completed native
-Replays are unlimited until manually deleted. Neither adapter has an asset
-folder to find: on both hosts the game's sounds are compiled in (`audio`).
+A desktop build has a third trait there, `WindowStateStorage`, for what the
+game remembers of its window. It deals in strings, as `SettingsStorage` does,
+only the native adapter implements it, and it adds no cycle: what the document
+holds, and every rule about it, is `app::window::memory`'s, which names
+`platform`, and `platform` names nothing of `app`. Beside it `platform` gives
+the one reading of the system's own state of the window that the rule works
+from (`WindowMemoryHost`), in plain numbers, so that the rule itself is tested
+without a window.
+
+The native adapter keeps `controls.json`, `window.json` and individual Replay
+files under the application-data root. Its replacement writes are atomic.
+Completed native Replays are unlimited until manually deleted. Neither
+adapter has an asset folder to find: on both hosts the game's sounds are
+compiled in (`audio`).
 
 The browser adapter persists Settings and completed Replays in same-origin
 `localStorage`. It retains exactly the newest three completed Replays. This
@@ -3165,10 +3299,11 @@ nothing would document logging that is not happening;
 `LogPlugin::build` is what calls `tracing::subscriber::set_global_default`,
 so every step that runs before it has `NoSubscriber` installed and any
 `warn!` it makes is dropped - not filtered, not written somewhere quieter.
-Two steps are in that window: `settings::load_user_controls` and
-`ReplayLibrary::load_user`, both called by `app::run` before the plugins are
-added. Each of them therefore *returns* its technical detail instead of
-logging it, `run` collects the lot into
+Three steps are in that window: `settings::load_user_controls`,
+`ReplayLibrary::load_user` and, in a desktop build, the reading of the
+window's remembered state (`app::window::load_window_memory`), all called by
+`app::run` before the plugins are added. Each of them therefore *returns* its
+technical detail instead of logging it, `run` collects the lot into
 [`DeferredStartupWarnings`](../src/app/startup_log.rs), and the
 `emit_deferred_startup_warnings` system drains it at `Startup`, which - like
 every startup schedule - runs only after every plugin's `build`. Installing a
@@ -3226,7 +3361,8 @@ Two policies this boundary is meant to keep separate:
   [Configuration ownership](#configuration-ownership).
 
 **None of the game's own startup steps fails hard.** Settings and Replay catalog
-loading degrade to defaults or a warning, never an `Err` the caller has to
+loading degrade to defaults or a warning, and a window state that cannot be
+read or used to a first run's window, never an `Err` the caller has to
 propagate. Nor does anything at startup need to know where the executable is:
 the game's sounds are compiled into it, and [`app`](../src/app/mod.rs) gives
 Bevy's asset server an empty source in place of the `assets` folder it would
@@ -3468,7 +3604,7 @@ for why each step is the way it is.
 1. Read the size from `app::visuals::WindowSize`, through
    `WindowSize::layout()`, which raises it to the 1040x600 minimum. Never
    place anything from `WINDOW_WIDTH` and `WINDOW_HEIGHT`, which are only
-   the size the window opens at.
+   the size a first run's window opens at.
 2. Write the layout as a pure function of that size, in the screen's
    `geometry.rs`, as `ui::match_screen::geometry` and `ui::home::geometry`
    do - beside the `layout.rs` that spawns the screen, where it has one:

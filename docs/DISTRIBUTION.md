@@ -32,6 +32,14 @@ in 1.0.1, and the middle one when something is added, as in 1.1.0. The first
 moves only if Settings or Replays that players already have could no longer be
 read, which is what a 2.0.0 would mean, and nothing plans one.
 
+The promise covers what a player would lose with it: the Settings they chose
+and the Replays of what they played. It does not cover the one other file a
+desktop build keeps, `window.json`, in which the game remembers how its window
+was left. A later version may change that file's format with no migration, and
+a window that then opens once as on a first run is all it costs:
+[Persistence boundaries](ARCHITECTURE.md#persistence-boundaries) has the
+reasons.
+
 The number speaks for the game and for what it saves, and for nothing else. The
 crate is also a library, with a headless core that other programs can build on:
 [Headless core and Bevy client](ARCHITECTURE.md#headless-core-and-bevy-client)
@@ -684,9 +692,9 @@ the executable without `.exe`, and adds `install-desktop-entry.sh` and a
 The game's sounds are compiled into the executable, as Bevy's own shaders and
 font are, so the executable needs no file of the game's beside it: a player can
 move it anywhere and start it from any directory, and it plays the same. The
-only files of its own that it reads are the settings and Replays it keeps in
-the player's application-data folder; an `assets/` folder put beside it is
-never read.
+only files of its own that it reads are the settings, the Replays and what it
+remembers of its window, all kept in the player's application-data folder; an
+`assets/` folder put beside it is never read.
 
 `LICENSE` and `THIRD-PARTY-NOTICES.txt` are the two files of those names at the
 top of the repository, copied as they are. The second holds the notices of
@@ -1446,9 +1454,9 @@ starts, though `desktop-file-validate` 0.26 and 0.28 passed one on
 2026-12-05. It allows a `%`, written `%%`, but GLib, which GNOME's menus are
 built on, looks for the program before it undoes the doubling, finds
 nothing, and leaves the entry out: on 2026-12-04 `gio launch` refused such
-an entry that `desktop-file-validate` passed. The game keeps its settings
-and Replays in `~/.config/go-together` (`$XDG_CONFIG_HOME/go-together` where
-that is set), which neither touches.
+an entry that `desktop-file-validate` passed. The game keeps its settings,
+its Replays and what it remembers of its window in `~/.config/go-together`
+(`$XDG_CONFIG_HOME/go-together` where that is set), which neither touches.
 
 ### The window's name
 

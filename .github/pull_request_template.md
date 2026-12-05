@@ -17,7 +17,9 @@ behavior or one maintainability goal per pull request.
 <!--
 Does it touch anything a player already has: Settings or Replay files,
 serde field or enum names, browser storage keys, filenames, default
-controls? If so, say how older data keeps loading. If not, "None".
+controls? If so, say how older data keeps loading. If not, "None". The
+remembered window's file is the one exception: nothing is promised of it,
+so a change to its shape needs only saying, with its new version.
 -->
 
 ## Validation

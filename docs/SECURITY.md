@@ -20,7 +20,14 @@ not part of a release build in any case.
   using them. This includes Settings/Replay v5 integer-second bounds, immutable
   rule snapshots, timeout causes/deadlines/submissions, capture totals and
   per-round deltas, and canonical end-reason lists. A corrupt item should not
-  hide unrelated valid items.
+  hide unrelated valid items. What a desktop build remembers of its window,
+  `window.json`, is read under the same rule. Anything at its path that is not
+  a regular file is refused, a link included, and so is a file over 4 KiB,
+  before a byte of it is read. A document is used only whole: an unknown
+  version or field, or a number that is not a whole one within bounds the
+  windowing library can safely be handed, refuses all of it, and the window
+  then opens as on a first run. It holds whole numbers and two flags, and no
+  name, path or identifier of a monitor.
 - **Browser local data is also untrusted.** Settings and completed Replays use
   same-origin browser storage. Any script running on that origin can read or
   change those values, so they must not contain secrets and must be validated on
@@ -540,13 +547,14 @@ saying only that you have a security report to make, with no details, and
 wait to be given a private way to send it.
 
 What belongs in a private report is anything that could harm a player who has
-done nothing unusual: a crafted Settings or Replay file that does anything
-worse than being rejected when it is loaded, a flaw in the web shell or its
-Content Security Policy, a dependency or workflow that could put something
-unintended into a build. Say which build you tested - the version the Home
-screen shows in its bottom-left corner, with the commit if you built the game
-yourself, or the name of the download or the address of the page if you did
-not - the platform, the impact, and the smallest reproduction you have.
+done nothing unusual: a crafted Settings, Replay or window-state file that
+does anything worse than being rejected when it is loaded, a flaw in the web
+shell or its Content Security Policy, a dependency or workflow that could put
+something unintended into a build. Say which build you tested - the version
+the Home screen shows in its bottom-left corner, with the commit if you built
+the game yourself, or the name of the download or the address of the page if
+you did not - the platform, the impact, and the smallest reproduction you
+have.
 
 Everything else is an ordinary bug and goes in a public
 [issue](https://github.com/SKutai/go-together/issues/new/choose), where a

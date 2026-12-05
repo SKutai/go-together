@@ -9,7 +9,8 @@
 //! `NoSubscriber` and dropped: not filtered out by a level, not written
 //! somewhere quieter, just gone.
 //!
-//! Two real startup failures land in that window, both in [`crate::app::run`]:
+//! Three real startup failures land in that window, all in
+//! [`crate::app::run`]:
 //!
 //! * [`crate::settings::load_user_controls`] - unreadable, unsupported, or
 //!   partly corrupt settings, whose detail names the settings file's path.
@@ -17,14 +18,20 @@
 //!   Replay that could not be read or failed validation, and a storage
 //!   reconcile that failed. A missing or corrupt catalog cache is not one of
 //!   them: it is silently rebuilt.
+//! * `crate::app::window::load_window_memory`, in a desktop build - a
+//!   remembered window state that was there and could not be read or used,
+//!   whose detail names its file. The window then opens as on a first run.
 //!
-//! Both already have a player-facing home: the settings failure a generic
-//! [`crate::diagnostics::Diagnostic`] plus the Settings screen's inline
-//! error text, the Replay failures the Replay Library's warning list. What
-//! they lacked is the developer-facing half: a line in the terminal or the
-//! browser console that someone can paste into a bug report, which is
-//! precisely when the path and the OS error are wanted. This module is that
-//! half. It changes nothing about what a player sees.
+//! The first two already have a player-facing home: the settings failure a
+//! generic [`crate::diagnostics::Diagnostic`] plus the Settings screen's
+//! inline error text, the Replay failures the Replay Library's warning
+//! list. What they lacked is the developer-facing half: a line in the
+//! terminal or the browser console that someone can paste into a bug
+//! report, which is precisely when the path and the OS error are wanted.
+//! This module is that half. It changes nothing about what a player sees.
+//! The third has no player-facing half at all, by design: a window that
+//! opens as on a first run is all a player sees of it, and this line is the
+//! whole report.
 //!
 //! # How
 //!
