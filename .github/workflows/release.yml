@@ -737,7 +737,7 @@ jobs:
             echo "  --deny-self-hosted-runners"
             echo '```'
             echo
-            echo "The Windows and macOS downloads are not signed with a certificate either system recognises, so each warns before the game first runs. [Checking a download]($SERVER/$GH_REPO/blob/$TAG/docs/DISTRIBUTION.md#checking-a-download) says how to check a file, and what a check does and does not tell you."
+            echo "The Windows and macOS downloads are not signed with a certificate either system recognises. Windows may warn before the game first runs. macOS will not open the game the first time: to open it, choose Open Anyway in System Settings > Privacy & Security, or on macOS 11 and 12 in System Preferences > Security & Privacy > General, as Apple's guide [Open a Mac app from an unknown developer](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac) describes; [The macOS application]($SERVER/$GH_REPO/blob/$TAG/docs/DISTRIBUTION.md#the-macos-application) says why it is refused. [Checking a download]($SERVER/$GH_REPO/blob/$TAG/docs/DISTRIBUTION.md#checking-a-download) says how to check a file, and what a check does and does not tell you."
             echo
             echo "Built with:"
             echo

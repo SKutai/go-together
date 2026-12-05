@@ -901,11 +901,13 @@ has the player go to Security in System Settings > Privacy & Security and click
 Open Anyway, a button that is there for about an hour after they tried to open
 the application, then enter their login password and click OK. macOS keeps the
 application as an exception to its security settings, and it opens with a
-double-click after that. Apple's
-[Safely open apps on your Mac](https://support.apple.com/en-us/102445) has the
-player click Open Anyway in Privacy & Security too, after which the warning
-appears again and they click Open; it mentions no password and no hour. That
-part is Apple's account and was not clicked through here.
+double-click after that. The guide's pages for macOS 11 and 12 put Open Anyway
+in System Preferences > Security & Privacy > General, there for about an hour
+too, and also have the player Control-click the application and choose Open.
+Apple's [Safely open apps on your Mac](https://support.apple.com/en-us/102445)
+has the player click Open Anyway in Privacy & Security too, after which the
+warning appears again and they click Open; it mentions no password and no hour.
+That part is Apple's account and was not clicked through here.
 
 **The zip** holds the bundle's folders and files, each with its name, its
 permissions (the executable and the folders 755, every other file 644) and one
@@ -1785,12 +1787,15 @@ Neither check says more than that. The sums are only as good as the page they
 were read from, since whoever could replace a release's files could replace its
 sums file too, which is what the attestation is for. Neither says that the code
 at the commit is safe, only what the file was built from and where. Neither is a
-code signature: Windows and macOS know nothing of either, and each warns before
-the game first runs all the same, since no download is signed with a certificate
-that either system recognises. And both are about the files of the GitHub
-release. itch.io compresses each build it is given into a download of its own,
-so a file downloaded from the itch.io page has other bytes, and neither check
-applies to it.
+code signature: Windows and macOS know nothing of either, and since no download
+is signed with a certificate that either system recognises, Windows may warn
+before the game first runs all the same, and macOS will not open it the first
+time until the player chooses Open Anyway in System Settings > Privacy &
+Security, or on macOS 11 and 12 in System Preferences > Security & Privacy >
+General, as [The macOS application](#the-macos-application) describes. And both
+are about the files of the GitHub release. itch.io compresses each build it is
+given into a download of its own, so a file downloaded from the itch.io page has
+other bytes, and neither check applies to it.
 
 ## Release testing checklist
 

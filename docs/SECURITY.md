@@ -566,10 +566,12 @@ download on GitHub's runners from a version tag, check it, and give each file a
 SHA-256 and an attestation of build provenance, in a draft release that a person
 publishes. Today it makes the browser, Windows, macOS and Linux downloads. No
 download is signed with a certificate that Windows or macOS recognises, and none
-is notarized, so both warn before the game first runs; checking a download's sum
-and attestation, as [Checking a download](DISTRIBUTION.md#checking-a-download)
-says, is what tells a player that it is the file this repository built. Do not
-infer authenticity from a filename alone.
+is notarized, so Windows may warn before the game first runs, and macOS will not
+open it the first time until the player allows it, as the next paragraph says;
+checking a download's sum and attestation, as
+[Checking a download](DISTRIBUTION.md#checking-a-download) says, is what tells a
+player that it is the file this repository built. Do not infer authenticity from
+a filename alone.
 
 The macOS download is signed ad hoc, with no certificate. An ad-hoc signature
 names nobody: it holds the hashes of what the application bundle contains, so
