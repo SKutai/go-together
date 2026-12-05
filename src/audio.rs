@@ -27,20 +27,27 @@
 //! disabled button has its cues muted rather than removed, so an inert
 //! control never sounds like it worked.
 //!
-//! # Assets
+//! # Sounds
 //!
-//! Original marimba and wooden-impact samples are loaded from `assets/audio`.
-//! A missing or unloadable sample is reported once and then ignored, so audio
-//! problems degrade to silence instead of crashing or spamming.
+//! The original marimba and wooden-impact samples are the WAV files in
+//! `assets/audio/`, which `tools/generate_marimba.py` writes. They are
+//! compiled into the game with `include_bytes!`, and a `Startup` system adds
+//! each one to `Assets<AudioSource>` itself, without the asset server: an
+//! [`AudioSource`] is nothing but a file's bytes, which is all Bevy's own
+//! loader would have made of it. So every build carries its sounds, on every
+//! platform, and none can be missing or fail to load while the game runs.
+//! Bevy decodes a sound when it first plays and panics on one it cannot
+//! decode, so `every_sound_decodes_as_playback_decodes_it` decodes each one
+//! with that same decoder, and a damaged file fails `cargo test` instead.
 //!
 //! Browsers additionally gate playback until the first key, pointer button,
 //! button activation (which covers a tap), or gamepad button. Cues queued
 //! before that gesture are discarded, not replayed later, so autoplay
 //! suspension cannot create a burst.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+use std::sync::Arc;
 
-use bevy::asset::LoadState;
 use bevy::audio::{AudioPlayer, AudioSource, PlaybackSettings, Volume};
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
@@ -69,7 +76,8 @@ const UI_DESTRUCTIVE_NOTES: [MarimbaNote; 1] = [MarimbaNote::A3];
 const UI_NEUTRAL_NOTES: [MarimbaNote; 1] = [MarimbaNote::E5];
 const UI_HOVER_NOTES: [MarimbaNote; 1] = [MarimbaNote::D5];
 
-/// Loads marimba assets and drains semantic cue queues into Bevy audio players.
+/// Adds the compiled-in sounds and drains semantic cue queues into Bevy audio
+/// players.
 pub(crate) struct GameAudioPlugin;
 
 #[derive(SystemSet, Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -79,8 +87,7 @@ impl Plugin for GameAudioPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<AudioCueQueue>()
             .init_resource::<AudioInteractionGate>()
-            .init_resource::<AudioAssetFailures>()
-            .add_systems(Startup, load_audio_assets)
+            .add_systems(Startup, add_sounds)
             .add_observer(unlock_audio_on_activation)
             .add_observer(queue_activation_cue)
             .add_systems(
@@ -89,15 +96,7 @@ impl Plugin for GameAudioPlugin {
                     .chain()
                     .in_set(UiAudioSet),
             )
-            .add_systems(
-                PostUpdate,
-                (
-                    play_queued_cues,
-                    report_audio_asset_failures,
-                    cleanup_failed_audio,
-                )
-                    .chain(),
-            );
+            .add_systems(PostUpdate, play_queued_cues);
     }
 }
 
@@ -254,6 +253,34 @@ impl CueSource {
     }
 }
 
+/// One of the game's sounds: a WAV file from `assets/audio/`, compiled in.
+#[derive(Clone, Copy)]
+struct Sound {
+    /// The file's name in `assets/audio/`, for messages.
+    file_name: &'static str,
+    /// The whole file, as the compiler read it.
+    wav: &'static [u8],
+}
+
+/// The [`Sound`] for a file in `assets/audio/`. `include_bytes!` keeps the
+/// file's bytes and nothing else, its path included.
+macro_rules! sound {
+    ($file_name:literal) => {
+        Sound {
+            file_name: $file_name,
+            wav: include_bytes!(concat!("../assets/audio/", $file_name)),
+        }
+    };
+}
+
+impl Sound {
+    fn audio_source(self) -> AudioSource {
+        AudioSource {
+            bytes: Arc::from(self.wav),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 enum EffectSample {
     OpeningClack,
@@ -262,9 +289,9 @@ enum EffectSample {
 impl EffectSample {
     const ALL: [Self; 1] = [Self::OpeningClack];
 
-    const fn asset_path(self) -> &'static str {
+    const fn sound(self) -> Sound {
         match self {
-            Self::OpeningClack => "audio/opening_duplicate_clack.wav",
+            Self::OpeningClack => sound!("opening_duplicate_clack.wav"),
         }
     }
 }
@@ -299,19 +326,19 @@ impl MarimbaNote {
         Self::G5,
     ];
 
-    const fn asset_path(self) -> &'static str {
+    const fn sound(self) -> Sound {
         match self {
-            Self::A3 => "audio/marimba_a3.wav",
-            Self::B3 => "audio/marimba_b3.wav",
-            Self::C4 => "audio/marimba_c4.wav",
-            Self::D4 => "audio/marimba_d4.wav",
-            Self::E4 => "audio/marimba_e4.wav",
-            Self::G4 => "audio/marimba_g4.wav",
-            Self::A4 => "audio/marimba_a4.wav",
-            Self::C5 => "audio/marimba_c5.wav",
-            Self::D5 => "audio/marimba_d5.wav",
-            Self::E5 => "audio/marimba_e5.wav",
-            Self::G5 => "audio/marimba_g5.wav",
+            Self::A3 => sound!("marimba_a3.wav"),
+            Self::B3 => sound!("marimba_b3.wav"),
+            Self::C4 => sound!("marimba_c4.wav"),
+            Self::D4 => sound!("marimba_d4.wav"),
+            Self::E4 => sound!("marimba_e4.wav"),
+            Self::G4 => sound!("marimba_g4.wav"),
+            Self::A4 => sound!("marimba_a4.wav"),
+            Self::C5 => sound!("marimba_c5.wav"),
+            Self::D5 => sound!("marimba_d5.wav"),
+            Self::E5 => sound!("marimba_e5.wav"),
+            Self::G5 => sound!("marimba_g5.wav"),
         }
     }
 
@@ -473,15 +500,6 @@ struct AudioAssets {
     effects: HashMap<EffectSample, Handle<AudioSource>>,
 }
 
-#[derive(Resource, Default)]
-struct AudioAssetFailures {
-    notes: HashSet<MarimbaNote>,
-    effects: HashSet<EffectSample>,
-}
-
-#[derive(Component)]
-struct PlayingAudio;
-
 #[derive(Resource)]
 struct AudioInteractionGate {
     unlocked: bool,
@@ -520,14 +538,16 @@ fn unlock_audio_on_activation(_activate: On<Activate>, mut gate: ResMut<AudioInt
     }
 }
 
-fn load_audio_assets(mut commands: Commands, asset_server: Res<AssetServer>) {
+/// Adds every sound to `Assets<AudioSource>` and keeps the handles, so each
+/// is ready from the first frame with nothing to wait for.
+fn add_sounds(mut commands: Commands, mut sources: ResMut<Assets<AudioSource>>) {
     let notes = MarimbaNote::ALL
         .into_iter()
-        .map(|note| (note, asset_server.load(note.asset_path())))
+        .map(|note| (note, sources.add(note.sound().audio_source())))
         .collect();
     let effects = EffectSample::ALL
         .into_iter()
-        .map(|sample| (sample, asset_server.load(sample.asset_path())))
+        .map(|sample| (sample, sources.add(sample.sound().audio_source())))
         .collect();
     commands.insert_resource(AudioAssets { notes, effects });
 }
@@ -557,7 +577,10 @@ fn play_queued_cues(
             CueSource::Marimba(notes) => {
                 for note in notes {
                     let Some(handle) = assets.notes.get(note) else {
-                        error!("Missing cached marimba handle for {}", note.asset_path());
+                        error!(
+                            "Missing cached marimba handle for {}",
+                            note.sound().file_name
+                        );
                         continue;
                     };
                     spawn_audio(
@@ -569,7 +592,10 @@ fn play_queued_cues(
             }
             CueSource::Effect(sample) => {
                 let Some(handle) = assets.effects.get(&sample) else {
-                    error!("Missing cached audio handle for {}", sample.asset_path());
+                    error!(
+                        "Missing cached audio handle for {}",
+                        sample.sound().file_name
+                    );
                     continue;
                 };
                 spawn_audio(
@@ -586,7 +612,6 @@ fn spawn_audio(commands: &mut Commands, handle: &Handle<AudioSource>, gain: f32)
     commands.spawn((
         AudioPlayer::new(handle.clone()),
         PlaybackSettings::DESPAWN.with_volume(Volume::Linear(gain)),
-        PlayingAudio,
     ));
 }
 
@@ -596,48 +621,6 @@ fn drain_playable_cues(cues: &mut AudioCueQueue, gate: &AudioInteractionGate) ->
         return Vec::new();
     }
     std::mem::take(&mut cues.pending)
-}
-
-fn cleanup_failed_audio(
-    mut commands: Commands,
-    asset_server: Res<AssetServer>,
-    players: Query<(Entity, &AudioPlayer), With<PlayingAudio>>,
-) {
-    for (entity, player) in &players {
-        if matches!(asset_server.load_state(player.0.id()), LoadState::Failed(_)) {
-            commands.entity(entity).despawn();
-        }
-    }
-}
-
-fn report_audio_asset_failures(
-    asset_server: Res<AssetServer>,
-    assets: Option<Res<AudioAssets>>,
-    mut failures: ResMut<AudioAssetFailures>,
-) {
-    let Some(assets) = assets else {
-        return;
-    };
-    for (note, handle) in &assets.notes {
-        if matches!(asset_server.load_state(handle.id()), LoadState::Failed(_))
-            && failures.notes.insert(*note)
-        {
-            error!(
-                "Could not load generated marimba asset {}",
-                note.asset_path()
-            );
-        }
-    }
-    for (sample, handle) in &assets.effects {
-        if matches!(asset_server.load_state(handle.id()), LoadState::Failed(_))
-            && failures.effects.insert(*sample)
-        {
-            error!(
-                "Could not load generated audio asset {}",
-                sample.asset_path()
-            );
-        }
-    }
 }
 
 #[cfg(test)]
@@ -940,22 +923,80 @@ mod tests {
         );
     }
 
-    #[test]
-    fn generated_wavs_are_mono_pcm_click_free_and_unclipped() {
-        for note in MarimbaNote::ALL {
-            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("assets")
-                .join(note.asset_path());
-            assert_wav_integrity(&path, 0.46);
-        }
-        let clack = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("assets")
-            .join(EffectSample::OpeningClack.asset_path());
-        assert_wav_integrity(&clack, 0.18);
+    /// Every sound, with its length in seconds as `tools/generate_marimba.py`
+    /// writes it. The `match` makes a new effect state its own length.
+    fn every_sound() -> Vec<(Sound, f32)> {
+        let notes = MarimbaNote::ALL.map(|note| (note.sound(), 0.46));
+        let effects = EffectSample::ALL.map(|sample| match sample {
+            EffectSample::OpeningClack => (sample.sound(), 0.18),
+        });
+        notes.into_iter().chain(effects).collect()
     }
 
-    fn assert_wav_integrity(path: &std::path::Path, duration_seconds: f32) {
-        let bytes = std::fs::read(path).unwrap();
+    #[test]
+    fn generated_wavs_are_mono_pcm_click_free_and_unclipped() {
+        for (sound, seconds) in every_sound() {
+            assert_wav_integrity(sound, seconds);
+        }
+    }
+
+    /// Playback decodes a sound when it first plays, and Bevy's decoder
+    /// panics on one it cannot read, so each is decoded here first, by that
+    /// same decoder: a damaged file fails this test, not the game.
+    #[test]
+    fn every_sound_decodes_as_playback_decodes_it() {
+        use bevy::audio::{Decodable, Source};
+
+        for (sound, seconds) in every_sound() {
+            let decoder = sound.audio_source().decoder();
+            assert_eq!(decoder.channels().get(), 1, "{}", sound.file_name);
+            assert_eq!(decoder.sample_rate().get(), 44_100, "{}", sound.file_name);
+            assert_eq!(
+                decoder.count(),
+                (44_100.0 * seconds) as usize,
+                "{}",
+                sound.file_name
+            );
+        }
+    }
+
+    /// The sounds are ready from the first frame, in an app with no asset
+    /// server at all: `Startup` adds each as the bytes compiled in.
+    #[test]
+    fn every_sound_is_ready_from_startup_without_an_asset_server() {
+        let mut app = App::new();
+        app.init_resource::<Assets<AudioSource>>()
+            .add_systems(Startup, add_sounds);
+        app.update();
+
+        let world = app.world();
+        assert!(!world.contains_resource::<AssetServer>());
+        let handles = world.resource::<AudioAssets>();
+        let sources = world.resource::<Assets<AudioSource>>();
+        let assert_ready = |handle: Option<&Handle<AudioSource>>, sound: Sound| {
+            let source = sources
+                .get(handle.expect(sound.file_name))
+                .expect(sound.file_name);
+            assert!(
+                source.bytes[..] == *sound.wav,
+                "{} holds other bytes",
+                sound.file_name
+            );
+        };
+        for note in MarimbaNote::ALL {
+            assert_ready(handles.notes.get(&note), note.sound());
+        }
+        for sample in EffectSample::ALL {
+            assert_ready(handles.effects.get(&sample), sample.sound());
+        }
+        assert_eq!(
+            sources.len(),
+            MarimbaNote::ALL.len() + EffectSample::ALL.len()
+        );
+    }
+
+    fn assert_wav_integrity(sound: Sound, duration_seconds: f32) {
+        let bytes = sound.wav;
         assert_eq!(&bytes[0..4], b"RIFF");
         assert_eq!(&bytes[8..12], b"WAVE");
         assert_eq!(u16::from_le_bytes([bytes[22], bytes[23]]), 1);

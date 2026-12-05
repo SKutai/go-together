@@ -26,7 +26,7 @@
 //!   Viewer each choose between their tall and wide arrangements.
 //! * [`help`] - the paginated Help modal, one entity shown on Home
 //!   and Match.
-//! * [`home`] - the title screen, including the marimba Easter egg.
+//! * [`home`] - the Home screen, including the marimba Easter egg.
 //! * [`settings`] - display preferences, the Game tab's Match rules, and
 //!   keyboard and controller remapping.
 //! * [`match_screen`] - the live board, cursors, HUD and hold progress.

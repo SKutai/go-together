@@ -119,13 +119,15 @@ on every platform and on every run (see
 
 The stand-ins are modelled on those of Cargo's `trim-paths` profile setting,
 which would do all of this from `Cargo.toml`, with no script. It is not stable
-in Rust 1.98, where Cargo refuses a manifest that uses it. They differ in one
-place: `trim-paths` records a registry crate as
+yet: the stable Cargo this project builds with refuses a manifest that uses it,
+as Cargo 1.100.0 did on 2026-12-04, and Cargo's changelog lists its
+stabilization for Cargo 1.101, due on 2026-12-24. They differ in one place:
+`trim-paths` records a registry crate as
 `/cargo/registry/<hash>/<crate>-<version>/...`, with a short name for the
-registry that only Cargo can compute, where these flags replace Cargo's home
-as a whole and so keep `registry/src/index.crates.io-<hash>/` in the path.
-Once the setting is stable, set it in `[profile.release]` and remove the flags
-from `scripts/machine_paths.py`; the check below stays.
+registry that only Cargo can compute, where these flags replace Cargo's home as
+a whole and so keep `registry/src/index.crates.io-<hash>/` in the path. Once the
+setting is stable, set it in `[profile.release]` and remove the flags from
+`scripts/machine_paths.py`; the check below stays.
 
 The flags reach rustc through the environment, added to whatever `RUSTFLAGS`
 already holds, so CI's `-D warnings` still applies to the web build. Cargo
@@ -322,15 +324,17 @@ and a new case belongs beside them.
 A copy of the game contains other people's work: the crates it is built from,
 two fonts that two of those crates embed, the Rust standard library, code from
 elsewhere inside Bevy's shaders, and, in the Linux build, the protocol
-descriptions that one crate is generated from. Their licenses allow all of it
-to be redistributed, and most ask one thing in return: that the copyright
-notice and the license text travel with every copy.
+descriptions that one crate is generated from. Their licenses allow all of it to
+be redistributed, and most ask one thing in return: that the copyright notice
+and the license text travel with every copy.
 [`THIRD-PARTY-NOTICES.txt`](../THIRD-PARTY-NOTICES.txt), at the top of the
-repository beside `LICENSE`, is those notices in one text file, and it goes
-into every package: `index.html` has Trunk copy it into `dist/`, where the page
-links to it, and each native package carries it beside `LICENSE` (the layouts
-below show both). One file serves every platform. It lists what any build
-contains, so a given build contains less than it lists.
+repository beside `LICENSE`, is those notices in one text file, and it goes into
+every package: `index.html` has Trunk copy it into `dist/`, where the page links
+to it, and each native package carries it beside `LICENSE` (the layouts below
+show both). One file serves every platform. It lists every crate that goes into
+making any build, and a few that go into none
+([How the file is made](#how-the-file-is-made) says why), so a given build
+contains less than it lists.
 
 The file is generated, committed, and held to what the generator writes:
 
@@ -372,6 +376,19 @@ of 469 and exited 0. The notices leave out the crates that only the tests use
 and keep the ones that only build scripts use; `about.toml` says why. On
 2026-12-01 that was 469 crates.
 
+Six of them go into no build. `cargo-about` reads the six targets in one pass,
+over Cargo's graph for every platform at once: each crate has every feature that
+any platform switches on, and a crate's dependency is kept when any of the
+targets would compile it, even a target that does not compile that crate. Only
+the browser build switches on `wgpu-hal`'s GL backend, and with it on, the tool
+lists what the backend uses in a native build: `khronos-egl`, and on Windows
+`glutin_wgl_sys`, with the three crates that `glutin_wgl_sys`'s build script
+uses (`gl_generator`, `khronos_api` and `xml-rs`). And `rustix` 0.38, which only
+the macOS and Linux builds compile, uses `windows-sys` 0.59 on Windows alone.
+Run for one target at a time on 2026-12-04, the tool listed exactly the crates
+Cargo compiles for that target, 463 between the six. The license check reads the
+same six crates, for the same reason.
+
 Where a crate offers a choice of licenses it is taken under MIT when it offers
 that. MIT is the game's own license, and a crate's MIT text is its own, with
 its own copyright line. Taken under Apache-2.0 first, the same graph gave a
@@ -382,13 +399,13 @@ in several cases where its output would be wrong. Each is something the script
 checks, and each was seen on this graph:
 
 - **A crate for which the tool finds no text gets the license's standard text
-  with a blank copyright line**, `Copyright (c) <year> <copyright holders>`,
-  and the tool exits 0. That happened to 68 of the 469: 43 ship no license
-  file at all, 18 ship one under a name the tool does not read (`license-mit`),
-  4 ship the Apache License without its appendix, which the tool takes for
-  another license, and 3 keep the text inside a larger file. The script stops
-  on any such crate until `tools/notices/notices.toml` says where its text
-  really is.
+  with a blank copyright line**, `Copyright (c) <year> <copyright holders>`, and
+  the tool exits 0. That happened to 68 of the 469: 43 ship no license file at
+  all, 18 ship one under a name the tool does not read (17 name it
+  `license-mit`, and `blake3` names its copy `LICENSE_A2`), 4 ship the Apache
+  License without its appendix, which the tool takes for another license, and 3
+  keep the text inside a larger file. The script stops on any such crate until
+  `tools/notices/notices.toml` says where its text really is.
 - **A blank line can come from a crate's own files.** One crate carries the
   unfilled MIT template in a folder of license texts, and the tool prints it.
   So the script reads every text, wherever it came from, for a field that a
@@ -579,18 +596,18 @@ shader files and the standard library's sources were read for such lines by
 hand, as above; the other source files of 469 crates were not, and the owner
 decided on 2026-12-01 that this stays a stated limit and is not audited now.
 
-How much lies behind that limit was counted once, on 2026-12-01, by one
-method. Of the 14,433 Rust, C, C++, assembly and shader files of the 469
-crates, outside each crate's top-level `tests`, `benches`, `examples`, `fuzz`
-and documentation folders, 1,411 files in 101 crates hold a comment line that
-begins with "Copyright" and a year, "(c)" or the sign, or one of a handful of
-phrases that open or name a license (the MIT grant, the BSD conditions, the
-Apache header and the like). Most repeat the crate's own notice file by file
-(`winapi` alone has 400). Some are somebody else's: Tailwind Labs' MIT notice
-above the palette in `bevy_color`, the Android Open Source Project's lines
-that `tiny-skia` keeps from Skia. Which are which was not sorted. The figure
-is that search's count and not a property of the crates: a rougher search by
-another reader found 1,662 files in 103 crates.
+How much lies behind that limit was counted on 2026-12-01, by one method. Of the
+14,433 Rust, C, C++, assembly and shader files of the 469 crates, outside each
+crate's top-level `tests`, `benches`, `examples`, `fuzz` and documentation
+folders, 1,411 files in 101 crates hold a comment line that begins with
+"Copyright" and a year, "(c)" or the sign, or one of a handful of phrases that
+open or name a license (the MIT grant, the BSD conditions, the Apache header and
+the like). Most repeat the crate's own notice file by file (`winapi` alone has
+400). Some are somebody else's: Tailwind Labs' MIT notice above the palette in
+`bevy_color`, the Android Open Source Project's lines that `tiny-skia` keeps
+from Skia. Which are which was not sorted. The figure is that search's count and
+not a property of the crates: a rougher search, by another method, found 1,662
+files in 103 crates.
 
 It covers what the builds are compiled from. It says nothing yet about
 anything a package might add beside the executable, such as a runtime library
@@ -639,34 +656,31 @@ Expected release targets are:
 | Windows 64-bit | `x86_64-pc-windows-msvc` | `go-together.exe` |
 | Linux 64-bit | `x86_64-unknown-linux-gnu` | `go-together` |
 
-Every native package must bundle the complete `assets/` directory **next to the
-executable**:
+A native package is the executable and two text files:
 
 ```text
 Go Together/
 ├── go-together[.exe]
 ├── LICENSE
-├── THIRD-PARTY-NOTICES.txt
-└── assets/
-    └── audio/
-        ├── README.md
-        └── *.wav
+└── THIRD-PARTY-NOTICES.txt
 ```
 
-Installed releases resolve this adjacent `assets/` first. A current-working-
-directory fallback exists for development runs, but a package must not depend on
-the directory from which a player launches it.
+The game's sounds are compiled into the executable, as Bevy's own shaders and
+font are, so the executable needs no file of the game's beside it: a player can
+move it anywhere and start it from any directory, and it plays the same. The
+only files of its own that it reads are the settings and Replays it keeps in
+the player's application-data folder; an `assets/` folder put beside it is
+never read.
 
 `LICENSE` and `THIRD-PARTY-NOTICES.txt` are the two files of those names at the
 top of the repository, copied as they are. The second holds the notices of
 everything in the executable that the first does not cover; see
 [Third-party notices](#third-party-notices).
 
-Copy `assets/` into the package folder instead of linking it, and archive the
-folder so that the archive itself names nobody. A zip made with `zip -r` records
-no owner's name, and the macOS download is a zip, as the Windows one is. A tar
-records the name and group of whoever made it, on every member, unless it is
-told not to, so the Linux download's tar is told:
+Archive the folder so that the archive itself names nobody. A zip made with
+`zip -r` records no owner's name, and the macOS download is a zip, as the
+Windows one is. A tar records the name and group of whoever made it, on every
+member, unless it is told not to, so the Linux download's tar is told:
 
 ```sh
 # macOS. -X also leaves out the owner and group that zip otherwise stores,
@@ -689,13 +703,8 @@ so the signing named below is work for if that is ever taken up:
 - **macOS:** package an `.app` with `icons/go-together.icns` as its icon (see
   [Icons](#icons)), and test Gatekeeper on a clean machine. Signing its nested
   code and bundle with a Developer ID certificate, submitting it to Apple
-  notarization and stapling the ticket would come only with signing. Asset
-  resolution looks for `assets/` only in the directory holding the executable
-  (`src/platform/native.rs`), so an `.app` must ship `assets/` inside
-  `Contents/MacOS/` beside the binary rather than under the conventional
-  `Contents/Resources/`, unless that resolution is first taught about bundle
-  layouts. A universal build requires both macOS targets and a tested universal
-  executable.
+  notarization and stapling the ticket would come only with signing. A universal
+  build requires both macOS targets and a tested universal executable.
 - **Windows:** the executable opens no console window, and carries its icon,
   its version information and the C runtime it needs, all from the build
   itself (see [The Windows executable](#the-windows-executable)). The download
@@ -1023,10 +1032,6 @@ go-together-<hash>.js
 go-together-<hash>_bg.wasm
 LICENSE
 THIRD-PARTY-NOTICES.txt
-assets/
-└── audio/
-    ├── README.md
-    └── *.wav
 web/
 ├── favicon.ico
 ├── shell.js
@@ -1035,8 +1040,13 @@ web/
 
 All runtime paths are relative so this layout works at itch.io's generated game
 URL. It has no CDN dependency, analytics, PWA manifest, or service worker. The
-[release workflow](#the-release-workflow) archives it straight after the build,
-and checks the archive:
+game's sounds are compiled into the `.wasm`, so from page load to Home the page
+asks for nothing but the files above: six requests in Chrome and Firefox and
+seven in Safari, which fetches the `.wasm` twice, measured on 2026-12-04. The
+build before made 24 more, for the twelve sounds and for a `.meta` file beside
+each, which does not exist and was answered 404. The
+[release workflow](#the-release-workflow) archives the contents of `dist/`
+straight after the build, and checks the archive:
 
 ```sh
 (cd dist && zip -r -X -9 ../go-together-vMAJOR.MINOR.PATCH-html5.zip .)
@@ -1061,7 +1071,7 @@ size raised to the minimum and drawn scaled down to fit. Enable itch.io's
 fullscreen control and test both the embedded and fullscreen layouts. Do not
 require a top-level navigation or popup: the game is designed to remain inside
 the itch iframe. The one link on the page, to the third-party notices, sits in
-the status line and asks for a new tab; nothing the game does depends on it.
+its own paragraph and asks for a new tab; nothing the game does depends on it.
 What it does depends on the browser, and on 2026-12-01 it was tried in two
 places only. In Chrome 158, with the page at the top level, it opened the
 notices in a second tab and left the game running. In an embedded browser pane
@@ -1145,10 +1155,20 @@ bytes. A clean build took the same time: 3 min 5 s for the native executable
 and 1 min 45 s for the web distribution, each within 2 s of the build without
 the flags.
 
+Compiling the game's sounds into it grew both builds by about the 462,696
+bytes of its twelve WAV files. Measured on the same host on 2026-12-04, with
+Rust 1.100 and the two scripts, before and after that change: the native
+executable went from 56,120,096 to 56,582,288 bytes (~53.5 to ~54.0 MiB), the
+`.wasm` from 27,373,139 to 27,824,993 bytes (~26.1 to ~26.5 MiB), and the JS
+glue stayed 124,587 bytes. Counting the files' own sizes, a browser now
+fetches about 11 KB less before Home, since the sounds no longer travel as
+files of their own, and makes 24 fewer requests; see
+[HTML5 build for itch.io](#html5-build-for-itchio).
+
 **Native** (`[profile.release]`: `codegen-units = 1`, `lto = "thin"`,
 `opt-level = 3`, `strip = "symbols"`): a release build of the `go-together`
-binary is currently ~53.2 MiB. `opt-level = "z"` was measured on native too and
-rejected: this project is not CPU-bound in a way that would make the
+binary is ~54.0 MiB (2026-12-04). `opt-level = "z"` was measured on native
+too and rejected: this project is not CPU-bound in a way that would make the
 runtime-speed tradeoff worthwhile, and a local desktop install has no
 comparable download-size pressure to a browser player - unlike the WASM case
 below, so the existing settings (already balancing runtime responsiveness,
@@ -1490,7 +1510,8 @@ Before publishing a draft release:
       If a package ships anything beside the executable that the file does not
       cover, such as a runtime library, its notice has been added (see
       [Third-party notices](#third-party-notices)).
-- [ ] Each native package starts with `assets/` beside the executable.
+- [ ] Each native executable, moved alone to an empty folder and started from
+      another one, reaches Home and plays its sounds.
 - [ ] Each platform shows the game's icon where it has one to show: the
       browser tab, the window on Windows and under X11, the `.exe` in
       Explorer, and, once packaging stores them, the `.app` and a Linux

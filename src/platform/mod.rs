@@ -1,17 +1,16 @@
-//! Platform adapters for storage, time, assets, and the primary window.
+//! Platform adapters for storage, time, and the primary window.
 //!
 //! Domain code works with [`SettingsStorage`] and [`ReplayStorage`] rather than
 //! filesystem or browser APIs. Native builds select atomic files beneath the
 //! platform application-data directory; WASM builds select versioned,
 //! namespaced browser storage. The same split owns the few other host-specific
-//! concerns - the wall clock, the asset root, the window configuration and the
-//! window's icon, the settings-location sentence the Settings screen shows,
-//! and whether the host asks for reduced motion - so `settings`,
-//! `replay_library`, `gameplay`, `ui`, and `app` stay platform-neutral,
-//! reaching the host only through this module. [`crate::replay`] is more than
-//! platform-neutral: it is headless core and never sees this module at all -
-//! it defines the format and the validation these adapters must satisfy, and
-//! they depend on it.
+//! concerns - the wall clock, the window configuration and the window's icon,
+//! the settings-location sentence the Settings screen shows, and whether the
+//! host asks for reduced motion - so `settings`, `replay_library`, `gameplay`,
+//! `ui`, and `app` stay platform-neutral, reaching the host only through this
+//! module. [`crate::replay`] is more than platform-neutral: it is headless core
+//! and never sees this module at all - it defines the format and the
+//! validation these adapters must satisfy, and they depend on it.
 
 #[cfg(any(target_arch = "wasm32", test))]
 mod browser_storage;
@@ -287,11 +286,11 @@ pub(crate) trait ReplayStorage: Send + Sync {
 
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use native::{
-    asset_root, format_local_timestamp, now_millis, prefers_reduced_motion, replay_storage,
-    settings_storage, settings_storage_note, window_platform_config,
+    format_local_timestamp, now_millis, prefers_reduced_motion, replay_storage, settings_storage,
+    settings_storage_note, window_platform_config,
 };
 #[cfg(target_arch = "wasm32")]
 pub(crate) use web::{
-    asset_root, format_local_timestamp, now_millis, prefers_reduced_motion, replay_storage,
-    settings_storage, settings_storage_note, window_platform_config,
+    format_local_timestamp, now_millis, prefers_reduced_motion, replay_storage, settings_storage,
+    settings_storage_note, window_platform_config,
 };

@@ -95,17 +95,21 @@ to its picture and writes the `.ico` files, the `.icns`, the raw pixels and
 the manifest itself. It is not a build step. The game builds from the
 committed files, and no build runs Inkscape or this script.
 
-Change the SVG and the rendered files in the same pull request. `--check`
-is one of the [required checks](../CONTRIBUTING.md#required-checks) and
-needs only Python: it fails if the SVG has changed since the files were
-rendered, if a rendered file has changed since, if a file made from a PNG
-no longer matches it, if a PNG carries anything but its picture, such as
-the renderer's name, a time or a comment, or if a file the script did not
-render stands in `png/` or `window/`. A file whose name begins with a dot
-is passed over there, since a file manager leaves its own when a folder is
-opened. Because a renderer's output differs from one machine to the next,
-it compares checksums and does not render again; the script's own
-documentation says how the pieces hold each other.
+Change the SVG and the rendered files in the same pull request. `--check` is
+one of the [required checks](../CONTRIBUTING.md#required-checks) and needs
+only Python: it fails if the SVG or a rendered file is not the one whose
+checksum the manifest records, if a file made from a PNG no longer matches
+it, if the `.icns` holds two different images of one size, if a PNG carries
+anything but its picture, such as the renderer's name, a time or a comment,
+or if a file the script did not render stands in `png/` or `window/`. A file
+whose name begins with a dot is passed over there, since a file manager
+leaves its own when a folder is opened. Because a renderer's output differs
+from one machine to the next, it compares checksums and does not render
+again. So a manifest written again without rendering lets through a changed
+SVG, and some hand edits, such as one to the 512-pixel PNG or to an image
+the `.icns` holds once; nor does the check look at the drawing. The script's
+own documentation says how the pieces hold each other and what they leave to
+the person reviewing a change.
 
 A file here is published as it is, so nothing in one may say where it was
 made. Besides `--check`, run

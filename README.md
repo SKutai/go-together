@@ -113,7 +113,7 @@ Every menu works without a mouse: **Tab** or the arrow keys highlight a button
 and **Enter** or **Space** presses it, while a controller's D-pad and South face
 button do the same - on every screen outside a match, dialogs included, and
 inside the Help modal wherever it is open, mid-match included. **F1** opens the
-Help modal on the title screen and during a match, as the **Help** button on
+Help modal on the Home screen and during a match, as the **Help** button on
 either does, and closes it again; once open, its page arrows and Close work from
 the keyboard or a controller, and **Escape** or a controller's back button
 closes it from anywhere, which is what its Close button does. No controller
@@ -130,13 +130,13 @@ dialog opens already taking text, where **Enter** saves the new label and
 input, those keys go to it and the highlight stays put until it is done or
 cancelled (a controller can open a number or text field and back out of it, but
 only a keyboard can type into it). Every screen can also be left without a
-mouse: **Escape** steps back from every screen below the title screen - closing
+mouse: **Escape** steps back from every screen below the Home screen - closing
 whatever is open first, the Help modal included - and a controller goes back
 with **Start** on every screen, and with the East face button as well on the
 menu screens. East also closes the Help modal during a match - the one *menu*
 use it has there, since East is otherwise Teleport to Marker and is read as back
 only while that modal is open. During a match, **Escape** or **Start** asks for
-confirmation before returning to the title screen (**Enter** or South confirms),
+confirmation before returning to the Home screen (**Enter** or South confirms),
 because leaving abandons the match. The one carve-out: while Settings is
 capturing a controller binding, East is an input to bind rather than back, and
 Start is the controller's way to cancel the capture. These menu inputs are fixed
@@ -191,8 +191,9 @@ scripts/build-web.sh
 ```
 
 That command produces and verifies `dist/index.html`, hashed JavaScript and
-WebAssembly files at the `dist/` root, `dist/assets/`, `dist/web/`, the MIT
-license, and the third-party notices, which the page links to.
+WebAssembly files at the `dist/` root, `dist/web/`, the MIT license, and the
+third-party notices, which the page links to. The game's sounds are inside the
+WebAssembly file.
 All runtime references are relative; there is no CDN, PWA, or service worker.
 The build records no path of the machine it ran on, and the verification
 fails if a file in `dist/` holds one.
@@ -263,11 +264,11 @@ compiles only the core - no rendering, windowing, audio, or storage backend.
 | `src/app/` | Window setup, plugin composition, screen state, and system order | `client` |
 | `src/gameplay/` | Wraps `MatchState` in a Bevy resource: countdown, semantic actions, holds, recording | `client` |
 | `src/input/` | Semantic actions, keyboard bindings, controller assignment, and hysteresis | `client` |
-| `src/platform/` | Native filesystem and browser-storage adapters | `client` |
+| `src/platform/` | Host adapters: Settings and Replay storage in native files or browser storage, the wall clock, the window's configuration and icon, the sentence saying where Settings are kept, and whether the host asks for reduced motion | `client` |
 | `src/diagnostics.rs` | The boundary between subsystem typed errors and what a player sees versus what only a log sees | `client` |
 | `src/replay_library/` | The saved-Replay collection the Library screen browses, its catalog-entry projection, and search/sort | `client` |
 | `src/settings/` | Settings schemas v1-v6, migrations, and atomic persistence | `client` |
-| `src/audio.rs` | Bevy playback: marimba assets and the cue queue | `client` |
+| `src/audio.rs` | Bevy playback: the sounds compiled into the game, and the cue queue | `client` |
 | `src/ui/` | Home, Match, Settings, Help, Replay Library, and Replay Viewer UI | `client` |
 | `src/presentation.rs` | Shared colors - the only file that may construct one - and player-facing action terminology | `client` |
 | `src/architecture.rs` | Test-only guards over the crate's own source: the checked module dependency table, the printable-ASCII rule for every string literal in production code, the rule that only `presentation.rs` constructs a color, and the directory scans the negative assertions use | - |
@@ -277,11 +278,15 @@ compiles only the core - no rendering, windowing, audio, or storage backend.
 | `tests/fixtures/replays/` | Literal on-disk Replays, one per schema version plus richer shapes, pinned to the builders that produced them | - |
 | `tests/windows_resources.rs` | Integration test reading back, on every host, the resources the build script writes for Windows, and comparing what its writer makes of a cut-down copy of the icon byte for byte with what LLVM's resource tools make of it | - |
 | `tests/fixtures/windows_resources/` | Two resource scripts and the objects LLVM's `llvm-rc` and `llvm-cvtres` made of them, which that test compares with | - |
-| `assets/audio/` | Committed original marimba WAV files and provenance | - |
+| `assets/audio/` | Committed original WAV files, compiled into the game, and their provenance | - |
 | `tools/generate_marimba.py` | Deterministic audio generator and `--check` mode | - |
 | `icons/` | The icon: its SVG source, the files rendered from it for each platform, and their origin | - |
 | `docs/images/` | The two pictures above, of a Match the game played itself, and their origin | - |
 | `tools/render_icons.py` | Renders the icon files from the SVG, and holds them to it in `--check` mode | - |
+| `THIRD-PARTY-NOTICES.txt` | The notices of everything in a build that the game's own license does not cover; generated, and shipped beside `LICENSE` | - |
+| `tools/generate_notices.py` | Writes `THIRD-PARTY-NOTICES.txt` from the crates of the builds, and holds it to them in `--check` mode | - |
+| `tools/notices/` | What the notices script reads besides the crates, `about.toml` and `deny.toml`: `notices.toml`, every decision about a crate's text with its reason, and the texts kept beside it | - |
+| `about.toml`, `deny.toml` | The targets the builds are made for and the licenses allowed, as `cargo-about` and `cargo deny` read them, which the two must agree on; `deny.toml` also holds the sources allowed and what the weekly advisory scan reports | - |
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the headless/client
 boundary, plugin composition, state flow, dependency direction, and safe
@@ -295,7 +300,7 @@ The code demonstrates:
 - modeling screens with `States`, `OnEnter`, `OnExit`, and run conditions;
 - using ECS resources, components, messages, systems, and ordered system sets;
 - separating physical keyboard/gamepad input from semantic game actions;
-- keeping platform storage and asset-location differences behind adapters;
+- keeping platform storage and window differences behind adapters;
 - keeping domain rules independent from Bevy for fast unit tests;
 - modeling Round 0 selection/reveal rules as a pure serialized domain type;
 - building Bevy UI that lays itself out for any window size, with reusable,
@@ -385,9 +390,8 @@ on disk whenever it matches the previous event's - transparent on load, and
 roughly halving typical Replay file size; see
 [Replay size](docs/ARCHITECTURE.md#replay-size).
 
-Native completed Replays remain unlimited until a player deletes them. Packaged
-native builds look for bundled `assets/` next to the executable first, with the
-current working directory retained only as a development fallback.
+Native completed Replays remain unlimited until a player deletes them. A native
+build needs no file beside its executable: the game's sounds are compiled in.
 
 The browser adapter stores Settings and completed Replays in same-origin
 `localStorage`, under the keys `io.github.skutai.go-together.settings.v1` and
@@ -417,10 +421,10 @@ small-change workflow, architecture conventions, schema rules, audio updates,
 and testing expectations.
 
 - **A bug** goes in an
-  [issue](https://github.com/SKutai/go-together/issues/new/choose), where a
-  form asks for what a fix needs, which includes the game's version: the
-  title screen shows it in its bottom-left corner. An idea or a question
-  can go in a blank issue.
+  [issue](https://github.com/SKutai/go-together/issues/new/choose), where a form
+  asks for what a fix needs, which includes the game's version: the Home screen
+  shows it in its bottom-left corner. An idea or a question can go in a blank
+  issue.
 - **A suspected vulnerability** is reported privately instead:
   [docs/SECURITY.md](docs/SECURITY.md#reporting-a-vulnerability) says how.
 - **A coding agent** working on a contribution should start from

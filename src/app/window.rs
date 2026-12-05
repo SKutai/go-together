@@ -20,12 +20,14 @@
 //!
 //! Where the game is what gives a window its icon, which is on Windows and
 //! under X11, [`give_the_window_its_icon`] has the host set it
-//! ([`WindowPlatformConfig::set_window_icon`]): on the first frame winit
-//! has the window, and again whenever the window's scale factor changes,
-//! as it does when the window is moved to a monitor of another density,
-//! since Windows asks for an icon by its size in pixels. A Mac takes the
-//! icon from the application's bundle and a browser from its page, and
-//! there this does nothing.
+//! ([`WindowPlatformConfig::set_window_icon`]): on the first frame winit has
+//! the window, and again whenever the window's scale factor changes, as it does
+//! when the window is moved to a monitor of another density, since Windows asks
+//! for an icon by its size in pixels. A Mac takes the icon from the
+//! application's bundle, Wayland from a desktop entry and a browser from its
+//! page. On a Mac and in a browser this does nothing, since the host has
+//! nothing to set the icon with; under Wayland the icon is set, and winit
+//! ignores it.
 //!
 //! It is also set again, twice, [`ICON_REPEATS`] after the first time. In a
 //! slow Windows 11 machine, a virtual one on an Arm host running the x86-64
