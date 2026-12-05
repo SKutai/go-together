@@ -40,6 +40,13 @@
 //! machine, gets the default there instead, and it is not asked again until
 //! it says its icon has changed. Setting the icon is how a window says so.
 //!
+//! Under Wayland the icon is the one in the game's desktop entry, which a
+//! desktop finds by the window's application ID. So on Linux the window is
+//! named, `platform::APP_ID`, as the entry is ([`primary_window`]); under
+//! X11 the same name is the class in `WM_CLASS`, by which a desktop puts the
+//! window with that entry. The Linux archive carries the entry and its icons,
+//! and a script that installs them (`packaging/linux/`).
+//!
 //! # Where it opens
 //!
 //! A desktop window opens at [`WINDOW_WIDTH`] by [`WINDOW_HEIGHT`], centred
@@ -70,13 +77,16 @@
 //! it ([`opening_on`]). Wayland is that case: winit names no primary
 //! monitor there, though it lists the outputs, and a window cannot be
 //! positioned, only maximised - nor hidden, so there its first frames are drawn
-//! at the opening size until the maximised size arrives. Wayland has not been
-//! tried with this game. An X server whose RandR lists no monitor, where
-//! winit's only answer is a 1x1 stand-in it never lists, and a Mac whose
-//! display is asleep as the game starts, when macOS lists no active display at
-//! all (seen on 2026-11-28), list none, and the window is shown where the
-//! platform puts it. A browser's canvas is neither hidden nor placed: the page
-//! puts it where it stands.
+//! at the opening size until the maximised size arrives. Under Wayland the game
+//! has been run only in sway without a screen, on 2026-12-04, where its window
+//! opened with its application ID (`docs/DISTRIBUTION.md`'s "Where it has been
+//! tried"); how a Wayland desktop sizes and places the window has not been
+//! looked at. An X server whose RandR lists no monitor, where winit's only
+//! answer is a 1x1 stand-in it never lists, and a Mac whose display is asleep
+//! as the game starts, when macOS lists no active display at all (seen on
+//! 2026-11-28), list none, and the window is shown where the platform puts it.
+//! A browser's canvas is neither hidden nor placed: the page puts it where it
+//! stands.
 //!
 //! # Fullscreen
 //!
@@ -203,13 +213,15 @@ pub(crate) const FULLSCREEN_HOLD: Duration = Duration::from_secs(1);
 /// The window the game draws into, as it is created: the host's
 /// differences from `platform`, and the title, resizing and minimum both
 /// hosts share. A window the game places on its monitor opens hidden; see
-/// the module docs.
+/// the module docs. On Linux it is also named, for a desktop to find the
+/// game's entry by ([`WindowPlatformConfig::window_name`]).
 pub(crate) fn primary_window(platform: &WindowPlatformConfig) -> Window {
     let (width, height) = platform
         .opening_size
         .unwrap_or((WINDOW_WIDTH, WINDOW_HEIGHT));
     Window {
         title: "Go Together".into(),
+        name: platform.window_name.map(String::from),
         resolution: WindowResolution::new(width, height),
         resizable: true,
         resize_constraints: WindowResizeConstraints {
@@ -709,7 +721,7 @@ fn switch_fullscreen_on_its_keys(
 mod tests {
     use super::*;
     use crate::app::AppScreen;
-    use crate::platform::{browser_window_platform_config, window_platform_config};
+    use crate::platform::{APP_ID, browser_window_platform_config, window_platform_config};
 
     /// Both hosts' windows can be resized and are held to the minimum the
     /// layouts are made for, 1040x600, under the game's title. A desktop
@@ -748,6 +760,19 @@ mod tests {
             primary_window(&browser_window_platform_config(None)).size(),
             Vec2::new(1040.0, 900.0)
         );
+    }
+
+    /// A desktop window is named the game's application ID everywhere a
+    /// desktop matches a window to its entry by name: everywhere but Windows,
+    /// where Bevy would make the name the window's class, and a Mac. A
+    /// browser's canvas is named nothing.
+    #[test]
+    fn the_window_is_named_for_its_desktop_entry_on_linux() {
+        let named = cfg!(not(any(target_os = "macos", target_os = "windows")));
+        let native = primary_window(&window_platform_config());
+        assert_eq!(native.name.as_deref(), named.then_some(APP_ID));
+        let browser = primary_window(&browser_window_platform_config(None));
+        assert_eq!(browser.name, None);
     }
 
     /// Centred on a monitor at least 1040x1060 logical pixels, maximised on

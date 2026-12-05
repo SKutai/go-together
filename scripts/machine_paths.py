@@ -16,7 +16,7 @@ locations, a path in a shape the flags would have removed, the shape of a home
 folder, or the name of the account that built it:
 
     python3 scripts/machine_paths.py run cargo build --locked --release
-    python3 scripts/machine_paths.py check go-together-v1.2.3-linux.tar.gz
+    python3 scripts/machine_paths.py check go-together-v1.2.3-linux-x86_64.tar.gz
 
 Both ask this machine where its locations are and what the account running
 them is called, so neither names anybody. `scripts/build_native.py` and

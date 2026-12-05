@@ -238,25 +238,41 @@ The [release workflow](DISTRIBUTION.md#the-release-workflow),
 `.github/workflows/release.yml`, builds what is published, so what it runs is an
 input to every download. It runs on GitHub-hosted runners, caches nothing,
 installs Rust and the tools above as CI does, with `wasm-bindgen` from source as
-the paragraph on Trunk says, and builds with the repository's own scripts. Two
-of those inputs move by themselves: Rust is the current stable release, and each
-runner is the current image of its label, which names an operating system's
-version rather than `-latest` but which GitHub rebuilds, usually every week. The
-draft release's notes record the toolchain and the image that built each
-download. Besides the Rust toolchain, which rustup fetches prebuilt from the
-Rust project's own servers, the workflow fetches two prebuilt tools, each as one
-versioned file of another project's GitHub release, checked against a SHA-256
-written in the workflow: actionlint, which reads the workflows on a pull
-request, and butler, the itch.io uploader. Neither file is signed, and butler's
-publisher gives no checksum either, so each digest is the one GitHub's API
-reported for the file on 2026-12-04, and the pin trusts the file as it was first
-read. Neither tool goes into a file of the GitHub release, but butler is what
-carries each build to itch.io: what it pushes is what the itch.io page serves,
-and it holds the account's key while it does, which is why it is pinned by its
-digest. Of the workflow's jobs, only the one that makes the draft release may
-write the repository's contents, and only the one that makes the attestations
-may write them or ask for the identity token that signs them; the rest only
-read.
+the paragraph on Trunk says, and builds with the repository's own scripts. The
+Linux download is built in a container, whose own rustup installs its Rust, as
+the next paragraph says. Two of those inputs move by themselves: Rust is the
+current stable release, and each runner is the current image of its label, which
+names an operating system's version rather than `-latest` but which GitHub
+rebuilds, usually every week. The draft release's notes record the toolchain and
+the image that built each download. Besides the Rust toolchain, which rustup
+fetches prebuilt from the Rust project's own servers, the workflow fetches two
+prebuilt tools, each as one versioned file of another project's GitHub release,
+checked against a SHA-256 written in the workflow: actionlint, which reads the
+workflows on a pull request, and butler, the itch.io uploader. Neither file is
+signed, and butler's publisher gives no checksum either, so each digest is the
+one GitHub's API reported for the file on 2026-12-04, and the pin trusts the
+file as it was first read. Neither tool goes into a file of the GitHub release,
+but butler is what carries each build to itch.io: what it pushes is what the
+itch.io page serves, and it holds the account's key while it does, which is why
+it is pinned by its digest. Of the workflow's jobs, only the one that makes the
+draft release may write the repository's contents, and only the one that makes
+the attestations may write them or ask for the identity token that signs them;
+the rest only read.
+
+The Linux release is built in a container
+([The Linux archive](DISTRIBUTION.md#the-linux-archive)), and what goes into
+it is held to the same bar. The image, AlmaLinux 8's official one, is named
+by its digest, so it cannot change under a build without a commit that
+changes the script. The build's packages come from AlmaLinux's own
+repositories, whose signatures dnf checks against the key the image holds;
+their versions are what the repositories hold on the day, and the build's
+log records them. Rust comes from `rustup-init`, downloaded from the address
+of one release and checked against the SHA-256 the script records before it
+runs, with rustup's self-update off, so that it never replaces itself with a
+release nobody checked. rustup then downloads the toolchain
+`rust-toolchain.toml` names and checks each part against the SHA-256 the
+release's manifest gives, as it does on any machine, and Cargo checks each
+crate against `Cargo.lock`. Nothing else is downloaded.
 
 The itch.io key would be the one secret a workflow here reads, beside the token
 GitHub gives every run. It acts for the whole itch.io account, every game on it,
@@ -548,11 +564,11 @@ checksums or attestations. The
 [release workflow](DISTRIBUTION.md#the-release-workflow) is to build every
 download on GitHub's runners from a version tag, check it, and give each file a
 SHA-256 and an attestation of build provenance, in a draft release that a person
-publishes. Today it makes the browser and Windows downloads; its macOS and Linux
-jobs build the executable only until the scripts that package those two are in
-place, so a tag's run stops before anything is attested or drafted. The
-downloads are not code-signed or notarized, so Windows and macOS warn before the
-game first runs; checking a download's sum and attestation, as
+publishes. Today it makes the browser, Windows and Linux downloads; its macOS
+job builds the executable only until the script that packages it is in place,
+so a tag's run stops before anything is attested or drafted. The downloads are
+not code-signed or notarized, so Windows and macOS warn before the game first
+runs; checking a download's sum and attestation, as
 [Checking a download](DISTRIBUTION.md#checking-a-download) says, is what tells a
 player that it is the file this repository built. Do not infer authenticity from
 a filename alone.
