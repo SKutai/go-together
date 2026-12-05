@@ -192,8 +192,8 @@ jobs:
       - name: Install Trunk 0.21.14
         run: cargo install trunk --locked --version 0.21.14
 
-      # The same version `.github/workflows/audit.yml` installs: change both
-      # together. `RUSTFLAGS` is emptied for this step alone, because the
+      # The same version `.github/workflows/audit.yml` and `release.yml`
+      # install: change all three together. `RUSTFLAGS` is emptied for this step alone, because the
       # workflow-wide `-D warnings` is a rule about this repository's code and
       # is not applied to building someone else's. (It could not fail this build
       # as things stand: Cargo caps lints on every crate it builds from the

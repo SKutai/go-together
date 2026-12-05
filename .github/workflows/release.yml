@@ -100,7 +100,7 @@ jobs:
               ]
           if locked != [package["version"]]:
               raise SystemExit(
-                  f"Cargo.toml gives version {package['version']} and Cargo.lock records "
+                  f"::error::Cargo.toml gives version {package['version']} and Cargo.lock records "
                   f"{', '.join(locked) or 'no entry'} for the game: change both, as "
                   "docs/DISTRIBUTION.md says."
               )
@@ -169,10 +169,12 @@ jobs:
             | sha256sum --check --strict
           tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
 
+      # This actionlint's list of GitHub's runner labels is older than the
+      # `ubuntu-26.04` image, which every Linux job here runs on.
       - name: Lint the workflows
         run: |
           shellcheck --version
-          "$RUNNER_TEMP/actionlint" -color
+          "$RUNNER_TEMP/actionlint" -color -ignore 'label "ubuntu-26\.04" is unknown'
 
   # The itch.io upload (`itch.yml`) runs only on a tag, once it is switched on,
   # so this fetches butler exactly as that job does, from the same address and
@@ -191,9 +193,9 @@ jobs:
           echo "5db7b053fc9b578b86ffaf3520a12b952eb95c9225171cc5720dfbc9fe4574b3  $RUNNER_TEMP/butler.zip" \
             | sha256sum --check --strict
           unzip -q -d "$RUNNER_TEMP/butler" "$RUNNER_TEMP/butler.zip"
-          chmod +x "$RUNNER_TEMP/butler/butler"
-          ls -l "$RUNNER_TEMP/butler"
-          "$RUNNER_TEMP/butler/butler" --version
+          ls -lR "$RUNNER_TEMP/butler"
+          chmod +x "$RUNNER_TEMP/butler/linux-amd64/butler"
+          "$RUNNER_TEMP/butler/linux-amd64/butler" --version
 
   # The scan `audit.yml` runs weekly, run on the tagged commit with a fresh
   # registry. A finding that `deny.toml` does not list stops the release before
@@ -250,14 +252,51 @@ jobs:
           RUSTFLAGS: ''
         run: cargo install trunk --locked --version 0.21.14
 
+      # wasm-bindgen's command-line tool writes the JavaScript and the
+      # WebAssembly that the download holds. Left to itself, Trunk downloads
+      # it prebuilt from GitHub and checks it against nothing; built here from
+      # crates.io instead, at the version `Cargo.lock` names, which is the one
+      # Trunk asks for, it meets the bar every other tool here meets.
+      - name: Install wasm-bindgen's command-line tool from source
+        env:
+          RUSTFLAGS: ''
+        run: |
+          python3 - > "$RUNNER_TEMP/wasm-bindgen-version" <<'EOF'
+          import tomllib
+
+          with open("Cargo.lock", "rb") as lock:
+              versions = [
+                  entry["version"]
+                  for entry in tomllib.load(lock)["package"]
+                  if entry["name"] == "wasm-bindgen"
+              ]
+          if len(versions) != 1:
+              raise SystemExit(
+                  f"::error::Cargo.lock names {len(versions)} versions of wasm-bindgen, "
+                  "and Trunk builds with one."
+              )
+          print(versions[0])
+          EOF
+          cargo install wasm-bindgen-cli --locked --version "$(< "$RUNNER_TEMP/wasm-bindgen-version")"
+
+      # Trunk is run offline below, and offline it has Cargo build offline too.
+      - name: Fetch the crates
+        run: cargo fetch --locked
+
       - name: Show the toolchain
         id: toolchain
         run: |
           rustc --version --verbose
           trunk --version
-          echo "toolchain=$(rustc --version), $(trunk --version)" >> "$GITHUB_OUTPUT"
+          wasm-bindgen --version
+          echo "toolchain=$(rustc --version), $(trunk --version), $(wasm-bindgen --version)" >> "$GITHUB_OUTPUT"
 
+      # Offline, Trunk downloads no tool, so it fails rather than fetch one if
+      # the wasm-bindgen above is not the version it needs, and it skips its
+      # check for a newer Trunk.
       - name: Build and verify the distribution
+        env:
+          TRUNK_OFFLINE: 'true'
         run: scripts/build-web.sh
 
       # From inside `dist/`, so that `index.html` is at the archive's top, as
@@ -558,8 +597,8 @@ jobs:
   # through Sigstore's public-good instance and recorded in its public
   # transparency log at this step, permanently, whether or not the release is
   # ever published, so it is made only on a tag, once the downloads and the
-  # advisory scan have passed. A player checks one with
-  # `gh attestation verify FILE --repo SKutai/go-together`.
+  # advisory scan have passed. docs/DISTRIBUTION.md, "Checking a download",
+  # gives the command that checks one.
   attest:
     name: Attest the downloads
     needs: [plan, advisories, sums]
@@ -651,10 +690,13 @@ jobs:
             echo "The same sums are in \`go-together-v$VERSION-SHA256SUMS.txt\`, and every file has an attestation of where it was built:"
             echo
             echo '```sh'
-            echo "gh attestation verify go-together-v$VERSION-windows.zip --repo $GH_REPO"
+            echo "gh attestation verify go-together-v$VERSION-windows.zip \\"
+            echo "  --repo $GH_REPO \\"
+            echo "  --signer-workflow $GH_REPO/.github/workflows/release.yml \\"
+            echo "  --source-ref refs/tags/$TAG"
             echo '```'
             echo
-            echo "No download is signed with a certificate that Windows or macOS recognises, so each warns before the game first runs. [Checking a download]($SERVER/$GH_REPO/blob/$TAG/docs/DISTRIBUTION.md#checking-a-download) says how to check one, and what a check does and does not tell you."
+            echo "The Windows and macOS downloads are not signed with a certificate either system recognises, so each warns before the game first runs. [Checking a download]($SERVER/$GH_REPO/blob/$TAG/docs/DISTRIBUTION.md#checking-a-download) says how to check a file, and what a check does and does not tell you."
             echo
             echo "Built with:"
             echo

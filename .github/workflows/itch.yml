@@ -11,8 +11,8 @@ name: Upload to itch.io
 # against the sums the release carries, so what reaches itch.io is what the
 # release holds. A zip is pushed as it is: butler pushes what a zip holds,
 # which for the browser build is `index.html` at the top, as itch.io requires.
-# The Linux tarball is unpacked first, because butler does not read one and the
-# tarball is what keeps the executable bit.
+# Any other file butler pushes as that one file, so the Linux tarball, which is
+# what keeps the executable bit, is unpacked first and its folder pushed.
 #
 # The key is the account's butler key, which reaches every game on the account
 # and does not expire. It is a secret of the environment `itch-io`, which is
@@ -91,8 +91,10 @@ jobs:
           echo "5db7b053fc9b578b86ffaf3520a12b952eb95c9225171cc5720dfbc9fe4574b3  $RUNNER_TEMP/butler.zip" \
             | sha256sum --check --strict
           unzip -q -d "$RUNNER_TEMP/butler" "$RUNNER_TEMP/butler.zip"
-          chmod +x "$RUNNER_TEMP/butler/butler"
-          "$RUNNER_TEMP/butler/butler" --version
+          butler="$RUNNER_TEMP/butler/linux-amd64/butler"
+          chmod +x "$butler"
+          "$butler" --version
+          echo "BUTLER=$butler" >> "$GITHUB_ENV"
 
       - name: Unpack the Linux archive
         run: |
@@ -103,25 +105,25 @@ jobs:
         env:
           BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
         run: |
-          "$RUNNER_TEMP/butler/butler" push "release/go-together-v$VERSION-windows.zip" \
+          "$BUTLER" push "release/go-together-v$VERSION-windows.zip" \
             "$PAGE:windows" --userversion "$VERSION"
 
       - name: Push the macOS download
         env:
           BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
         run: |
-          "$RUNNER_TEMP/butler/butler" push "release/go-together-v$VERSION-macos.zip" \
+          "$BUTLER" push "release/go-together-v$VERSION-macos.zip" \
             "$PAGE:mac" --userversion "$VERSION"
 
       - name: Push the Linux download
         env:
           BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
         run: |
-          "$RUNNER_TEMP/butler/butler" push linux "$PAGE:linux" --userversion "$VERSION"
+          "$BUTLER" push linux "$PAGE:linux" --userversion "$VERSION"
 
       - name: Push the browser download
         env:
           BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
         run: |
-          "$RUNNER_TEMP/butler/butler" push "release/go-together-v$VERSION-html5.zip" \
+          "$BUTLER" push "release/go-together-v$VERSION-html5.zip" \
             "$PAGE:html5" --userversion "$VERSION"
