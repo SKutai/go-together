@@ -277,6 +277,7 @@ compiles only the core - no rendering, windowing, audio, or storage backend.
 | `assets/audio/` | Committed original marimba WAV files and provenance | - |
 | `tools/generate_marimba.py` | Deterministic audio generator and `--check` mode | - |
 | `icons/` | The icon: its SVG source, the files rendered from it for each platform, and their origin | - |
+| `packaging/linux/` | The Linux archive's desktop entry, and the script in the archive that installs it with the icons | - |
 | `docs/images/` | The two pictures above, of a Match the game played itself, and their origin | - |
 | `tools/render_icons.py` | Renders the icon files from the SVG, and holds them to it in `--check` mode | - |
 

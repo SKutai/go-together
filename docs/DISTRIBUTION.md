@@ -640,9 +640,10 @@ every member, unless it is told not to:
 tar --no-mac-metadata --uname '' --gname '' --uid 0 --gid 0 \
   -czf go-together-vMAJOR.MINOR.PATCH-macos.tar.gz "Go Together"
 
-# Linux (GNU tar)
-tar --owner=0 --group=0 --numeric-owner \
-  -czf go-together-vMAJOR.MINOR.PATCH-linux.tar.gz "Go Together"
+# Linux (GNU tar), as scripts/build-linux-release.sh makes it, from a folder
+# named go-together: see "The Linux archive" below.
+tar --owner=0 --group=0 --numeric-owner --sort=name \
+  -czf go-together-vMAJOR.MINOR.PATCH-linux-x86_64.tar.gz go-together
 ```
 
 Then check the archive, not only the folder it was made from:
@@ -665,21 +666,272 @@ Platform finishing remains future work:
   [Icons](#icons)), then sign the executable and final installer/archive with an
   Authenticode certificate and timestamp the signature. Test SmartScreen and
   launch from a standard user account.
-- **Linux:** preserve the executable bit (`chmod 755 go-together`), state the
-  supported distribution/runtime assumptions, and test the archive after
-  extraction. A desktop entry and the icons it names (see [Icons](#icons)),
-  and packaging as AppImage, Flatpak, or distribution packages, would be
-  separate future work.
+- **Linux:** `scripts/build-linux-release.sh` builds the executable in
+  AlmaLinux 8, for an old enough glibc, and makes the archive, with a
+  desktop entry and the icons it names: see
+  [The Linux archive](#the-linux-archive). Packaging as AppImage, Flatpak,
+  or distribution packages, and an arm64 build, would be separate future
+  work.
 
 Do not describe a native package as signed or notarized until the final,
 downloadable bytes have been verified.
+
+## The Linux archive
+
+The Linux download, `go-together-vMAJOR.MINOR.PATCH-linux-x86_64.tar.gz`, is
+made by one script, which needs Docker and nothing else:
+
+```sh
+scripts/build-linux-release.sh
+```
+
+It writes the archive to `target/linux-release/`, or to the folder given as
+its argument, and writes nothing else outside the container it starts.
+
+### Why AlmaLinux 8
+
+A Linux program asks for the glibc it was built against or a newer one, so
+the system it is built on sets the oldest system it runs on: built on a
+current distribution, the game would run on almost nothing older. The
+archive is built in AlmaLinux 8, whose glibc 2.28 is older than any current
+desktop distribution's, and which AlmaLinux supports with security updates
+until 31 May 2029. Built there on 2026-12-04, the newest glibc version the
+executable asked for was 2.28 itself, and the build fails if it ever asks
+for a newer one.
+
+The image is AlmaLinux's official one on Docker Hub, named in
+`scripts/build-linux-release.sh` by a tag and by the digest of that tag's
+index, which covers both x86-64 and arm64. The digest decides, so every
+build uses the same image until the script names another. The script starts
+the container itself with `docker run`, so a CI job runs it as a step on its
+runner, and not as the job's `container:`, where GitHub's own actions would
+have to run inside the image as well.
+
+### What the build does
+
+The checkout is mounted read-only, no variable of the machine running
+Docker is passed in, and `scripts/build-linux-release-in-container.sh` does
+the rest inside the container:
+
+1. It installs the build's packages from AlmaLinux's own repositories, whose
+   signatures dnf checks: `gcc`, `pkgconf-pkg-config`, the headers of the
+   two libraries the game links (`alsa-lib-devel`, and `systemd-devel` for
+   libudev), `python3.11` for the scripts (the system's `python3` is 3.6),
+   and `desktop-file-utils` to check the desktop entry.
+2. It makes an account for the build, `gtbuild`, and does everything after
+   as that account. `scripts/machine_paths.py` looks for the name of whoever
+   runs it in what it checks, and an account of its own gives it a name that
+   no file holds by chance.
+3. It installs rustup 1.29.3 from that release's own address, held to the
+   SHA-256 the script records for each architecture, turns rustup's
+   self-update off, and installs the toolchain `rust-toolchain.toml` names.
+4. It builds with `scripts/build_native.py`.
+5. It checks the executable: the newest glibc version it asks for, and the
+   libraries it names to the dynamic loader, which must be the ones the
+   script lists, no more and no fewer (see
+   [What a player's system needs](#what-a-players-system-needs)). So a
+   dependency that starts to link another library stops the build.
+6. It puts the folder below together, checks the desktop entry with
+   `desktop-file-validate`, archives the folder with numeric owners (see
+   [Native packages](#native-packages)), extracts it again, and checks that
+   the executable is the one built and that both programs kept their
+   executable bit.
+7. It runs `scripts/machine_paths.py check` on the archive, in the
+   container that made it, since the check knows only the machine it runs
+   on.
+
+Two builds of one commit differ only in what the repositories hold on the
+day: AlmaLinux's packages, and Rust's stable toolchain. The log records the
+versions of both.
+
+`--platform linux/arm64` builds the same recipe for arm64, which is quicker
+for trying a change to it on an arm64 machine; no arm64 build is published.
+On an arm64 Mac on 2026-12-04, the arm64 build took 9 minutes, and the
+x86-64 one 18 under Docker Desktop's emulation, which is Rosetta, each
+from nothing: fetching the packages and the toolchain, then compiling.
+
+Since 1.90, Rust links an x86-64 Linux program with its own `rust-lld`, by
+passing `-fuse-ld=lld` to the C compiler, an option upstream GCC took on only
+in version 9. AlmaLinux 8's GCC 8.5 carries it: there, on 2026-12-04, it
+refused an unknown `-fuse-ld=` value and took `lld`, and the executable's
+`.comment` section names LLD 23.1.5 as its linker. So the release is linked
+as any newer system would link it, and needs no other toolchain.
+
+### What the archive holds
+
+```text
+go-together/
+├── go-together                 the game
+├── LICENSE
+├── THIRD-PARTY-NOTICES.txt
+├── assets/                     its sounds, as in every native package
+├── install-desktop-entry.sh
+└── share/
+    ├── applications/
+    │   └── io.github.skutai.go-together.desktop
+    └── icons/hicolor/<size>x<size>/apps/
+        └── io.github.skutai.go-together.png
+```
+
+The archive's name says the architecture as well as the system, since an
+arm64 Linux machine cannot run it, and an arm64 build could be published
+beside it under a name of its own. The folder is `go-together`, with no
+version and no space, so that a later version unpacked over it keeps a
+desktop entry that points into it working, and so that it is easy to type.
+
+A player extracts the archive anywhere and starts `go-together/go-together`.
+To add the game to the desktop's list of applications, with its icon, they
+run `go-together/install-desktop-entry.sh` as themselves, never as root. It
+copies the entry and the icons under `share/` into `~/.local/share`
+(`$XDG_DATA_HOME` where that is set), with the entry's `Exec` and `TryExec`
+rewritten to the executable beside the script, quoted as the Desktop Entry
+Specification asks, and touches the icon theme's folder so that a desktop
+that caches icons reads them again. Run again after the folder moves, it
+points the entry at the new place, and `--uninstall` takes the entry and
+the icons out. It refuses a folder whose path holds a `%`. The
+specification allows one, written `%%`, but GLib, which GNOME's menus are
+built on, looks for the program before it undoes the doubling, finds
+nothing, and leaves the entry out: on 2026-12-04 `gio launch` refused such
+an entry that `desktop-file-validate` passed. The game keeps its settings
+and Replays in `~/.config/go-together` (`$XDG_CONFIG_HOME/go-together` where
+that is set), which neither touches.
+
+### The window's name
+
+A Linux desktop finds the desktop entry for a window by the window's name,
+which has to equal the entry's file name without `.desktop`: under Wayland
+the window's application ID, and under X11 the class in its `WM_CLASS`, or
+the class an entry names as its `StartupWMClass`. Through the entry the
+window gets its icon under Wayland, and its name and its place in a dock or
+a list of running applications.
+
+On Linux the game names its window `io.github.skutai.go-together`
+(`platform::APP_ID`, given to Bevy as `Window::name`): the reverse-DNS form
+the Desktop Entry Specification recommends, from the address of the game's
+repository, and the name the browser build's storage keys already begin
+with. The specification allows the hyphen, and suggests avoiding it in a
+name that D-Bus has to carry as well; nothing starts the game through
+D-Bus.
+
+Bevy hands the name to winit, which makes it the window's application ID
+under Wayland, where it had none before, and under X11 the class in
+`WM_CLASS`, with an empty instance. Unnamed, the window's `WM_CLASS` was the
+executable's file name, `go-together`, twice over. On 2026-12-04 `xprop`
+read the named window's `WM_CLASS` as `"", "io.github.skutai.go-together"`
+under Xvfb, and sway, a Wayland compositor, run without a screen, listed
+the window with the same name as its `app_id`. The entry names the class
+as its `StartupWMClass` too, for desktops that match by it.
+
+Bevy gives the name to winit on Windows as well, where it becomes the name
+of the window's class, and nothing about the game wants that changed; a Mac
+does not use it. So the window is named only where the operating system is
+neither Windows nor macOS, and tests in `app::window` and `platform::native`
+hold the window's name and the entry's file, icon and class to one another.
+
+### What a player's system needs
+
+glibc 2.28 or newer, and the libraries below. The executable names the
+first group to the dynamic loader, which will not start it without every
+one of them; nearly every installation has them. The game opens the rest
+while it runs: a Vulkan loader and a driver always, since wgpu draws only
+with Vulkan on Linux, and then the libraries of the display server it
+finds, Wayland's where `WAYLAND_DISPLAY` is set and X11's otherwise.
+
+| Library | When | For | Debian, Ubuntu | Fedora, RHEL | Arch |
+| --- | --- | --- | --- | --- | --- |
+| `libc.so.6`, `libm.so.6`, `libpthread.so.0`, `libdl.so.2`, and on x86-64 `ld-linux-x86-64.so.2` | linked | glibc | `libc6` | `glibc` | `glibc` |
+| `libgcc_s.so.1` | linked | GCC's runtime library, which Rust unwinds with | `libgcc-s1` | `libgcc` | `libgcc` |
+| `libasound.so.2` | linked | sound, through ALSA | `libasound2t64`, and `libasound2` before Ubuntu 24.04 and Debian 13 | `alsa-lib` | `alsa-lib` |
+| `libudev.so.1` | linked | finding gamepads | `libudev1` | `systemd-libs` | `systemd-libs` |
+| `libvulkan.so.1` | always | the Vulkan loader | `libvulkan1` | `vulkan-loader` | `vulkan-icd-loader` |
+| a Vulkan driver | always | drawing | `mesa-vulkan-drivers` | `mesa-vulkan-drivers` | `vulkan-radeon`, `vulkan-intel`, `vulkan-nouveau` or `vulkan-swrast` |
+| `libxkbcommon.so.0` | X11 and Wayland | the keyboard | `libxkbcommon0` | `libxkbcommon` | `libxkbcommon` |
+| `libX11.so.6`, `libX11-xcb.so.1` | X11 | the window | `libx11-6`, `libx11-xcb1` | `libX11`, `libX11-xcb` | `libx11` |
+| `libXcursor.so.1` | X11 | the pointer | `libxcursor1` | `libXcursor` | `libxcursor` |
+| `libXi.so.6` | X11 | input | `libxi6` | `libXi` | `libxi` |
+| `libxkbcommon-x11.so.0` | X11 | the keyboard | `libxkbcommon-x11-0` | `libxkbcommon-x11` | `libxkbcommon-x11` |
+| `libwayland-client.so.0` | Wayland | the window | `libwayland-client0` | `libwayland-client` | `wayland` |
+
+Each package named there is the one that held the library in the
+distributions below; Debian's names are Ubuntu's, which takes these packages
+from Debian. What the libraries need in turn, such as `libxcb`, comes with
+them. Mesa's Vulkan drivers cover AMD's and Intel's GPUs, and recent ones
+NVIDIA's, whose own driver brings its own. Mesa also has a driver that draws
+with the CPU, slowly, for a machine with no other: it is in
+`mesa-vulkan-drivers`, and on Arch in `vulkan-swrast`. On RHEL 8 and its
+rebuilds it answers only when `RH_SW_VULKAN=1` is set, so a machine there
+with no GPU driver, such as a virtual one, starts the game only with that
+set.
+
+### Where it has been tried
+
+On 2026-12-04 the x86-64 archive was tried as a player would try it, in the
+official images of five distributions, from the oldest glibc it allows to
+the newest. In each, an ordinary account extracted it into a folder whose
+path held a space, an apostrophe, double quotes, a `$`, a backslash and
+accented letters; `ldd` found every library the executable links;
+`install-desktop-entry.sh` installed the entry and the icons,
+`desktop-file-validate` passed the installed entry everywhere but in Ubuntu
+20.04 (below), and `--uninstall` took them out again; and the game reached
+Home under Xvfb, drawn by Mesa's software Vulkan driver, with `xprop`
+reading the window's class and its 64-pixel icon. Where GLib has
+`gio launch`, which starts an application from its desktop entry as a
+desktop's menu does, it started the game from the installed entry. Under
+Wayland, sway, run without a screen, showed the window with its application
+ID, and the game opened Wayland's client library itself.
+
+| Distribution | glibc | Mesa | Started from the entry | Under Wayland |
+| --- | --- | --- | --- | --- |
+| AlmaLinux 8.10 | 2.28 | 23.1.4 | no `gio launch` | not tried |
+| Ubuntu 20.04 | 2.31 | 21.2.6 | no `gio launch` | not tried |
+| Ubuntu 26.04 | 2.43 | 26.2.4 | yes | application ID read |
+| Fedora 45 | 2.44 | 26.2.8 | yes | application ID read |
+| Arch Linux | 2.44 | 26.3.1 | yes | application ID read |
+
+The arm64 archive, built by the same recipe, passed the same steps in
+AlmaLinux 8's arm64 image, which ran natively. On AlmaLinux 8, on either
+architecture, the game ran with `RH_SW_VULKAN=1` set, without which Mesa's
+software driver does not answer there (above).
+
+Docker Desktop ran the x86-64 images under Rosetta on an arm64 Mac, and one
+thing there was the emulation's and not the archive's: Ubuntu 26.04's and
+Fedora 45's GNU tar extract through the `openat2` system call since a
+security fix (CVE-2025-45582), and Rosetta does not provide that call, so
+there tar could extract no archive with a folder in it, and the archive was
+extracted with bsdtar, from libarchive, instead.
+
+Ubuntu 20.04's `desktop-file-validate`, 0.24, knows the specification's
+versions up to 1.2, and refused the entry's `Version=1.5`; the key is
+optional, and the entry leaves it out. It also misread the escaped double
+quotes of the test folder's path in `Exec`, which GLib and the newer
+validators read as the specification does. The headless sway had no
+keyboard, so that under Wayland winit opens `libxkbcommon.so.0` once there
+is one, and stops the game if it cannot, was read in winit's source and not
+seen. Nothing here looked at a desktop's own menus, dock or panel, at a GPU,
+or at sound: the containers had no sound device, and the game went on
+without one, saying so in its log.
+
+### Moving to a newer image or rustup
+
+`scripts/build-linux-release.sh` names the image as
+`almalinux:<tag>@sha256:<digest>`. `docker buildx imagetools inspect
+almalinux:8` prints the digest of the index that tag names today, on its
+`Digest:` line; replace the tag and the digest together.
+
+rustup's version and its checksum for each architecture are three lines of
+`scripts/build-linux-release-in-container.sh`. Each release's `rustup-init`
+is at
+`https://static.rust-lang.org/rustup/archive/<version>/<triple>/rustup-init`,
+with its SHA-256 beside it in `rustup-init.sha256`: read it for
+`x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu`, and replace the
+three lines together.
 
 ## Icons
 
 The icon is drawn once, in `icons/go-together.svg`, and
 `tools/render_icons.py` renders every file a platform wants from it;
 [`icons/README.md`](../icons/README.md) lists them and says how they are
-checked. Two are in use, and three wait for packaging that does not exist
+checked. Three are in use, and two wait for packaging that does not exist
 yet.
 
 **In use: the browser page.** `index.html` names `web/favicon.ico`, which
@@ -709,8 +961,25 @@ Under X11 it is one 64-pixel image that each panel and switcher scales: on
 2026-12-01, under Xvfb in an Ubuntu 24.04 container, the game's window
 carried a 64 by 64 `_NET_WM_ICON` whose pixels were the compiled-in
 image's, read back with `xprop`. No desktop's panel was looked at. A
-Mac and a Wayland desktop take a window's icon from elsewhere, below, and
-show none of the game's until the packaging there is done.
+Wayland desktop takes a window's icon from the window's desktop entry,
+which the Linux archive carries, below. A Mac takes it from the
+application's bundle, and shows none of the game's until the packaging
+there is done.
+
+**In use: the Linux desktop entry.** The Linux archive carries the PNGs of
+`icons/png/` as
+`share/icons/hicolor/<size>x<size>/apps/io.github.skutai.go-together.png`
+at each size the hicolor icon theme has a folder for: 16, 24, 32, 48, 64,
+128, 256 and 512, all but the 20 and the 40. Its desktop entry names them as
+`Icon=io.github.skutai.go-together`, and `install-desktop-entry.sh`, beside
+the executable, puts both where a desktop looks for them (see
+[The Linux archive](#the-linux-archive)). A desktop finds the entry for a
+window by the window's name, which has to equal the entry's file name
+without `.desktop`, and on Linux the game names its window so: see
+[The window's name](#the-windows-name). For this game as it is built, the
+entry is the only way a Wayland desktop shows its icon: Wayland has a
+protocol by which a window hands over an icon of its own,
+`xdg-toplevel-icon`, and winit does not use it.
 
 **Ready, not yet used:**
 
@@ -737,20 +1006,6 @@ show none of the game's until the packaging there is done.
   earlier versions of macOS draw an `.icns` as it is. It has not been seen
   in the Finder or the Dock themselves, since nothing here builds the
   game's bundle.
-- **`icons/png/`, for a Linux desktop entry.** Install
-  `go-together-<size>.png` as
-  `share/icons/hicolor/<size>x<size>/apps/go-together.png` for each size a
-  package carries, beside a `.desktop` file with `Icon=go-together`. That
-  is not yet enough for the window to wear it. A desktop finds the entry
-  for a window by the window's own name, which has to equal the entry's
-  file name without `.desktop`, and the game's window has none: it is
-  Bevy's `Window::name`, which becomes the Wayland application ID and
-  X11's `WM_CLASS`, and `primary_window` does not set it. Setting it to
-  match the entry is a change for the packaging work, with the entry, and
-  not for this one. For this game as it is built, that entry is the only
-  way a Wayland desktop shows its icon: Wayland has a protocol by which a
-  window hands over an icon of its own, `xdg-toplevel-icon`, and winit does
-  not use it.
 
 ## HTML5 build for itch.io
 
@@ -1006,8 +1261,9 @@ trusted download channel.
       `deny.toml` lists as accepted is something the release ships with. The
       scan runs weekly and on no commit, so a green CI run says nothing about
       it; see [SECURITY.md](SECURITY.md#the-advisory-scan).
-- [ ] Each native executable was built by `scripts/build_native.py`, and
-      `dist/` by `scripts/build-web.sh`.
+- [ ] Each native executable was built by `scripts/build_native.py`, the
+      Linux one inside `scripts/build-linux-release.sh`, and `dist/` by
+      `scripts/build-web.sh`.
 - [ ] `python3 scripts/machine_paths.py check` passes on every file that will
       be downloaded - each archive, the ones the checksums are made from - and
       on each folder pushed with Butler, run on the machine that built it,
@@ -1025,9 +1281,10 @@ trusted download channel.
       [Third-party notices](#third-party-notices)).
 - [ ] Each native package starts with `assets/` beside the executable.
 - [ ] Each platform shows the game's icon where it has one to show: the
-      browser tab, the window on Windows and under X11, and, once packaging
-      stores them, the `.exe`, the `.app` and a Linux desktop entry (see
-      [Icons](#icons)).
+      browser tab, the window on Windows and under X11, a Linux desktop's
+      list of applications and the window under Wayland once
+      `install-desktop-entry.sh` has run, and, once packaging stores them,
+      the `.exe` and the `.app` (see [Icons](#icons)).
 - [ ] Home, Settings, Match, Replay Library, and Replay Viewer work on each OS.
 - [ ] Keyboard and two-controller behavior are tested where supported.
 - [ ] Native settings and Replays survive restart; corrupt data fails safely.
@@ -1038,5 +1295,10 @@ trusted download channel.
       interaction-gated audio are tested in Chrome, Firefox, and Safari (see
       [Starting in a browser](#starting-in-a-browser)).
 - [ ] Final native artifacts have the intended permissions and signatures.
+- [ ] The Linux archive, extracted as a player would on the oldest and the
+      newest distribution it is meant for, has every library `ldd` lists
+      found, reaches Home, and installs a desktop entry that
+      `desktop-file-validate` passes (see
+      [The Linux archive](#the-linux-archive)).
 - [ ] SHA-256 checksums were made from the final downloadable bytes.
 - [ ] A clean machine/browser can download, verify, extract, start, and remove the release.

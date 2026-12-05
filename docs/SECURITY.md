@@ -220,6 +220,21 @@ version but the pinned one: regenerate the file in the pull request that
 changes the version, there and everywhere else it is named, and read what
 moved.
 
+The Linux release is built in a container
+([The Linux archive](DISTRIBUTION.md#the-linux-archive)), and what goes into
+it is held to the same bar. The image, AlmaLinux 8's official one, is named
+by its digest, so it cannot change under a build without a commit that
+changes the script. The build's packages come from AlmaLinux's own
+repositories, whose signatures dnf checks against the key the image holds;
+their versions are what the repositories hold on the day, and the build's
+log records them. Rust comes from `rustup-init`, downloaded from the address
+of one release and checked against the SHA-256 the script records before it
+runs, with rustup's self-update off, so that it never replaces itself with a
+release nobody checked. rustup then downloads the toolchain
+`rust-toolchain.toml` names and checks each part against the SHA-256 the
+release's manifest gives, as it does on any machine, and Cargo checks each
+crate against `Cargo.lock`. Nothing else is downloaded.
+
 **Rust dependency updates are not automated.** Dependabot's only configured
 ecosystem is `github-actions` (`.github/dependabot.yml`); crates.io
 dependency version bumps must be proposed manually. `cargo tree --duplicates`
