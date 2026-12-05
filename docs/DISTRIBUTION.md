@@ -637,14 +637,19 @@ Expected release targets are:
 | Windows 64-bit | `x86_64-pc-windows-msvc` | `go-together.exe` |
 | Linux 64-bit | `x86_64-unknown-linux-gnu` | `go-together` |
 
-A native package is the executable and two text files:
+The Windows package is the executable and two text files:
 
 ```text
 Go Together/
-├── go-together[.exe]
+├── go-together.exe
 ├── LICENSE
 └── THIRD-PARTY-NOTICES.txt
 ```
+
+The Linux archive's folder is `go-together/`. It holds the same three files,
+the executable without `.exe`, and adds `install-desktop-entry.sh` and a
+`share/` folder holding a desktop entry and its icons: see
+[What the archive holds](#what-the-archive-holds).
 
 The game's sounds are compiled into the executable, as Bevy's own shaders and
 font are, so the executable needs no file of the game's beside it: a player can
@@ -779,15 +784,20 @@ commit being built, which `scripts/build-linux-release.sh` reads with `git`
 and passes in; where git can read no commit, it is the current time. So the
 archive depends on what it holds and not on when it was made: on 2026-12-05,
 two x86-64 builds of one commit, each from nothing, made the same archive,
-byte for byte. What a build fetches can still differ from one day to the
-next: AlmaLinux's packages, which its repositories update, and Rust's stable
+byte for byte. Two builds on two machines did too, that day: the release
+workflow's, for a pull request, on GitHub's x86-64 runner, and a rebuild of
+the same files on an arm64 Mac by the same script, under Docker Desktop's
+emulation, with `SOURCE_DATE_EPOCH` set to the time of the commit the runner
+had built; the two archives were compared whole. That holds while two builds
+fetch the same versions of AlmaLinux's packages and of Rust, as both pairs
+did, and what a build fetches can still differ from one day to the next:
+AlmaLinux's packages, which its repositories update, and Rust's stable
 toolchain, which `rust-toolchain.toml` names by its channel; the log records
 the versions of both. Everything else is fixed: the image by its digest,
 rustup by its checksum, the crates by `Cargo.lock`, and the archive's order,
 owners, modes and times by the script. A run builds the checkout as it
-stands, so a change not yet committed, or any file left under `assets/`,
-goes into the archive, which then carries the time of a commit that does not
-hold it.
+stands, so a change not yet committed goes into the archive, which then
+carries the time of a commit that does not hold it.
 
 `--platform linux/arm64` builds the same recipe for arm64, which is quicker
 for trying a change to it on an arm64 machine; no arm64 build is published.
@@ -809,7 +819,6 @@ go-together/
 ├── go-together                 the game
 ├── LICENSE
 ├── THIRD-PARTY-NOTICES.txt
-├── assets/                     its sounds, as in every native package
 ├── install-desktop-entry.sh
 └── share/
     ├── applications/

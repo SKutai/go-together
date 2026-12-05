@@ -165,12 +165,6 @@ as_builder() {
   rm -rf "$HOME/package"
   install -D --mode=0755 "$executable" "$folder/go-together"
   install --mode=0644 LICENSE THIRD-PARTY-NOTICES.txt "$folder/"
-  # The sounds, which the game reads from the assets folder beside the
-  # executable: every file the checkout holds under assets/, but no dotfile a
-  # file manager may have left there.
-  (cd assets && find . -mindepth 1 -name '.*' -prune -o -type f -print) | while IFS= read -r file; do
-    install -D --mode=0644 "assets/$file" "$folder/assets/$file"
-  done
   install --mode=0755 packaging/linux/install-desktop-entry.sh "$folder/"
   install -D --mode=0644 "packaging/linux/$app_id.desktop" "$folder/share/applications/$app_id.desktop"
   for size in $ICON_SIZES; do
