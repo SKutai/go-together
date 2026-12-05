@@ -32,11 +32,12 @@ name: Release
 # new warning with them. The draft's notes record the toolchain and the runner
 # image that built each download, and the container's image for the Linux one.
 #
-# A job's time limit is there only to stop one that hangs. The build jobs
-# usually take under half an hour, the macOS one, which builds the game for
-# Apple silicon and for Intel, the longest. Each is given two hours, since on
-# 2026-12-05 a `windows-2025` runner, of the image the run before had built
-# on in seventeen minutes, was still compiling the game after sixty.
+# A job's time limit is there only to stop one that hangs. The build jobs take
+# from under ten minutes to over half an hour, the macOS one, which builds the
+# game for Apple silicon and for Intel, the longest: on 2026-12-05 it took 24,
+# 29 and 32 minutes on its first three runs. Each is given two hours, since that
+# day a `windows-2025` runner, of the image the run before had built on in
+# seventeen minutes, was still compiling the game after sixty.
 
 on:
   push:
