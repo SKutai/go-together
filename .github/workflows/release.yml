@@ -23,6 +23,11 @@ name: Release
 # versions name, as a tag run must, so a pull request's run tries the same
 # build. (A tag run could restore only caches made on `main` or by its own tag
 # in any case.)
+#
+# A job's time limit is there only to stop one that hangs. The build jobs
+# usually take ten to twenty minutes and are given two hours, since on
+# 2026-12-05 a `windows-2025` runner, of the image the run before had built
+# on in seventeen minutes, was still compiling the game after sixty.
 
 on:
   push:
@@ -206,7 +211,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.release == 'true'
     runs-on: ubuntu-26.04
-    timeout-minutes: 20
+    timeout-minutes: 60
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -231,7 +236,7 @@ jobs:
     name: Browser download
     needs: plan
     runs-on: ubuntu-26.04
-    timeout-minutes: 45
+    timeout-minutes: 120
     env:
       VERSION: ${{ needs.plan.outputs.version }}
     outputs:
@@ -326,7 +331,7 @@ jobs:
     name: Windows download
     needs: plan
     runs-on: windows-2025
-    timeout-minutes: 60
+    timeout-minutes: 120
     env:
       VERSION: ${{ needs.plan.outputs.version }}
       TARGET: x86_64-pc-windows-msvc
@@ -417,7 +422,7 @@ jobs:
     name: macOS build (no package yet)
     needs: plan
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 120
     outputs:
       toolchain: ${{ steps.toolchain.outputs.toolchain }}
     steps:
@@ -449,7 +454,7 @@ jobs:
     name: Linux build (no package yet)
     needs: plan
     runs-on: ubuntu-26.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     outputs:
       toolchain: ${{ steps.toolchain.outputs.toolchain }}
     steps:
