@@ -763,7 +763,10 @@ jobs:
   # with no protection - GitHub's documentation does not say whether a job
   # skipped by its `if:` counts - so nothing here may name it until that
   # environment exists. Once the itch.io page and the environment do, a pull
-  # request switches the upload on by adding this job, with the page's address:
+  # request switches the upload on by adding the job below, with the page's
+  # address. It is a tag's tenth job, and it waits for approval while the draft
+  # is checked, so the same pull request changes the count in the first item of
+  # docs/DISTRIBUTION.md's release testing checklist.
   #
   # itch:
   #   name: Upload to itch.io

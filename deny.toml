@@ -123,7 +123,8 @@ allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 allow-git = []
 
 [advisories]
-# What the weekly scan reports, read over the same six targets.
+# What the advisory scan reports, weekly and on every release tag, read over
+# the same six targets.
 #
 # `cargo-deny` reports a vulnerability whatever is set here, and a notice too,
 # the first of RustSec's three informational classes. The other two, a crate

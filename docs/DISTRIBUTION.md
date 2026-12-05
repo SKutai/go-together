@@ -1741,8 +1741,11 @@ upload on, once the game's itch.io page exists:
    upload waits until you have checked the draft release, and give it the secret
    `BUTLER_API_KEY`: the API key that `butler login` makes, which the itch.io
    account's API keys page lists with the source `wharf`.
-2. In a pull request, add the job written out at the end of `release.yml`,
-   with the page's address in place of `<user>/<game>`.
+2. In a pull request, add the job written out at the end of `release.yml`, with
+   the page's address in place of `<user>/<game>`, and make the first item of
+   the [release testing checklist](#release-testing-checklist) count the job it
+   adds to a tag's run: a tenth, *Upload to itch.io*, which waits for your
+   approval while you check the draft.
 
 Once it is on, a tag's run uploads after it has made the draft release, and
 only for a version without a pre-release, so that a rehearsal never reaches
