@@ -949,6 +949,10 @@ zip that the script made:
   and it reached Home as the arm64 half did.
 - On 2026-12-05, with `LSSupportsGameMode` added, the bundle again reached Home
   when started with `open --env HOME=<folder>`.
+- On 2026-12-05, with the game's sounds compiled into the executable, the bundle
+  from a zip that the release workflow made on its `macos-26` runner logged no
+  missing file when started with `open --env HOME=<folder>`, and Core Audio
+  reported its audio output running. No sound was listened to.
 
 ## The Linux archive
 
