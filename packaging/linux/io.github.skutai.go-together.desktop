@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Go Together
+GenericName=Board Game
+Comment=A local two-player simultaneous-move Go variant
+Icon=io.github.skutai.go-together
+TryExec=go-together
+Exec=go-together
+Terminal=false
+Categories=Game;BoardGame;StrategyGame;
+Keywords=Go;Baduk;Weiqi;
+StartupWMClass=io.github.skutai.go-together

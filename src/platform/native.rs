@@ -27,8 +27,8 @@ use chrono::{DateTime, Local, TimeZone};
 use serde::{Deserialize, Serialize};
 
 use super::{
-    ReplayMutation, ReplayStorage, ReplayStorageUpdate, ReplayStorageWarning, SettingsStorage,
-    SettingsStorageError, WindowPlatformConfig,
+    APP_ID, ReplayMutation, ReplayStorage, ReplayStorageUpdate, ReplayStorageWarning,
+    SettingsStorage, SettingsStorageError, WindowPlatformConfig,
 };
 use crate::replay::{MAX_REPLAY_JSON_BYTES, Replay, ReplayError, canonical_replay_id};
 use crate::replay_library::ReplayCatalogEntry;
@@ -526,7 +526,8 @@ pub(crate) fn prefers_reduced_motion() -> bool {
 /// placed on its monitor by the game, and switched to fullscreen by F11 -
 /// and on a Mac by Control-Command-F as well, a press within a second of
 /// the last switch waiting for macOS's animation. Its icon is the game's to
-/// set everywhere but on a Mac (`window_icon`).
+/// set everywhere but on a Mac (`window_icon`), and it is named [`APP_ID`]
+/// everywhere but on Windows and a Mac, for a desktop to find its entry by.
 pub(crate) fn window_platform_config() -> WindowPlatformConfig {
     WindowPlatformConfig {
         canvas: None,
@@ -538,6 +539,7 @@ pub(crate) fn window_platform_config() -> WindowPlatformConfig {
         fullscreen_chord: cfg!(target_os = "macos"),
         fullscreen_animates: cfg!(target_os = "macos"),
         set_window_icon: super::window_icon::host_setter(),
+        window_name: cfg!(not(any(target_os = "macos", target_os = "windows"))).then_some(APP_ID),
     }
 }
 
@@ -972,5 +974,36 @@ mod tests {
         }
 
         fs::remove_dir_all(root).unwrap();
+    }
+
+    /// The desktop entry the Linux archive carries is the one the window is
+    /// named for: the one `.desktop` file in `packaging/linux/` is `APP_ID`'s,
+    /// and it names `APP_ID` as its icon and as the class a window under X11
+    /// carries. It starts the executable by name, in the two lines that
+    /// `install-desktop-entry.sh` rewrites with the executable's own path, and
+    /// its name is the window's title.
+    #[test]
+    fn the_desktop_entry_is_named_as_the_window_is() {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("packaging/linux");
+        let entries: Vec<PathBuf> = fs::read_dir(&folder)
+            .unwrap_or_else(|error| panic!("{}: {error}", folder.display()))
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| {
+                path.extension()
+                    .is_some_and(|extension| extension == "desktop")
+            })
+            .collect();
+        assert_eq!(entries, [folder.join(format!("{APP_ID}.desktop"))]);
+        let entry = fs::read_to_string(&entries[0]).unwrap();
+        for line in [
+            "Name=Go Together".to_string(),
+            format!("Icon={APP_ID}"),
+            format!("StartupWMClass={APP_ID}"),
+            "Exec=go-together".to_string(),
+            "TryExec=go-together".to_string(),
+        ] {
+            let count = entry.lines().filter(|held| *held == line).count();
+            assert_eq!(count, 1, "{line}");
+        }
     }
 }
