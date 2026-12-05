@@ -75,13 +75,16 @@
 //! it ([`opening_on`]). Wayland is that case: winit names no primary
 //! monitor there, though it lists the outputs, and a window cannot be
 //! positioned, only maximised - nor hidden, so there its first frames are drawn
-//! at the opening size until the maximised size arrives. Wayland has not been
-//! tried with this game. An X server whose RandR lists no monitor, where
-//! winit's only answer is a 1x1 stand-in it never lists, and a Mac whose
-//! display is asleep as the game starts, when macOS lists no active display at
-//! all (seen on 2026-11-28), list none, and the window is shown where the
-//! platform puts it. A browser's canvas is neither hidden nor placed: the page
-//! puts it where it stands.
+//! at the opening size until the maximised size arrives. Under Wayland the game
+//! has been run only in sway without a screen, on 2026-12-04, where its window
+//! opened with its application ID (`docs/DISTRIBUTION.md`'s "Where it has been
+//! tried"); how a Wayland desktop sizes and places the window has not been
+//! looked at. An X server whose RandR lists no monitor, where winit's only
+//! answer is a 1x1 stand-in it never lists, and a Mac whose display is asleep
+//! as the game starts, when macOS lists no active display at all (seen on
+//! 2026-11-28), list none, and the window is shown where the platform puts it.
+//! A browser's canvas is neither hidden nor placed: the page puts it where it
+//! stands.
 //!
 //! # Fullscreen
 //!
