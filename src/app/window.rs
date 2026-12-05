@@ -38,6 +38,18 @@
 //! machine, gets the default there instead, and it is not asked again until
 //! it says its icon has changed. Setting the icon is how a window says so.
 //!
+//! The icon a build for Windows stores in the executable does not stand in
+//! for the window's: what the taskbar shows when it gets no icon from the
+//! window is Windows' own default. On 2026-12-04, on the same machine with
+//! the icon stored, a trial build that set the window's icon only once
+//! showed that default on five runs of six while the machine was slowed far
+//! below its usual pace, and the game's icon on every run once it was not.
+//! Test windows on that machine showed what would take timing out of it. A
+//! window that did not answer got the default on the taskbar when it had
+//! been given its icon by message, as this one is, and its own icon when
+//! its window class carried one, which the taskbar reads without asking the
+//! window. winit registers the class of the windows it makes with no icon.
+//!
 //! # Where it opens
 //!
 //! A desktop window opens at [`WINDOW_WIDTH`] by [`WINDOW_HEIGHT`], centred

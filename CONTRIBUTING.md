@@ -493,16 +493,20 @@ python3 tools/render_icons.py
 python3 tools/render_icons.py --check
 python3 scripts/machine_paths.py check icons web/favicon.ico
 cargo test window_icon
+cargo test --test windows_resources
 ```
 
 Rendering needs Inkscape 1.x and is not a build step: the game builds from
-the committed files. Change the SVG and the rendered files in the same pull
-request, and never edit a rendered file by hand; `--check`, which needs
-only Python, fails on either. A renderer's output differs between machines
-and versions, so expect every rendered file to change when you render, not
-only the size you worked on, and look at the small sizes enlarged before
-committing them: at 16 pixels a stone is seven pixels across, and the rule
-the icon was drawn to is that all three stay visible.
+the committed files. A build for Windows stores `icons/go-together.ico` in
+the executable as it is, and the last command checks that every image of the
+file reaches the resources the build writes. Change the SVG and the rendered
+files in the same pull request, and never edit a rendered file by hand;
+`--check`, which needs only Python, fails on either. A renderer's output
+differs between machines and versions, so expect every rendered file to
+change when you render, not only the size you worked on, and look at the
+small sizes enlarged before committing them: at 16 pixels a stone is seven
+pixels across, and the rule the icon was drawn to is that all three stay
+visible.
 
 ## Updating the third-party notices
 

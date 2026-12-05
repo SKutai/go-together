@@ -100,13 +100,16 @@ way, so a panic in the game's code reads the same in every build.
 A Linux build measured the same way the next day, in an arm64 container with
 Rust 1.98.1 whose Cargo home is `/usr/local/cargo`, held 1,631 paths of that
 machine in a plain executable and none in a scripted one, and none in a web
-distribution built there as CI builds it. No Windows build has been made with
-these scripts yet, and the parts of the check that exist for Windows - either
-slash, either case, a drive letter - have not run there either. The check
-plants its own cases on every run (see
-[Checking what is published](#checking-what-is-published)), Windows paths
-among them, so the first build there tests both: the build by the check, and
-the check by its cases.
+distribution built there as CI builds it. Two Windows executables built with
+these scripts on 2026-12-04 held none of their machines' paths either: one
+for `x86_64-pc-windows-gnu`, made on a macOS host with MinGW-w64's tools, and
+one made with Microsoft's tools on GitHub's `windows-2025` runner, with
+the zip it went into (see [The Windows executable](#the-windows-executable)).
+That run was also the first of the parts of the check that exist for Windows -
+either slash, either case, a drive letter - which plant their own cases on
+every run, Windows paths among them (see
+[Checking what is published](#checking-what-is-published)), so it tested both:
+the build by the check, and the check by its cases.
 
 The stand-ins are modelled on those of Cargo's `trim-paths` profile setting,
 which would do all of this from `Cargo.toml`, with no script. It is not stable
@@ -124,9 +127,11 @@ takes rustflags from its configuration only when the environment gives none,
 so a maintainer's own `build.rustflags` or `target.<triple>.rustflags` do not
 apply to these two builds, whether a configuration file sets them or
 `CARGO_BUILD_RUSTFLAGS` or `CARGO_TARGET_<TRIPLE>_RUSTFLAGS` does. If yours
-change how a program is linked - a static C runtime on Windows, say - these
-builds differ from your own. Each script prints a line saying so as it starts,
-and names those two variables when they are set.
+change how a program is linked, these builds differ from your own. Each script
+prints a line saying so as it starts, and names those two variables when they
+are set. The one flag of that kind a release needs, the C runtime linked into
+a Windows executable built with Microsoft's tools, `scripts/build_native.py`
+adds itself (see [The C runtime](#the-c-runtime)).
 
 Cargo gives flags from the environment to the target's crates only, once it
 has a `--target`, which the web build always has and a native build may be
@@ -471,7 +476,7 @@ runner finds. Nobody has seen that happen here; it is where to look.
 
 ### What is written by hand
 
-Three parts of the file come from no tool, and are kept as text under
+Four parts of the file come from no tool, and are kept as text under
 `tools/notices/sections/`, each with its checksum in `notices.toml` so that an
 edit is deliberate. The two written from files in crates also list those
 files there, each with its checksum, and the script stops when one changes
@@ -537,6 +542,18 @@ new file that should have been read as well.
   answered here. The crate's `src/lib.rs` names the descriptions it is
   generated from and is one of the files held to a checksum, so a
   description added upstream stops the script.
+- **Microsoft's C runtime, in the Windows build.** Microsoft's linker adds
+  code of Microsoft's to every program it links: the start-up code always,
+  and, in the release build, the parts of the C runtime the game uses, which
+  [The C runtime](#the-c-runtime) says why the build links in. Microsoft
+  licenses that code with its build tools, and Visual Studio's license terms
+  let a program carry it on conditions that pass to whoever passes the
+  program on. The part says what the code is, that neither the game's
+  license nor any other in the file covers it, and what those conditions
+  are, and points to Microsoft's terms. It was written from the terms of
+  Visual Studio 2026 on 2026-12-04, and rests on no file of a crate, so
+  nothing stops the script when the terms change: read them again when the
+  Windows runner moves to another Visual Studio.
 
 ### What the file does not cover
 
@@ -563,7 +580,8 @@ another reader found 1,662 files in 103 crates.
 It covers what the builds are compiled from. It says nothing yet about
 anything a package might add beside the executable, such as a runtime library
 shipped with a Windows download: whoever adds one adds its notice. The same
-goes for what a toolchain links in that is not Rust's: the standard library's
+goes for what a toolchain links in that is not Rust's, but for the code of
+Microsoft's in the Windows build, which part 6 covers: the standard library's
 part does not cover the start files that the GNU Windows target links
 (`crt2.o` and `dllcrt2.o`, from MinGW-w64), and where it says which builds
 contain a crate it leaves that target out: no package is built for it
@@ -661,10 +679,14 @@ Platform finishing remains future work:
   under the conventional `Contents/Resources/`, unless that resolution is first
   taught about bundle layouts. A universal build requires both macOS targets
   and a tested universal executable.
-- **Windows:** give the executable `icons/go-together.ico` as its icon (see
-  [Icons](#icons)), then sign the executable and final installer/archive with an
-  Authenticode certificate and timestamp the signature. Test SmartScreen and
-  launch from a standard user account.
+- **Windows:** the executable opens no console window, and carries its icon,
+  its version information and the C runtime it needs, all from the build
+  itself (see [The Windows executable](#the-windows-executable)). The download
+  is not signed, so Windows' SmartScreen may warn a player who downloads it,
+  who then has to choose to run it anyway. Signing the executable and the
+  final archive with an Authenticode certificate, and timestamping the
+  signature, is future work; test SmartScreen and launching from a standard
+  user account either way.
 - **Linux:** preserve the executable bit (`chmod 755 go-together`), state the
   supported distribution/runtime assumptions, and test the archive after
   extraction. A desktop entry and the icons it names (see [Icons](#icons)),
@@ -674,12 +696,176 @@ Platform finishing remains future work:
 Do not describe a native package as signed or notarized until the final,
 downloadable bytes have been verified.
 
+## The Windows executable
+
+A build for Windows differs from the others in three ways, each settled as it
+is built: it opens no console window, the executable carries the game's icon
+and version information, and a build made with Microsoft's tools carries the C
+runtime it needs. None of it reaches a build for another target.
+
+### No console window
+
+`src/main.rs` makes a release build for Windows a program of Windows'
+graphical subsystem (`windows_subsystem = "windows"`) rather than of the
+console's. Started from Explorer, a shortcut or the Start menu, the game opens
+its own window and nothing else, where a console program also gets a console
+window, which stays behind the game for as long as it runs. A debug build
+keeps the console, where its log is wanted while working on the game: the
+attribute is given only when `debug_assertions` is off, and other targets
+ignore it.
+
+What a player gives up is the console's text: Bevy's log, warnings included,
+and the message of a panic, all of which go to standard error. A program of
+the graphical subsystem started from Explorer has no standard error, and what
+is written there is lost.
+
+Started from a terminal, it shows nothing there either. On 2026-12-04, in the
+virtual machine described under [Icons](#icons), the game was started from
+Command Prompt and from Windows PowerShell, and nothing of the game's appeared
+in either terminal, while it ran or after. The log can still be kept, by
+sending standard error to a file as the game starts: from Command Prompt,
+`go-together.exe 2> go-together-log.txt`, and from PowerShell,
+`Start-Process .\go-together.exe -RedirectStandardError go-together-log.txt`.
+Both wrote the log to the file there, with the escape codes that colour it in
+a terminal. Windows PowerShell's own `2>` does not: given the game, it left
+the file empty.
+
+The game writes no log file of its own. One would keep the log for a player
+who did not start the game from a terminal, to send with a bug report; it is
+not part of this build. The bug report form asks for the log where the game
+was started from a terminal, and tells a player on Windows how to keep it
+with one of the commands above.
+
+### Icon and version information
+
+Cargo's build script, `build/main.rs`, runs before the game is compiled. For a
+Windows target it writes an object file holding the executable's resources
+into the build's output folder and has Cargo give it to the linker for the
+executable alone, not for the library or the tests; for any other target it
+does nothing. The resources are:
+
+- **The icon:** every image of `icons/go-together.ico`, in the file's order,
+  and a group that lists them, from which Windows picks the image for the size
+  it draws. Explorer shows it, for the file and for a shortcut to it. The
+  running game's taskbar button shows the window's icon instead (see
+  [Icons](#icons)).
+- **The version information,** which the Details tab of the file's
+  Properties shows:
+
+  | Field | Value |
+  | --- | --- |
+  | `FileDescription` | `Go Together` |
+  | `ProductName` | `Go Together` |
+  | `FileVersion`, `ProductVersion` | `Cargo.toml`'s `version` as written: `1.0.0`, or `1.0.0-rc.1` |
+  | `InternalName` | `go-together` |
+  | `OriginalFilename` | `go-together.exe` |
+  | `LegalCopyright` | the copyright line of `LICENSE` |
+
+  Windows shows `FileDescription` as the program's name, in Task Manager
+  among other places, so it holds the game's name and not a description. The
+  numeric versions beside the text hold four numbers of up to 65,535 each:
+  the version's three, then 0, since the game has no build number. The
+  Details tab gives the file version from those numbers, 1.0.0.0, and the
+  product version as written. A pre-release keeps its three numbers and is
+  marked as a pre-release, so `1.0.0-rc.1` is 1.0.0.0 with that flag set,
+  and build metadata after a `+` is left out of the numbers. A version with
+  a number above 65,535 stops the build with a message that says so. There
+  is no `CompanyName`. Microsoft's documentation of the resource calls that
+  field required, but Windows runs a program without it and shows it only
+  where it is set; no company publishes the game, and `LegalCopyright` names
+  whose it is. The fields `Comments`, `LegalTrademarks`, `PrivateBuild` and
+  `SpecialBuild` have nothing to say.
+
+No resource compiler runs. `build/windows_resources.rs` writes the object
+itself, in the form that Microsoft's resource converter, `cvtres`, gives it:
+a COFF object whose sections `.rsrc$01` and `.rsrc$02` hold the resources'
+directory and their data. Microsoft's linker merges those into the
+executable's `.rsrc` section, and GNU ld's default linker script does the
+same. The alternatives were Microsoft's `rc.exe`, which the Windows SDK puts
+on `PATH` only in a developer prompt, MinGW-w64's `windres`, or a crate that
+finds and runs one of them, such as `embed-resource` or `winresource`. Each
+needs a tool found on each machine that builds the game, and a crate adds a
+dependency with its notices. Written directly, the object needs neither, is
+the same bytes wherever it is built, carries no timestamp, and names no path:
+it holds the icon's bytes, not its file name. `tests/windows_resources.rs`
+reads the object back on every host, and
+[docs/TESTING.md](TESTING.md#icon-tests) says how it was compared with what
+those tools make.
+
+### The C runtime
+
+A program built for an `*-windows-msvc` target uses Microsoft's C runtime,
+which Rust links dynamically unless told otherwise. The executable then needs
+`VCRUNTIME140.dll`, which comes with Visual Studio's redistributable package
+and not with Windows, besides the Universal C Runtime, which every Windows
+from 10 on has. A player who never installed that package would be told that
+the DLL was not found, and get no game. So `scripts/build_native.py` links
+the runtime into the executable for such a target, with
+`-Ctarget-feature=+crt-static`. Cargo ignores `rustflags` from a
+configuration file once the script has set its own (see
+[Paths of the build machine](#paths-of-the-build-machine)), so the script
+adds this one itself. It takes the target from `--target`, from
+`CARGO_BUILD_TARGET` or, failing both, from the host, and it refuses to build
+for an MSVC target and another at once, since the flag would reach both. A
+plain `cargo build --release` on Windows still links the runtime dynamically.
+
+Microsoft advises against linking the runtime into a program, because the
+runtime's fixes then reach the program only when it is built again; a
+download of the game is built again for each release. The one crate that
+compiles C code for Windows, `blake3`, does it through the `cc` crate, which
+compiles for the linked-in runtime when the flag is set, as every object in
+the executable has to.
+
+The runtime that is linked in is Microsoft's code, under Microsoft's license
+terms for its build tools, and those set conditions for a program that
+carries it: part 6 of `THIRD-PARTY-NOTICES.txt` says what they are. They were
+read on 2026-12-04, in the terms of Visual Studio 2026, which GitHub's
+`windows-2025` runner has; read them again when the runner that builds the
+Windows download moves to another Visual Studio, and correct part 6 if they
+have changed.
+
+A build for `x86_64-pc-windows-gnu`, made with MinGW-w64's tools rather than
+Microsoft's, links MinGW-w64's runtime instead, and the script adds no flag
+for it. One built on 2026-12-04, on a macOS host with Homebrew's MinGW-w64,
+needed no DLL that Windows lacks: its C runtime was the Universal C Runtime,
+which that MinGW-w64 builds against, and nothing of GCC's or MinGW-w64's own
+was left to a DLL of theirs. No package is built for that target, and
+part 6 does not speak of it (see
+[What the file does not cover](#what-the-file-does-not-cover)).
+
+### What has been seen, and what has not
+
+Built with Microsoft's tools on GitHub's `windows-2025` runner on
+2026-12-04, before the attribute and the flag were added, the executable
+imported `VCRUNTIME140.dll` and six of the Universal C Runtime's DLLs, and
+its header named the console subsystem: what this section changes, seen
+where the Windows release is built. The path check found nothing of the
+runner in it.
+
+A build for `x86_64-pc-windows-gnu` with all of it in, made on 2026-12-04
+on a macOS host, was run the same day in the Windows 11 virtual machine
+described under [Icons](#icons). Started from Explorer, it opened its
+window and reached Home, and no console came with it: its process had no
+child process, where `cmd.exe` started the same way had a `conhost.exe`,
+and no console window appeared. Explorer showed its icon, and the Details
+tab the version information above. What a terminal showed of it is under
+[No console window](#no-console-window).
+
+No build with all of this in it has yet been made with Microsoft's tools.
+The first, on that runner, is the first to show that Microsoft's linker
+takes the resources as GNU ld does and links the runtime in. What it should
+then show is on the [release checklist](#release-testing-checklist):
+`dumpbin /dependents` naming no `VCRUNTIME140.dll`, `dumpbin /headers`
+naming the Windows GUI subsystem, the Details tab giving the tag's version
+as the product version, and the path check passing on an executable that
+now holds Microsoft's runtime as well.
+
 ## Icons
 
 The icon is drawn once, in `icons/go-together.svg`, and
 `tools/render_icons.py` renders every file a platform wants from it;
 [`icons/README.md`](../icons/README.md) lists them and says how they are
-checked. Two are in use, and three wait for packaging that does not exist
+checked. Three are in use, and two wait for packaging that does not exist
 yet.
 
 **In use: the browser page.** `index.html` names `web/favicon.ico`, which
@@ -701,9 +887,13 @@ title bar showed the 32-pixel image and the taskbar the 64-pixel one on six
 runs of six. The Alt-Tab list was not looked at. That machine is a slow
 one, on an Arm host and running the x86-64 build under emulation, and there
 the taskbar had shown Windows' default icon on four runs of eight before
-the game learned to set its icon a second and a third time. The reading that fits is that the taskbar asks a window
-for its icon once, gives up on one that is slow to answer, and falls back
-to the icon of the executable, which has none yet; `app::window`'s
+the game learned to set its icon a second and a third time. The reading
+that fits is that the taskbar asks a window for its icon once and gives up
+on one that is slow to answer. What it shows then is Windows' default icon,
+not the executable's: on 2026-12-04, with the icon stored in the executable
+as well, a trial build that set it only once showed the default on five
+runs of six while that machine was slowed far below its usual pace, and
+the game's icon on every run once it was not. `app::window`'s
 documentation has the account.
 Under X11 it is one 64-pixel image that each panel and switcher scales: on
 2026-12-01, under Xvfb in an Ubuntu 24.04 container, the game's window
@@ -712,15 +902,17 @@ image's, read back with `xprop`. No desktop's panel was looked at. A
 Mac and a Wayland desktop take a window's icon from elsewhere, below, and
 show none of the game's until the packaging there is done.
 
+**In use: the Windows executable.** The icon stored in the `.exe` as a
+resource, which is not the window's icon, is the one Explorer shows for the
+file and for a shortcut to it. The build stores `icons/go-together.ico`
+there, all eight of its images, from which Windows picks the one for the
+size it draws (see [The Windows executable](#the-windows-executable)). Both
+were seen on 2026-12-04, in the virtual machine above. The Start menu and a
+button pinned to the taskbar, which show a shortcut's icon, were not looked
+at.
+
 **Ready, not yet used:**
 
-- **`icons/go-together.ico`, for the Windows executable.** Explorer, the
-  Start menu, a shortcut and a pinned taskbar button show the icon stored
-  in the `.exe` as a resource, which is not the window's icon: until one is
-  stored, they show Windows' own default. Storing it is a step for the
-  packaging work to choose, either a resource compiled in when the game is
-  built for Windows or a tool that writes it into the finished file, and
-  that step comes before signing.
 - **`icons/go-together.icns`, for the macOS application bundle.** Copy it
   to `Contents/Resources/` and name it in `Info.plist` as
   `CFBundleIconFile`. It holds the artwork in a Mac's rounded square;
@@ -1025,9 +1217,14 @@ trusted download channel.
       [Third-party notices](#third-party-notices)).
 - [ ] Each native package starts with `assets/` beside the executable.
 - [ ] Each platform shows the game's icon where it has one to show: the
-      browser tab, the window on Windows and under X11, and, once packaging
-      stores them, the `.exe`, the `.app` and a Linux desktop entry (see
-      [Icons](#icons)).
+      browser tab, the window on Windows and under X11, the `.exe` in
+      Explorer, and, once packaging stores them, the `.app` and a Linux
+      desktop entry (see [Icons](#icons)).
+- [ ] The Windows executable opens no console window when started from
+      Explorer, and the Details tab of its Properties gives the tag's
+      version as its product version. `dumpbin /dependents` on it names no
+      `VCRUNTIME140.dll`, and `dumpbin /headers` names the Windows GUI
+      subsystem (see [The Windows executable](#the-windows-executable)).
 - [ ] Home, Settings, Match, Replay Library, and Replay Viewer work on each OS.
 - [ ] Keyboard and two-controller behavior are tested where supported.
 - [ ] Native settings and Replays survive restart; corrupt data fails safely.

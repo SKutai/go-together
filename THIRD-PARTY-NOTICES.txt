@@ -5,9 +5,10 @@ THIRD-PARTY NOTICES FOR GO TOGETHER
 This file holds the copyright notices and license texts of other people's work
 that a copy of Go Together contains: the Rust crates it is built from, two
 fonts that two of those crates embed, the Rust standard library, code from
-elsewhere inside Bevy's shaders, and, in the Linux build, the protocol
-descriptions that one crate is generated from. Go Together's own license is in
-the file LICENSE and covers none of this.
+elsewhere inside Bevy's shaders, in the Linux build the protocol descriptions
+that one crate is generated from, and in the Windows build the code of
+Microsoft's that its linker adds. Go Together's own license is in the file
+LICENSE and covers none of this.
 
 One file serves every build: the browser build and the downloads for macOS,
 Windows and Linux. It lists what any of them contains, so any one build
@@ -23,8 +24,8 @@ changed. Some crates ship no copyright line, and none has been added. For a
 few crates no text of the license could be found that is the crate's own, in
 the crate or in its repository at the commit the crate was published from, and
 for those the rule above could not hold: each is listed with a note above the
-text, saying what is there, what is printed and why. Parts 3, 4 and 5 are
-written by hand, from sources they name.
+text, saying what is there, what is printed and why. Parts 3 to 6 are written
+by hand, from sources they name.
 
 What is collected here is the license and notice files that crates carry, and
 what those files point to. A copyright line kept only in a comment inside a
@@ -52,6 +53,7 @@ Contents
   Part 3. The Rust standard library
   Part 4. Code from elsewhere inside Bevy's shaders
   Part 5. Wayland protocol descriptions from KDE, in the Linux build
+  Part 6. Microsoft's C runtime, in the Windows build
 
 
 ==============================================================================
@@ -9355,3 +9357,33 @@ One description with no tag
 
 fullscreen-shell.xml carries no copyright line and no license tag, and the
 crate holds no statement about it. None has been added.
+
+
+==============================================================================
+PART 6. MICROSOFT'S C RUNTIME, IN THE WINDOWS BUILD
+==============================================================================
+
+The Windows build is made with Microsoft's C++ build tools (MSVC) and the
+Windows Software Development Kit, and Microsoft's linker puts code of
+Microsoft's into the executable: the parts of Microsoft's C runtime that the
+game uses, from the Visual C++ runtime and the Universal C Runtime, which the
+build links into the executable rather than leaving them to runtime libraries
+that a Windows may lack, and the start-up code that every program linked this
+way carries. That code is the work of Microsoft Corporation, and neither Go
+Together's license nor any license in this file covers it.
+
+Microsoft licenses that code with its build tools. Visual Studio's license
+terms let a program built with them carry the code they call "Distributable
+Code", on conditions that travel with the program. Whoever distributes the
+program must require those who distribute it further, and those who use it,
+to agree to terms that protect that code at least as much as Microsoft's own
+license terms do, and may not use Microsoft's trademarks in the program's name
+or in a way that suggests that the program comes from Microsoft or is endorsed
+by Microsoft.
+
+So Microsoft's code in the Windows build is provided under Microsoft's terms,
+not under Go Together's: it is to be used only as part of the game, and
+whoever passes the Windows build on passes this condition and this notice on
+with it. Microsoft publishes the license terms of its build tools at
+https://visualstudio.microsoft.com/license-terms/, and the list of
+Distributable Code that they refer to at https://aka.ms/vs/18/redistribution.

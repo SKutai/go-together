@@ -282,7 +282,7 @@ scheduled CI job at most), and document the exact run command here.
 | `settings/` | JSON fixtures + temporary files | Schemas v1-v6, partial recovery, atomic round trips; `compat`'s tests are where a per-section fallback is pinned, `store`'s where a failing backend is |
 | `replay/` | Pure unit tests, run in both build configurations | Schemas v1-v6, Round 0/rule validation, recording, playback, silent seek, board compaction; `compat`'s guard test pins `tests/fixtures/replays/` to its builders |
 | `replay_library/` | Mock backends + temporary files | Sorting and search, persistence round trips, corrupt-file isolation, browser retention and eviction, quota failure |
-| `tests/` | Integration tests over the public API only, with and without `client` | `headless_match.rs`: a Match driven through `authority`; `headless_replay.rs`: every schema version's literal file under `tests/fixtures/replays/` loaded, validated, inspected, re-serialized byte-for-byte, and played back |
+| `tests/` | Integration tests over the public API only, with and without `client`, and one over the build script | `headless_match.rs`: a Match driven through `authority`; `headless_replay.rs`: every schema version's literal file under `tests/fixtures/replays/` loaded, validated, inspected, re-serialized byte-for-byte, and played back; `windows_resources.rs`: the Windows executable's resources, read back from the object the build script writes (see [Icon tests](#icon-tests)) |
 | `platform/` | The real native adapter under temporary roots, plus the browser catalog codec compiled natively; the mock-backend contract tests sit with the ports' consumers in `replay_library/` and `settings/store.rs` | Catalog cache rebuild and corruption isolation, symlink refusal, per-schema rename, asset resolution, browser record bounds and UUID-keyed deletes |
 | `gameplay/` | Small ECS apps | Countdown gates, Match clock, actions, holds, recording |
 | `ui/` | Helpers + ECS apps | Text editing, layouts, navigation intents, cleanup, Replay visuals, the capture indication's marks and timeline (including a round resolving mid-animation) |
@@ -800,6 +800,27 @@ again when the window's scale factor changes, twice more at the two delays
 of `ICON_REPEATS`, each counted from the first setting and not from the
 start of the run, and never after, not before the host has a window, and
 not at all on a host that takes its icon from elsewhere.
+
+`tests/windows_resources.rs` reads back the object that the build script
+writes for a Windows executable, on every host, since no check of a pull
+request builds for Windows. It compiles `build/windows_resources.rs` itself,
+follows the object's relocations to each resource as a linker would, and
+checks that every image of `icons/go-together.ico` is an icon resource of
+the same bytes, in the file's order; that the group lists each image as the
+file does, under its resource ID; that the version information gives the
+version, the name and the copyright line, with a pre-release flagged and
+its three numbers kept; and that a version the numeric fields cannot hold, a
+machine the writer does not know and a file that is not an `.ico` each stop
+the build. What it cannot say is whether the object is the one the usual
+tools would make. That was compared on 2026-12-04 with LLVM's `llvm-rc` and
+`llvm-cvtres /timestamp:0`, given a resource script naming the same icon and
+version: the objects were the same bytes for x86-64, Arm64 and 32-bit x86,
+and for a pre-release version. MinGW-w64's `windres` wrote the same
+resources in an object of its own form, and GNU ld linked the build
+script's object into executables whose resources
+`llvm-readobj --coff-resources` listed as the same. Microsoft's own `rc.exe`,
+`cvtres` and linker were not run: the first build on a Windows runner is the
+first to.
 
 `scripts/verify_web_build.py` requires the page's icon in a web
 distribution, and after a distribution passes it runs itself on a copy

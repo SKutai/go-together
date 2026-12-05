@@ -1,0 +1,24 @@
+The Windows build is made with Microsoft's C++ build tools (MSVC) and the
+Windows Software Development Kit, and Microsoft's linker puts code of
+Microsoft's into the executable: the parts of Microsoft's C runtime that the
+game uses, from the Visual C++ runtime and the Universal C Runtime, which the
+build links into the executable rather than leaving them to runtime libraries
+that a Windows may lack, and the start-up code that every program linked this
+way carries. That code is the work of Microsoft Corporation, and neither Go
+Together's license nor any license in this file covers it.
+
+Microsoft licenses that code with its build tools. Visual Studio's license
+terms let a program built with them carry the code they call "Distributable
+Code", on conditions that travel with the program. Whoever distributes the
+program must require those who distribute it further, and those who use it,
+to agree to terms that protect that code at least as much as Microsoft's own
+license terms do, and may not use Microsoft's trademarks in the program's name
+or in a way that suggests that the program comes from Microsoft or is endorsed
+by Microsoft.
+
+So Microsoft's code in the Windows build is provided under Microsoft's terms,
+not under Go Together's: it is to be used only as part of the game, and
+whoever passes the Windows build on passes this condition and this notice on
+with it. Microsoft publishes the license terms of its build tools at
+https://visualstudio.microsoft.com/license-terms/, and the list of
+Distributable Code that they refer to at https://aka.ms/vs/18/redistribution.

@@ -250,7 +250,8 @@ compiles only the core - no rendering, windowing, audio, or storage backend.
 | Path | Responsibility | Layer |
 | --- | --- | --- |
 | `src/lib.rs` | Crate root: module map and the `client`-gated `run` entry point | - |
-| `src/main.rs` | Minimal binary entry point; calls `go_together::run()` | - |
+| `src/main.rs` | Minimal binary entry point; calls `go_together::run()`, and keeps a release build for Windows from opening a console window | - |
+| `build/` | The build script: for a Windows target, the executable's icon and version information, written as resources the linker takes | - |
 | `src/rules/` | Board, captures, Gray outcomes, ko, and scoring (`values`, `board`, `scoring`, `resolution`) | Core |
 | `src/opening.rs` | Round 0 rolling selections and simultaneous reveal | Core |
 | `src/match_settings.rs` | Validated optional Match rules | Core |
@@ -274,6 +275,7 @@ compiles only the core - no rendering, windowing, audio, or storage backend.
 | `tests/headless_match.rs` | Integration test driving a Match through the public library API only | - |
 | `tests/headless_replay.rs` | Integration test loading, validating, inspecting, re-serializing, and playing back every Replay schema version through the public library API only | - |
 | `tests/fixtures/replays/` | Literal on-disk Replays, one per schema version plus richer shapes, pinned to the builders that produced them | - |
+| `tests/windows_resources.rs` | Integration test reading back, on every host, the resources the build script writes for Windows | - |
 | `assets/audio/` | Committed original marimba WAV files and provenance | - |
 | `tools/generate_marimba.py` | Deterministic audio generator and `--check` mode | - |
 | `icons/` | The icon: its SVG source, the files rendered from it for each platform, and their origin | - |

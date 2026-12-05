@@ -62,9 +62,10 @@ opening = """
 This file holds the copyright notices and license texts of other people's
 work that a copy of Go Together contains: the Rust crates it is built from,
 two fonts that two of those crates embed, the Rust standard library, code
-from elsewhere inside Bevy's shaders, and, in the Linux build, the protocol
-descriptions that one crate is generated from. Go Together's own license is
-in the file LICENSE and covers none of this.
+from elsewhere inside Bevy's shaders, in the Linux build the protocol
+descriptions that one crate is generated from, and in the Windows build the
+code of Microsoft's that its linker adds. Go Together's own license is in
+the file LICENSE and covers none of this.
 
 One file serves every build: the browser build and the downloads for
 macOS, Windows and Linux. It lists what any of them contains, so any one
@@ -81,7 +82,7 @@ has been added. For a few crates no text of the license could be found
 that is the crate's own, in the crate or in its repository at the commit
 the crate was published from, and for those the rule above could not hold:
 each is listed with a note above the text, saying what is there, what is
-printed and why. Parts 3, 4 and 5 are written by hand, from sources they
+printed and why. Parts 3 to 6 are written by hand, from sources they
 name.
 
 What is collected here is the license and notice files that crates carry,
@@ -1022,6 +1023,17 @@ rests_on = [
     { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/LICENSES/BSD-3-Clause.txt", sha256 = "e11af671c491efac2f94c1d752bea92f4308ca2450c7d11e582e4b48c40e4de1" },
     { crate = "wayland-protocols-plasma 0.3.12", path = "plasma-wayland-protocols/LICENSES/MIT.txt", sha256 = "8f25018489d6fe0dec34a352314c38dc146247b7de65735790f4398a92afa84b" },
 ]
+
+# Written from Microsoft's license terms for Visual Studio 2026 (Enterprise
+# and Professional, "Distributable Code"), read on 2026-12-04, and from the
+# flag that `scripts/build_native.py` gives a build for an `*-windows-msvc`
+# target. No crate's file is behind it, so nothing here stops the script
+# when Microsoft's terms change: docs/DISTRIBUTION.md, "The Windows
+# executable", says when to read them again.
+[[section]]
+title = "Microsoft's C runtime, in the Windows build"
+path = "sections/microsoft-c-runtime.txt"
+sha256 = "2879a3bf655c87b1b13d5a8a18a76d23133e5ac58dd6e6601c1d82658b486bd7"
 
 
 # ---------------------------------------------------------------------------

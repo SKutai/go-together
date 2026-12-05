@@ -21,13 +21,12 @@ with the rest of the project under the repository's
 | `png/go-together-<size>.png` | The full square at 16, 20, 24, 32, 40, 48, 64, 128, 256 and 512 pixels | The window's pixels, the favicon and the `.ico` are made from these; a Linux desktop entry will want them too |
 | `window/go-together-<size>.rgba` | The same pictures up to 128 pixels as raw pixels: four bytes each, red, green, blue and alpha, rows from the top | Compiled into the game, which sets its window's icon from them on Windows and under X11 (`src/platform/window_icon.rs`) |
 | `../web/favicon.ico` | 16, 32 and 48 pixels | The browser page, `index.html` |
-| `go-together.ico` | 16, 20, 24, 32, 40, 48, 64 and 256 pixels | Nothing yet: it is for the Windows executable |
+| `go-together.ico` | 16, 20, 24, 32, 40, 48, 64 and 256 pixels | The Windows executable, which carries every image of it as a resource from the build (`build/main.rs`) |
 | `go-together.icns` | A Mac's shape at 16, 32, 64, 128, 256, 512 and 1024 pixels, from renders of its own that are kept in no other file | Nothing yet: it is for the macOS application bundle |
 | `manifest.json` | The SHA-256 of the SVG and of every rendered file | `tools/render_icons.py --check` |
 
 The [distribution guide](../docs/DISTRIBUTION.md#icons) says what is still
-to do before the `.ico` and the `.icns` are used, and what a Linux package
-needs.
+to do before the `.icns` is used, and what a Linux package needs.
 
 "The full square" means that the artwork reaches all four edges, where a
 Mac's shape stands inside a margin. Its corners are still rounded, by about
