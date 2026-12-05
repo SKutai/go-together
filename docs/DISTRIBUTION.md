@@ -2068,7 +2068,7 @@ and checked against the [release testing checklist](#release-testing-checklist):
 
 - Each archive matched its line in the sums file, and `gh attestation verify`
   passed on each of the five as [Checking a download](#checking-a-download)
-  writes it. It refused the same file when `--source-ref` named
+  writes it. It refused a file it had passed when `--source-ref` named
   `refs/tags/v1.0.0` or `refs/heads/main`, and when `--signer-workflow` named
   `ci.yml`; it found no attestation for a copy with one byte changed, nor for
   the file of the same name that a pull request's run had kept as an artifact.
@@ -2130,14 +2130,14 @@ card. Those items of the checklist stand as they were for the first release.
    and put it back the same day. It is the ruleset `tags: none until a release`,
    and its switch is in the repository's Settings, under Rulesets, as the
    ruleset's *Enforcement status*: Disabled for the push, and Active again after
-   it. The repository's Rules page, which anyone can open, shows the rule and
-   changes nothing. Merge no change to a workflow until the run is done, or the
-   draft release cannot be made, for the reason step 1 of [On a tag](#on-a-tag)
-   gives.
+   it. The list of rulesets that anyone can open, at the repository's address
+   followed by `/rules`, shows the rule and changes nothing. Merge no change to
+   a workflow until the run is done, or the draft release cannot be made, for
+   the reason step 1 of [On a tag](#on-a-tag) gives.
 3. When the run has finished, check the draft against the
    [release testing checklist](#release-testing-checklist), then publish it. The
-   one run there has been, on 2026-12-05, took 20 minutes 28 seconds, which the
-   Windows and macOS builds set (see
+   one tag's run there has been, on 2026-12-05, took 20 minutes 28 seconds,
+   which the Windows and macOS builds set (see
    [The rehearsal of 2026-12-05](#the-rehearsal-of-2026-12-05)).
 
 If a job fails for a reason outside the commit, such as a runner or a network
@@ -2294,7 +2294,7 @@ as the repository's owner, and not from an account with no rights in the
 repository. And what it prints depends on where its output goes. To a terminal
 it prints "Verification succeeded!" and what it held the file to. To a pipe or a
 file it prints nothing when the file passes, so there the exit status is the
-whole answer: 0 for a file that passed, and 1 for each one it refused.
+whole answer: 0 for a file that passed, and 1 each time it refused one.
 
 Neither check says more than that. The sums are only as good as the page they
 were read from, since whoever could replace a release's files could replace its
