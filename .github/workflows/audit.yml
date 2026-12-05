@@ -91,9 +91,9 @@ jobs:
             ~/.cargo/.crates2.json
           key: ${{ runner.os }}-cargo-deny-0.22.2-v1
 
-      # The same version `ci.yml`'s `web` job installs: change both together. If
-      # this fails, the run fails: a scan that did not happen must not look like
-      # one that found nothing.
+      # The same version `ci.yml`'s `web` job and `release.yml` install: change
+      # all three together. If this fails, the run fails: a scan that did not
+      # happen must not look like one that found nothing.
       - name: Install cargo-deny 0.22.2
         run: cargo install cargo-deny --locked --version 0.22.2
 
@@ -136,7 +136,9 @@ jobs:
       # not installed after all, so that a comparison of five does not pass
       # for one of six.
       - name: Install the standard library for every target the game is built for
-        run: rustup target add $(python3 tools/generate_notices.py --print-targets)
+        run: |
+          # shellcheck disable=SC2046 # One argument for each target it prints.
+          rustup target add $(python3 tools/generate_notices.py --print-targets)
 
       - name: Compare the standard library's crates with the notices' list
         run: python3 tools/generate_notices.py --check-std --every-target

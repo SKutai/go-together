@@ -1,0 +1,134 @@
+name: Upload to itch.io
+
+# Pushes a release's four downloads to an itch.io page with butler, into the
+# channels `windows`, `mac`, `linux` and `html5`, each with the release's
+# version. It is a reusable workflow, and nothing in this repository calls it
+# yet. Once it is switched on, the repository runs it only as a job of
+# `release.yml`'s tag run, which that file says how to add once the itch.io
+# page and the environment below exist. docs/DISTRIBUTION.md, "Uploading to
+# itch.io", has the rest.
+#
+# It works from the archives the calling run uploaded, after checking them
+# against the sums the release carries, so what reaches itch.io is what the
+# release holds. A zip is pushed as it is: butler pushes what a zip holds,
+# which for the browser build is `index.html` at the top, as itch.io requires.
+# Any other file butler pushes as that one file, so the Linux tarball, which is
+# what keeps the executable bit, is unpacked first and its folder pushed.
+#
+# The key is the account's butler key, which acts for every game on the account
+# until it is revoked. It is a secret of the environment `itch-io`, which is
+# limited to version tags; it is read in this job only, and set only on the
+# steps that push. The job runs no code from outside GitHub and its runner image
+# but butler itself, fetched as one release and checked against the SHA-256
+# written below, and its one action is GitHub's own, pinned like every action
+# here.
+
+on:
+  workflow_call:
+    inputs:
+      page:
+        description: The itch.io page, as `user/game`.
+        required: true
+        type: string
+      version:
+        description: The version released, without the `v`.
+        required: true
+        type: string
+    # The key is the environment's secret, which the job below reads because
+    # it names the environment; the caller must still pass it by name, and
+    # `required` makes a caller that does not fail rather than push with an
+    # empty key (GitHub's "Reusing workflows", on environment secrets).
+    secrets:
+      BUTLER_API_KEY:
+        required: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  butler:
+    name: Push the downloads to itch.io
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    environment: itch-io
+    env:
+      PAGE: ${{ inputs.page }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Check the page and the version
+        run: |
+          if ! [[ $PAGE =~ ^[A-Za-z0-9_-]+/[A-Za-z0-9_-]+$ ]]; then
+            echo "::error::The page is given as '$PAGE', where butler wants user/game."
+            exit 1
+          fi
+          if ! [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::'$VERSION' is not a version."
+            exit 1
+          fi
+
+      - name: Download the archives and the sums
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: go-together-v${{ inputs.version }}-*
+          path: release
+          merge-multiple: true
+          skip-decompress: true
+
+      - name: Check the archives against the sums
+        working-directory: release
+        run: sha256sum --check --strict "go-together-v$VERSION-SHA256SUMS.txt"
+
+      # butler's publisher gives no checksums or signatures of its own, so this
+      # SHA-256 is the digest GitHub's API reported on 2026-12-04 for the
+      # release's `butler-linux-amd64.zip`: the pin trusts the file as it was
+      # first read, and fails if the file is ever replaced. `release.yml`'s
+      # `butler` job fetches the same file the same way on every pull request,
+      # so change the two together. To move to a newer butler, read the new
+      # file's digest from GitHub's API in the same way.
+      - name: Fetch butler 15.32.0 and check it
+        run: |
+          curl --fail --location --silent --show-error --output "$RUNNER_TEMP/butler.zip" \
+            https://github.com/itchio/butler/releases/download/v15.32.0/butler-linux-amd64.zip
+          echo "5db7b053fc9b578b86ffaf3520a12b952eb95c9225171cc5720dfbc9fe4574b3  $RUNNER_TEMP/butler.zip" \
+            | sha256sum --check --strict
+          unzip -q -d "$RUNNER_TEMP/butler" "$RUNNER_TEMP/butler.zip"
+          butler="$RUNNER_TEMP/butler/linux-amd64/butler"
+          chmod +x "$butler"
+          "$butler" --version
+          echo "BUTLER=$butler" >> "$GITHUB_ENV"
+
+      - name: Unpack the Linux archive
+        run: |
+          mkdir linux
+          tar -xzf "release/go-together-v$VERSION-linux.tar.gz" -C linux
+
+      - name: Push the Windows download
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          "$BUTLER" push "release/go-together-v$VERSION-windows.zip" \
+            "$PAGE:windows" --userversion "$VERSION"
+
+      - name: Push the macOS download
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          "$BUTLER" push "release/go-together-v$VERSION-macos.zip" \
+            "$PAGE:mac" --userversion "$VERSION"
+
+      - name: Push the Linux download
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          "$BUTLER" push linux "$PAGE:linux" --userversion "$VERSION"
+
+      - name: Push the browser download
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          "$BUTLER" push "release/go-together-v$VERSION-html5.zip" \
+            "$PAGE:html5" --userversion "$VERSION"
