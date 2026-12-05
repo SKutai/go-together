@@ -33,10 +33,10 @@ name: Release
 # that built each download.
 #
 # A job's time limit is there only to stop one that hangs. The build jobs
-# usually take ten to twenty minutes, and the macOS one, which builds the game
-# for Apple silicon and for Intel, nearly twenty-five; each is given two hours,
-# since on 2026-12-05 a `windows-2025` runner, of the image the run before had
-# built on in seventeen minutes, was still compiling the game after sixty.
+# usually take under half an hour, the macOS one, which builds the game for
+# Apple silicon and for Intel, the longest. Each is given two hours, since on
+# 2026-12-05 a `windows-2025` runner, of the image the run before had built
+# on in seventeen minutes, was still compiling the game after sixty.
 
 on:
   push:
