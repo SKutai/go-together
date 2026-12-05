@@ -832,23 +832,24 @@ that the version information gives the version, the name and the copyright line,
 with a pre-release flagged and its three numbers kept; and that a version the
 numeric fields cannot hold, a machine the writer does not know and a file that
 is not an `.ico` each stop the build. Reading the object back cannot say whether
-it is laid out as the usual tools lay it out, so the test also compares it byte
-for byte with what LLVM's `llvm-rc` and `llvm-cvtres` make of a resource script
-giving the same resources, for x86-64, Arm64 and 32-bit x86 and for a
-pre-release version. Those objects are kept in
-`tests/fixtures/windows_resources/`, made from the game's icon cut down to two
-images, and its README says how they were made and when to make them again. The
-game's whole icon gave the same bytes as LLVM's tools when it was first
-compared, on 2026-12-04. The cut-down icon, on 2026-12-05, did not:
-`llvm-cvtres` starts the resources' data on an eight-byte boundary of the file,
-which the writer did not, and with the whole icon the data had happened to start
-on one. The writer now does as `llvm-cvtres` does. MinGW-w64's `windres` wrote
-the same resources in an object of its own form, and GNU ld linked the build
-script's object into executables whose resources `llvm-readobj --coff-resources`
-listed as the same. Microsoft's own `rc.exe` and `cvtres` were not run, since
-the build has no use for them. Microsoft's linker first took the object on
-GitHub's `windows-2025` runner on 2026-12-05, and the executable's resource
-section came out at the size of the object's two sections, rounded up to a page;
+it is laid out as the usual tools lay it out, so the test also has the writer
+make the object for a copy of the game's icon cut down to two images, and
+compares that byte for byte with what LLVM's `llvm-rc` and `llvm-cvtres` make of
+a resource script giving the same resources, for x86-64, Arm64 and 32-bit x86
+and for a pre-release version. Those objects are kept in
+`tests/fixtures/windows_resources/`, whose README says how they were made and
+when to make them again. The game's whole icon gave the same bytes as LLVM's
+tools when it was first compared, on 2026-12-04. The cut-down icon, on
+2026-12-05, did not: `llvm-cvtres` starts the resources' data on an eight-byte
+boundary of the file, which the writer did not, and with the whole icon the data
+had happened to start on one. The writer now does as `llvm-cvtres` does.
+MinGW-w64's `windres` wrote the same resources in an object of its own form, and
+GNU ld linked the build script's object into executables whose resources
+`llvm-readobj --coff-resources` listed as the same. Microsoft's own `rc.exe` and
+`cvtres` were not run, since the build has no use for them. Microsoft's linker
+first took the object on GitHub's `windows-2025` runner on 2026-12-05, and the
+executable's resource section came out at the size of the object's two sections,
+rounded up to a page;
 [DISTRIBUTION.md](DISTRIBUTION.md#what-has-been-seen-and-what-has-not) says what
 else that build showed.
 

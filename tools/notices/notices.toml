@@ -1035,7 +1035,7 @@ rests_on = [
 [[section]]
 title = "Microsoft's Visual C++ runtime, in the Windows build"
 path = "sections/microsoft-c-runtime.txt"
-sha256 = "25dea4b3e985ff4a134e73ecbec5495385f9816c0c5a357fdc6c6240da13095a"
+sha256 = "566b6d20c340122cad522cbbd54389824f1caa2521a53b06f63225e7a32800ec"
 
 
 # ---------------------------------------------------------------------------

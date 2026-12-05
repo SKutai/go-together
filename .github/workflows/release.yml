@@ -374,6 +374,42 @@ jobs:
           echo "$image"
           echo "toolchain=$(rustc --version); $image" >> "$GITHUB_OUTPUT"
 
+      # Microsoft's tools link the executable, and what they put into it comes
+      # under the license terms of the Visual Studio and the Windows SDK they
+      # belong to, which change from one version to the next (see "The C
+      # runtime" in docs/DISTRIBUTION.md). The build does not run in a Visual
+      # Studio developer prompt, so rustc finds the tools itself: the linker of
+      # the newest Visual Studio installed, at that installation's default
+      # version of the MSVC tools, and the import libraries of the newest
+      # Windows SDK and Universal C Runtime installed, newest by the names of
+      # their version folders under the roots that the registry's 32-bit view
+      # gives. This step finds them the same way and names them in the log.
+      - name: Show the Visual Studio and Windows SDK the build uses
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -format json | ConvertFrom-Json | Select-Object -First 1
+          if ($vs) {
+            "Visual Studio: $($vs.displayName) $($vs.catalog.productDisplayVersion) (installation version $($vs.installationVersion))"
+            $default = Join-Path $vs.installationPath 'VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt'
+            if (Test-Path $default) { "MSVC tools: $((Get-Content $default -TotalCount 1).Trim())" } else { 'MSVC tools: the installation names no default version.' }
+          } else { 'Visual Studio: vswhere.exe found none.' }
+          $registry = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', 'Registry32')
+          $sdkKey = $registry.OpenSubKey('SOFTWARE\Microsoft\Microsoft SDKs\Windows\v10.0')
+          $sdkRoot = if ($sdkKey) { $sdkKey.GetValue('InstallationFolder') }
+          $sdks = @(if ($sdkRoot) { Get-ChildItem (Join-Path $sdkRoot 'Lib') -Directory -ErrorAction SilentlyContinue | Sort-Object Name })
+          "Windows SDKs installed: $(if ($sdks) { $sdks.Name -join ', ' } else { 'none found' })"
+          $sdk = $sdks | Where-Object { Test-Path (Join-Path $_.FullName 'um\x64\kernel32.lib') } | Select-Object -Last 1
+          "Windows SDK the build links with: $(if ($sdk) { $sdk.Name } else { 'none found' })"
+          $kitsKey = $registry.OpenSubKey('SOFTWARE\Microsoft\Windows Kits\Installed Roots')
+          $kitsRoot = if ($kitsKey) { $kitsKey.GetValue('KitsRoot10') }
+          $ucrt = if ($kitsRoot) { Get-ChildItem (Join-Path $kitsRoot 'Lib') -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '10.*' -and (Test-Path (Join-Path $_.FullName 'ucrt')) } | Sort-Object Name | Select-Object -Last 1 }
+          "Universal C Runtime the build links with: $(if ($ucrt) { $ucrt.Name } else { 'none found' })"
+          foreach ($name in 'VCINSTALLDIR', 'VCToolsVersion', 'WindowsSdkDir', 'WindowsSDKVersion') {
+            $value = [Environment]::GetEnvironmentVariable($name)
+            if ($value) { "$name is set, to $value, and rustc goes by it rather than by what is above." }
+          }
+
       - name: Build the executable
         run: python scripts/build_native.py --target "$TARGET"
 
@@ -383,9 +419,10 @@ jobs:
       # the Universal C Runtime linked in again, and one that lost the
       # `windows_subsystem` attribute would start with a console beside it, so
       # the step fails unless the executable imports the Universal C Runtime
-      # from Windows (the `api-ms-win-crt-*` DLLs), needs no DLL of Visual
-      # Studio's redistributable package (`VCRUNTIME*.dll`, `MSVCP*.dll`), and
-      # names the Windows GUI subsystem.
+      # from Windows (the `api-ms-win-crt-*` DLLs), imports neither the Visual
+      # C++ runtime's DLLs nor the C++ standard library's (`VCRUNTIME*.dll`,
+      # `MSVCP*.dll`), which come with Visual Studio's redistributable package
+      # and not with Windows, and names the Windows GUI subsystem.
       - name: Check the DLLs the executable imports, and its subsystem
         shell: pwsh
         run: |

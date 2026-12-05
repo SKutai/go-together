@@ -329,10 +329,12 @@ and a new case belongs beside them.
 
 A copy of the game contains other people's work: the crates it is built from,
 two fonts that two of those crates embed, the Rust standard library, code from
-elsewhere inside Bevy's shaders, and, in the Linux build, the protocol
-descriptions that one crate is generated from. Their licenses allow all of it to
-be redistributed, and most ask one thing in return: that the copyright notice
-and the license text travel with every copy.
+elsewhere inside Bevy's shaders, in the Linux build the protocol descriptions
+that one crate is generated from, and in the Windows build code of Microsoft's
+that its linker adds. Their licenses allow all of it to be redistributed, and
+most ask one thing in return: that the copyright notice and the license text
+travel with every copy. Microsoft's terms ask more of whoever distributes the
+Windows build than a notice: [The C runtime](#the-c-runtime) says what.
 [`THIRD-PARTY-NOTICES.txt`](../THIRD-PARTY-NOTICES.txt), at the top of the
 repository beside `LICENSE`, is those notices in one text file, and it goes into
 every package: `index.html` has Trunk copy it into `dist/`, where the page links
@@ -581,17 +583,18 @@ new file that should have been read as well.
 - **Microsoft's Visual C++ runtime, in the Windows build.** Microsoft's linker
   adds code of Microsoft's to every program it links: the start-up code always,
   and, in the release build, the parts of the Visual C++ runtime the game uses,
-  which [The C runtime](#the-c-runtime) says why the build links in. The rest of
-  Microsoft's C runtime, the Universal C Runtime, is Windows' own and not in the
-  download. Microsoft licenses that code with Visual Studio, whose license terms
-  let a program carry it on conditions. The part says what the code is, that
-  neither the game's license nor any other in the file covers it, and which of
-  those conditions pass to whoever receives the game, and points to Microsoft's
-  terms; the conditions that fall on whoever distributes the game are under
-  [The C runtime](#the-c-runtime). It was written from the terms of Visual
-  Studio 2026, read on 2026-12-04, and rests on no file of a crate, so nothing
-  stops the script when the terms change: read them again when the Windows
-  runner moves to another Visual Studio.
+  which the build links in for the reasons [The C runtime](#the-c-runtime)
+  gives. The rest of Microsoft's C runtime, the Universal C Runtime, is Windows'
+  own and not in the download. Microsoft licenses that code with Visual Studio,
+  whose license terms let a program carry it on conditions. The part says what
+  the code is, that neither the game's license nor any other in the file covers
+  it, and which of those conditions pass to whoever receives the game, as this
+  guide reads the terms, and points to Microsoft's terms; the conditions that
+  fall on whoever distributes the game are under
+  [The C runtime](#the-c-runtime). It names the terms it was written from,
+  Visual Studio 2026's as read on 2026-12-04, and it rests on no file of a
+  crate, so nothing stops the script when the terms change: read them again when
+  the Windows runner moves to another Visual Studio.
 
 ### What the file does not cover
 
@@ -985,8 +988,23 @@ made, on 2026-12-04 unless a line gives another day:
 
 A build for Windows differs from the others in three ways, each settled as it
 is built: it opens no console window, the executable carries the game's icon
-and version information, and a build made with Microsoft's tools carries the C
-runtime it needs. None of it reaches a build for another target.
+and version information, and it needs no runtime library that Windows lacks,
+since a build made with Microsoft's tools links the Visual C++ runtime in and
+takes the Universal C Runtime from Windows. None of it reaches a build for
+another target.
+
+**It is built for 64-bit x86 Windows 10 and later.** That is what Rust supports
+for its `x86_64-pc-windows-msvc` target: Windows 10 and Windows Server 2016 and
+later, as Rust's
+[platform support](https://doc.rust-lang.org/rustc/platform-support.html) page
+says. Nothing in the executable turns an older Windows away: the subsystem
+version in its header, which Windows reads as the oldest version that may start
+it, is 6.00, Windows Vista's, as Microsoft's linker sets it by default, and the
+game has not been tried on a Windows older than 10. It has been seen only in the
+virtual machine described under [Icons](#icons), on Windows 11 on an Arm
+machine, which runs the x86-64 executable under emulation: Windows 10 is what
+Rust supports, not a version the game has been seen to run on, and no x86-64
+machine has run it.
 
 ### No console window
 
@@ -1100,8 +1118,8 @@ and the Universal C Runtime's functions come from Windows' own `ucrtbase.dll`,
 through the `api-ms-win-crt-*` DLLs that stand for it. Microsoft links its
 Windows App SDK the same way. The owner chose this on 2026-12-05. The Windows
 job of the [release workflow](#the-release-workflow) fails unless the executable
-imports those DLLs and no DLL of Visual Studio's redistributable package, and
-names the Windows GUI subsystem.
+imports those DLLs and neither `VCRUNTIME*.dll`, the Visual C++ runtime's, nor
+`MSVCP*.dll`, the C++ standard library's, and names the Windows GUI subsystem.
 
 Cargo ignores `rustflags` from a configuration file once the script has set its
 own (see [Paths of the build machine](#paths-of-the-build-machine)), so the
@@ -1112,14 +1130,14 @@ plain `cargo build --release` on Windows still links the runtime dynamically.
 
 The choices not taken, each with its reason:
 
-- **The whole runtime linked in**, as the builds were until 2026-12-05. The game
-  starts on any Windows, but the download then carries the Universal C Runtime's
-  code, under the license terms of the Windows SDK, which ask more of whoever
-  distributes the game than Visual Studio's do: an indemnity of Microsoft with
-  no exception for claims based on Microsoft's own code, a copyright notice of
-  the program's own, and that the code not be distributed to run on a platform
-  other than Microsoft's operating system. And that code's fixes would reach
-  players only with a new release of the game.
+- **The whole runtime linked in**, as the builds were until 2026-12-05. The
+  download then carries the Universal C Runtime's code, under the license terms
+  of the Windows SDK, which ask more of whoever distributes the game than Visual
+  Studio's do: an indemnity of Microsoft with no exception for claims based on
+  Microsoft's own code, a copyright notice of the program's own, and that the
+  code not be distributed to run on a platform other than Microsoft's operating
+  system. And that code's fixes would reach players only with a new release of
+  the game.
 - **MinGW-w64's tools**, the `x86_64-pc-windows-gnu` target. The download would
   carry none of Microsoft's code, but the release would be built with another
   toolchain, and would need a notices part for MinGW-w64's runtime, for no
@@ -1155,14 +1173,21 @@ code. The Windows SDK's list of Distributable Code names its import libraries
 beside its static ones, and its terms do not say whether a program linked with
 them distributes them. This guide reads it as not, so that none of the SDK's
 conditions come with the download. That is a reading, and the license text does
-not settle it.
+not settle it. If the reading is wrong, the Windows SDK's conditions come with
+every build made with Microsoft's tools, the one described here included, and
+only a build made with MinGW-w64's tools is free of them; the reasons given
+above against linking the whole runtime in, and against MinGW-w64's tools, lean
+on this reading.
 
-Two of Visual Studio's conditions pass to whoever receives the game, and part 6
-states them: whoever distributes the game must require those who pass it on, and
-those who use it, to agree to terms that protect Microsoft's code at least as
-much as Microsoft's own terms do, and may not use Microsoft's trademarks in the
-game's name or so as to suggest that Microsoft made or endorses it. The others
-fall on whoever distributes the game, and no notice can meet them:
+This guide reads two of Visual Studio's conditions as passing to whoever
+receives the game, and part 6 states them: whoever distributes the game must
+require those who pass it on, and those who use it, to agree to terms that
+protect Microsoft's code at least as much as Microsoft's own terms do, and may
+not use Microsoft's trademarks in the game's name or so as to suggest that
+Microsoft made or endorses it. Part 6 is written to meet the first, by saying
+that Microsoft's code comes to whoever receives the game under Microsoft's terms
+and not the game's; that a notice can meet that condition is a reading too. The
+others fall on whoever distributes the game, and no notice can meet them:
 
 - The terms ask that the program add significant primary functionality to
   Microsoft's code, and forbid putting that code under a license that would
@@ -1178,9 +1203,14 @@ Enterprise 2026, which GitHub's `windows-2025` runner has, with the list of
 Distributable Code they point to. The Windows SDK's were read on 2026-12-05 in
 the text Microsoft publishes on its Learn site, the terms of the Windows SDK for
 Windows 10, with their list; the runner has version 10.0.26100 of the SDK, and
-the copy of the terms that version installs was not read. Read both again when
-the runner that builds the Windows download moves to another Visual Studio or
-Windows SDK, and correct this section and part 6 if they have changed.
+the copy of the terms that version installs was not read. The Windows job of the
+release workflow names the versions its build uses, in its step "Show the Visual
+Studio and Windows SDK the build uses": rustc finds Microsoft's tools itself,
+since the build does not run in a Visual Studio developer prompt, taking the
+linker of the newest Visual Studio installed and the import libraries of the
+newest Windows SDK installed, and the step finds them the same way. Read both
+sets of terms again when those versions change, and correct this section and
+part 6 if the terms have.
 
 A build for `x86_64-pc-windows-gnu`, made with MinGW-w64's tools rather than
 Microsoft's, links MinGW-w64's runtime instead, and the script adds no flag for
@@ -1193,7 +1223,7 @@ it (see [What the file does not cover](#what-the-file-does-not-cover)).
 ### What has been seen, and what has not
 
 Built with Microsoft's tools on GitHub's `windows-2025` runner on 2026-12-04,
-before the attribute and the flag were added, the executable imported
+before the attribute and the flags were added, the executable imported
 `VCRUNTIME140.dll` and six of the Universal C Runtime's DLLs, and its header
 named the console subsystem: what this section changes, seen where the Windows
 release is built. The path check found nothing of the runner in it.
@@ -1222,11 +1252,14 @@ it.
 Nothing on the runner shows what Windows makes of the resources. A later run of
 the workflow that day, 47508881329, built commit 48a9b39 and showed the same,
 and its zip was extracted the same day in the virtual machine above by Windows'
-own zip folder, as Explorer's Extract All does. Started from Explorer, the
-executable reached Home, and no console came with it: its process had no child
-process, and no console window appeared. Explorer showed its icon on the file
-and on a shortcut to it, and the Details tab the version information above. From
-Command Prompt, `2>` kept its log in a file. The
+own zip folder, as Explorer's Extract All does. The zip reached the machine
+without the mark a browser gives a download, so SmartScreen had no part in the
+check, which says nothing of what a player sees on the game's first start (see
+[Native packages](#native-packages)). Started from Explorer, the executable
+reached Home, and no console came with it: its process had no child process, and
+no console window appeared. Explorer showed its icon on the file and on a
+shortcut to it, and the Details tab the version information above. From Command
+Prompt, `2>` kept its log in a file. The
 [release checklist](#release-testing-checklist) has these looked at again for
 each release.
 
@@ -1245,14 +1278,15 @@ imported twenty-seven DLLs: the same twenty-one of Windows' own, and six of the
 Universal C Runtime's `api-ms-win-crt-*` DLLs. It imported no `VCRUNTIME140.dll`
 and named the Windows GUI subsystem, and at 68,598,784 bytes it was 196,608
 bytes smaller than the same code built with the whole runtime linked in. Its
-zip, extracted in the virtual machine in the same way, showed the same as run
-47508881329's: started from Explorer, the executable reached Home with no
-console, Explorer showed its icon on the file and on a shortcut, and the Details
-tab its version information. Windows' peak meter for the game's audio session
-read nothing while the pointer rested on Home, and rose when the pointer moved
-onto Play and again when Play was clicked, the two moments the game plays a
-sound there. No sound was listened to. Under WARP, a Match drew what it had
-drawn with run 47508881329's executable, pixel for pixel.
+zip, extracted in the virtual machine in the same way, and like that one without
+the mark of a download, showed the same as run 47508881329's: started from
+Explorer, the executable reached Home with no console, Explorer showed its icon
+on the file and on a shortcut, and the Details tab its version information.
+Windows' peak meter for the game's audio session read nothing while the pointer
+rested on Home, and rose when the pointer moved onto Play and again when Play
+was clicked, the two moments the game plays a sound there. No sound was listened
+to. Under WARP, a Match drew what it had drawn with run 47508881329's
+executable, pixel for pixel.
 
 ## The Linux archive
 
