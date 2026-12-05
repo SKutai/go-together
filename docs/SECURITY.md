@@ -559,8 +559,15 @@ rather than posting it.
 
 ## Distribution status
 
-No release has been published yet: no download of the game, and no release's
-checksums or attestations. The
+No release has been published yet, and no download of the game. One attestation
+is public all the same. On 2026-12-05 a rehearsal of the first release, tagged
+`v1.0.0-rc.1`, ran the release workflow to its end: it built the four downloads
+and their sums file into a draft pre-release, and attested them, and an
+attestation is public from the moment it is made. That one names the five files
+by their SHA-256, which makes those sums public too; the files are not, since
+the draft has not been published, and they are no release.
+[The rehearsal of 2026-12-05](DISTRIBUTION.md#the-rehearsal-of-2026-12-05) says
+what it made and what was checked. The
 [release workflow](DISTRIBUTION.md#the-release-workflow) is to build every
 download on GitHub's runners from a version tag, check it, and give each file a
 SHA-256 and an attestation of build provenance, in a draft release that a person
