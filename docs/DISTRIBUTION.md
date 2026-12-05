@@ -1071,7 +1071,13 @@ been pushed yet, so the jobs that only a tag runs have not run.
 
 1. Change the version in a pull request, as
    [Versioning and release inputs](#versioning-and-release-inputs) says, and
-   merge it once its required checks and its release jobs have passed.
+   merge it once its required checks and its release jobs have passed. Then
+   run the [advisory scan](SECURITY.md#the-advisory-scan) on `main`, with
+   `audit.yml`'s *Run workflow* button on the Actions tab. It starts from an
+   empty registry, as the tag's run will, where a scan on a machine that
+   already has the crates can miss a version yanked since that machine last
+   read the registry's index. A finding met then is settled before any tag
+   exists.
 2. Tag `main`'s newest commit, and push the tag. `-s` signs the tag with the
    key Git signs your commits with, so that GitHub can show it as verified:
 

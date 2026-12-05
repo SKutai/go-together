@@ -201,6 +201,10 @@ version is already installed; CI's build and a contributor's take it so. The
 release workflow installs it from source on crates.io instead, at the version
 `Cargo.lock` names, which is the version Trunk asks for, and runs Trunk
 offline, so that no download goes unchecked in a build that is published.
+Built both ways from the same sources on 2026-12-04, the browser build came
+out the same apart from the WebAssembly's `producers` section, which records
+the tool's version (the prebuilt one adds its commit), and the integrity hash
+that `index.html` gives for that file.
 
 `cargo-deny`, which makes the two dependency checks described below, is fixed at
 version 0.22.2 in every workflow that runs it. Nothing it produces goes into a
