@@ -1,4 +1,4 @@
-//! Native filesystem, clock, executable-asset, and window adapters.
+//! Native filesystem, clock, and window adapters.
 //!
 //! Everything persistent lives under one application-data root, resolved by
 //! [`app_data_dir`]: `controls.json` for settings, and a `replays` directory
@@ -543,65 +543,6 @@ pub(crate) fn window_platform_config() -> WindowPlatformConfig {
     }
 }
 
-/// Resolves the directory assets load from, plus the technical detail of a
-/// failure to locate the running executable if there was one.
-///
-/// Locating the running executable ([`env::current_exe`]) can fail in
-/// unusual sandboxes or OS states; this used to `panic!` on that failure in
-/// a release build, crashing the whole app before a window ever opened. It
-/// now falls back to [`resolve_asset_root`]'s
-/// executable-relative-path-unavailable behavior (a plain `assets` directory
-/// relative to the current working directory) instead - the same fallback a
-/// debug build already used. Asset loading may still fail later if that
-/// relative path does not exist, but that is an ordinary, already-handled
-/// asset-load failure rather than an unhandled startup crash.
-///
-/// The failure is returned rather than logged here because of *when* this
-/// runs: `AppPlugin::build` evaluates it while assembling `DefaultPlugins`,
-/// before `LogPlugin` has installed a `tracing` subscriber, so a `warn!` at
-/// this point would be discarded. Its caller hands the string to
-/// [`crate::app::startup_log::DeferredStartupWarnings`] instead, which logs
-/// it once a subscriber exists. Both this and
-/// [`crate::settings::load_user_controls`] return `(value, Option<String>)`
-/// for that same reason.
-pub(crate) fn asset_root() -> (String, Option<String>) {
-    let executable = env::current_exe();
-    let warning = executable.as_ref().err().map(|error| {
-        format!("Could not locate the executable for bundled asset resolution: {error}")
-    });
-    let root = resolve_asset_root(
-        executable.ok().as_deref(),
-        Path::new("assets"),
-        cfg!(debug_assertions),
-    )
-    .to_string_lossy()
-    .into_owned();
-    (root, warning)
-}
-
-fn resolve_asset_root(
-    executable: Option<&Path>,
-    working_directory_assets: &Path,
-    allow_development_fallback: bool,
-) -> PathBuf {
-    let adjacent = executable
-        .and_then(Path::parent)
-        .map(|parent| parent.join("assets"));
-    if let Some(path) = &adjacent
-        && path.is_dir()
-    {
-        return canonical_or_owned(path);
-    }
-    if allow_development_fallback && working_directory_assets.is_dir() {
-        return canonical_or_owned(working_directory_assets);
-    }
-    adjacent.unwrap_or_else(|| working_directory_assets.to_path_buf())
-}
-
-fn canonical_or_owned(path: &Path) -> PathBuf {
-    fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
-}
-
 /// The application-data root, per OS: macOS `$HOME/Library/Application
 /// Support/Go Together`, Windows `%APPDATA%\Go Together`, everything else
 /// `$XDG_CONFIG_HOME/go-together` or, failing that,
@@ -740,60 +681,6 @@ mod tests {
                 },
             ],
         }
-    }
-
-    #[test]
-    fn release_asset_resolution_prefers_executable_adjacent_assets() {
-        let root = unique_root("go-together-assets");
-        let executable_dir = root.join("bundle");
-        let adjacent_assets = executable_dir.join("assets");
-        let development_assets = root.join("checkout-assets");
-        fs::create_dir_all(&adjacent_assets).unwrap();
-        fs::create_dir_all(&development_assets).unwrap();
-        let executable = executable_dir.join("go-together");
-
-        assert_eq!(
-            resolve_asset_root(Some(&executable), &development_assets, true),
-            fs::canonicalize(&adjacent_assets).unwrap()
-        );
-
-        fs::remove_dir_all(&adjacent_assets).unwrap();
-        assert_eq!(
-            resolve_asset_root(Some(&executable), &development_assets, false),
-            adjacent_assets
-        );
-        assert_eq!(
-            resolve_asset_root(Some(&executable), &development_assets, true),
-            fs::canonicalize(&development_assets).unwrap()
-        );
-        fs::remove_dir_all(root).unwrap();
-    }
-
-    /// `asset_root` degrades to this - `resolve_asset_root(None, ..)` - when
-    /// `env::current_exe()` fails, in both debug and release builds; it must
-    /// never panic, since asset resolution failing is recoverable (assets
-    /// simply fail to load later) while a startup panic is not.
-    #[test]
-    fn unresolvable_executable_falls_back_to_a_relative_assets_path_without_panicking() {
-        let root = unique_root("go-together-no-executable");
-        let working_directory_assets = root.join("assets");
-
-        assert_eq!(
-            resolve_asset_root(None, &working_directory_assets, false),
-            working_directory_assets
-        );
-        assert_eq!(
-            resolve_asset_root(None, &working_directory_assets, true),
-            working_directory_assets
-        );
-
-        fs::create_dir_all(&working_directory_assets).unwrap();
-        assert_eq!(
-            resolve_asset_root(None, &working_directory_assets, true),
-            fs::canonicalize(&working_directory_assets).unwrap(),
-            "a development fallback that does exist is still preferred over a bare relative path"
-        );
-        fs::remove_dir_all(root).unwrap();
     }
 
     #[cfg(unix)]

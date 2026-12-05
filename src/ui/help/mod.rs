@@ -759,9 +759,9 @@ fn shared_controller_help_page(
              match takes F1 or a pointer. Start goes back on every screen, closing \
              windows like this one first, and on the menu screens so does East - except \
              during a controller binding capture, when East is the input being bound and \
-             Start cancels it. During a match, Start asks before returning to the title \
-             screen; South confirms, Start cancels, and Start or East closes these \
-             instructions there.",
+             Start cancels it. During a match, Start asks before returning Home; South \
+             confirms, Start cancels, and Start or East closes these instructions \
+             there.",
             input(Player::Two, ProfileAction::Select),
             input(Player::One, ProfileAction::Select),
             input(Player::Two, ProfileAction::Restart),
@@ -1029,8 +1029,8 @@ mod tests {
              closing windows like this one first, and on the menu screens so does East \
              - except during a controller binding capture, when East is the input \
              being bound and Start cancels it. During a match, Start asks before \
-             returning to the title screen; South confirms, Start cancels, and Start \
-             or East closes these instructions there."
+             returning Home; South confirms, Start cancels, and Start or East closes \
+             these instructions there."
         ));
 
         // Rebinding a gameplay action onto a menu key must not reword the
@@ -1767,7 +1767,7 @@ mod tests {
                 (24, 11, 12, true),
                 (10, 6, 3, true),
                 (10, 6, 3, true),
-                (27, 14, 12, true),
+                (26, 14, 11, true),
             ],
         ),
     ];

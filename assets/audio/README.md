@@ -5,6 +5,11 @@ for Go Together. They contain no downloaded or third-party samples. The
 generator and generated WAV files are distributed with the rest of the project
 under the repository's [MIT License](../../LICENSE), Copyright (c) 2026 SKutai.
 
+The game does not read this directory while it runs: `src/audio.rs` compiles
+each file into the executable, and into the WebAssembly of the browser build,
+so no build or package carries the directory itself. A build picks up a
+regenerated file by itself.
+
 Regenerate all notes from the repository root:
 
 ```sh

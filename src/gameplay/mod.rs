@@ -519,7 +519,7 @@ impl GameplayPause {
     }
 }
 
-/// Resets to a clean, unstarted match for the title screen.
+/// Resets to a clean, unstarted match for the Home screen.
 ///
 /// The gate is left open because nothing on Home can be triggered by a held
 /// gameplay input. HUD/modal state is reset separately, by `crate::ui::hud`,

@@ -174,28 +174,27 @@
 //! raises it for its two binding captures and its numeric editor, the
 //! Replay Library for its search field and its rename dialog.
 //!
-//! Exits are deliberately wider than rings: every screen below the title
-//! screen steps back with Escape and with a pad's Start button, and the
-//! menu screens also take East - Start is structurally unbindable in the
-//! way Escape is, and East is a gameplay binding during a Match and the
-//! input being bound during a controller capture, so it is the one that
-//! cannot be universal. The Help modal is the one place East closes
-//! something during a Match: the dismissal reads it only while the modal is
-//! already open, when gameplay is blocked for the modal's whole life, and
-//! closing re-arms the input gate until the button is physically released,
-//! so the default Teleport on East cannot fire on the way out either. F1 is
-//! the one fixed key that opens something rather than closing it: the
-//! Help modal, on the two screens that have a button for it, by the
-//! same reservation that makes Escape safe during live play. F11 is the
-//! third reserved key, and the one that changes the window rather than
-//! anything in it: `crate::app::window` reads it on every screen and
-//! switches fullscreen, and nothing here reads it at all
-//! (`crate::input::keyboard` says why none of the three can be bound).
-//! Home itself is the root - there is nowhere back to go, and Escape there
-//! only closes the Help modal. The Settings, Replay Library and Replay
-//! Viewer exits live in those screens' own modules beside the input they
-//! already read; the Match exit lives here because the Match reads no menu
-//! input of its own.
+//! Exits are deliberately wider than rings: every screen below Home steps
+//! back with Escape and with a pad's Start button, and the menu screens
+//! also take East - Start is structurally unbindable in the way Escape is,
+//! and East is a gameplay binding during a Match and the input being bound
+//! during a controller capture, so it is the one that cannot be universal.
+//! The Help modal is the one place East closes something during a Match:
+//! the dismissal reads it only while the modal is already open, when
+//! gameplay is blocked for the modal's whole life, and closing re-arms the
+//! input gate until the button is physically released, so the default
+//! Teleport on East cannot fire on the way out either. F1 is the one fixed
+//! key that opens something rather than closing it: the Help modal, on the
+//! two screens that have a button for it, by the same reservation that
+//! makes Escape safe during live play. F11 is the third reserved key, and
+//! the one that changes the window rather than anything in it:
+//! `crate::app::window` reads it on every screen and switches fullscreen,
+//! and nothing here reads it at all (`crate::input::keyboard` says why none
+//! of the three can be bound). Home itself is the root - there is nowhere
+//! back to go, and Escape there only closes the Help modal. The Settings,
+//! Replay Library and Replay Viewer exits live in those screens' own
+//! modules beside the input they already read; the Match exit lives here
+//! because the Match reads no menu input of its own.
 //!
 //! # The indicator and the screen reader
 //!
@@ -3367,7 +3366,7 @@ mod tests {
     /// the pointer then opens arrives with its ring hidden, and the first
     /// navigation key reveals it - exactly as on any other screen. Without
     /// the ungated drain the modal would open with an outline already drawn
-    /// on Left for a player who had not touched a key since the title screen.
+    /// on Left for a player who had not touched a key since leaving Home.
     #[test]
     fn a_pointer_opened_modal_on_the_match_arrives_with_the_ring_hidden() {
         let (mut app, _entities) = focus_app(4);

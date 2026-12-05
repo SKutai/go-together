@@ -52,10 +52,7 @@ use bevy::prelude::*;
 /// This stays a distinct type, not a hardcoded label, because a genuinely
 /// fatal failure (one the game cannot meaningfully continue past) would
 /// belong here as a second variant rather than as a different mechanism -
-/// there simply isn't one today. The closest candidate,
-/// `platform::native::asset_root` failing to locate the running executable,
-/// was deliberately changed to degrade (fall back to a relative asset path)
-/// rather than become the first fatal diagnostic; see its doc comment.
+/// there simply isn't one today.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Severity {
     Warning,

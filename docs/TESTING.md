@@ -283,11 +283,11 @@ scheduled CI job at most), and document the exact run command here.
 | `replay/` | Pure unit tests, run in both build configurations | Schemas v1-v6, Round 0/rule validation, recording, playback, silent seek, board compaction; `compat`'s guard test pins `tests/fixtures/replays/` to its builders |
 | `replay_library/` | Mock backends + temporary files | Sorting and search, persistence round trips, corrupt-file isolation, browser retention and eviction, quota failure |
 | `tests/` | Integration tests over the public API only, with and without `client` | `headless_match.rs`: a Match driven through `authority`; `headless_replay.rs`: every schema version's literal file under `tests/fixtures/replays/` loaded, validated, inspected, re-serialized byte-for-byte, and played back |
-| `platform/` | The real native adapter under temporary roots, plus the browser catalog codec compiled natively; the mock-backend contract tests sit with the ports' consumers in `replay_library/` and `settings/store.rs` | Catalog cache rebuild and corruption isolation, symlink refusal, per-schema rename, asset resolution, browser record bounds and UUID-keyed deletes |
+| `platform/` | The real native adapter under temporary roots, plus the browser catalog codec compiled natively; the mock-backend contract tests sit with the ports' consumers in `replay_library/` and `settings/store.rs` | Catalog cache rebuild and corruption isolation, symlink refusal, per-schema rename, browser record bounds and UUID-keyed deletes |
 | `gameplay/` | Small ECS apps | Countdown gates, Match clock, actions, holds, recording |
 | `ui/` | Helpers + ECS apps | Text editing, layouts, navigation intents, cleanup, Replay visuals, the capture indication's marks and timeline (including a round resolving mid-animation) |
-| `app/` | Small ECS apps + `capture_log_events` | `DespawnOnExit` cleanup across repeated screen visits, a modal blocking the Match clock the same frame, systems gated to an inactive screen never running, and the startup split: a generic `Diagnostic` for a failed settings load plus its technical detail reaching a real `warn!` from `startup_log`'s `Startup` system |
-| `audio.rs` | Pure + ECS + asset checks | Cue meaning, button transitions, gain safety, WAV format |
+| `app/` | Small ECS apps + `capture_log_events` | `DespawnOnExit` cleanup across repeated screen visits, a modal blocking the Match clock the same frame, systems gated to an inactive screen never running, and the startup split: a generic `Diagnostic` for a failed settings load plus its technical detail reaching a real `warn!` from `startup_log`'s `Startup` system, and an asset server that reads no files |
+| `audio.rs` | Pure + ECS + checks of the compiled-in sounds | Cue meaning, button transitions, gain safety, each sound's WAV format and decoding, every sound ready from `Startup` with no asset server |
 | `architecture.rs` | Reads the crate's own source | Which top-level module may depend on which, which pairs may depend on each other, the directory walks the `ui` negative assertions scan, the printable-ASCII rule for every string literal in production code, and the rule that no file but `presentation.rs` constructs a colour |
 | `contrast.rs` | A table of colour pairings, checked against the real constants | The WCAG AA contrast floor for every colour in `presentation.rs` on each background it is drawn on, the exemptions and their reasons, and - by reading `presentation.rs` - that no colour constant is missing from the table |
 
@@ -648,8 +648,7 @@ Run the same storage contract against an in-memory/mock backend in native tests.
 It should cover successful reads and writes, missing values, invalid serialized
 data, deletion, enumeration, and write failures without needing a browser.
 Native in-module tests (`settings::store` and `platform::native`) additionally
-cover atomic files and adjacent-executable asset resolution with the
-current-working-directory development fallback.
+cover atomic files.
 
 Browser persistence is also a compile-time and behavioral contract: Settings
 persist when same-origin storage is available, and completed Replays retain
@@ -767,28 +766,44 @@ Most audio tests inspect `AudioCueQueue` rather than using speakers. Gameplay
 tests assert semantic cues and Replay tests assert when cues cross the playback
 clock. This makes sound behavior deterministic and headless.
 
-The WAV integrity test reads committed assets and verifies channel count, sample
-width, sample rate, length, clipping headroom, and click-safe endpoints.
+The sounds are compiled into the game, and the tests read them as compiled.
+The WAV integrity test (`generated_wavs_are_mono_pcm_click_free_and_unclipped`)
+verifies each one's channel count, sample width, sample rate, length, clipping
+headroom, and click-safe endpoints.
+`every_sound_decodes_as_playback_decodes_it` decodes each with the decoder
+playback uses, which panics on a file it cannot read, so such a file fails
+there and not at a player's first cue.
+`every_sound_is_ready_from_startup_without_an_asset_server` shows that the game
+holds all twelve from `Startup` on with no asset server at all.
+`app`'s `the_asset_server_reads_no_files` builds the game's own plugin group, in
+its own order, as far as `AssetPlugin`, and shows that its asset server would
+not read a sound from a file if asked, though one is in the checkout;
+`no_asset_files_after_the_asset_plugin_stops_the_program` shows that the empty
+source, added too late to take effect, stops the program rather than leaving
+Bevy reading files.
 `tools/generate_marimba.py --check` independently regenerates all marimba notes
 and the Round 0 duplicate-selection clack in a temporary directory and compares
-bytes without modifying the repository.
+bytes with the committed files without modifying the repository.
 
 ## Icon tests
 
 The icon files are rendered ahead of time and committed, so their tests are
 about the files agreeing with each other, not about drawing.
 
-`tools/render_icons.py --check` holds every rendered file to
-`icons/go-together.svg` by a manifest of checksums, makes again everything
-that is made from a PNG and compares it, and refuses a PNG that carries
-anything but its picture. It cannot render again and compare, as the audio
-check regenerates and compares, because a renderer's output differs between
-machines. So that it cannot quietly stop failing, it ends each run by
-planting ten faults in a copy of the files, each of which it must report:
-a changed source, a missing, an added and a changed file, a line of the
-manifest reworded by hand, and five changes made with the manifest written
-again to hide them. Beside them stand two copies it must pass: the files as
-they are, and the same with a file manager's own dotfile left in a folder.
+`tools/render_icons.py --check` holds `icons/go-together.svg` and every rendered
+file to the checksums a manifest recorded, makes again everything that is made
+from a PNG and compares it, refuses an `.icns` that holds two different images
+of one size, and refuses a PNG that carries anything but its picture. It cannot
+render again and compare, as the audio check regenerates and compares, because a
+renderer's output differs between machines. A manifest written again without
+rendering therefore lets a changed SVG through, and a hand edit to an image held
+in one place only; the script's own documentation lists what it does not hold.
+So that it cannot quietly stop failing, it ends each run by planting ten faults
+in a copy of the files, each of which it must report: a changed source, a
+missing, an added and a changed file, a line of the manifest reworded by hand,
+and five changes made with the manifest written again to hide them. Beside them
+stand two copies it must pass: the files as they are, and the same with a file
+manager's own dotfile left in a folder.
 
 `platform::window_icon`'s tests read the pixels compiled into the game for
 its window's icon: each image is the length its size says and one winit
@@ -1042,10 +1057,11 @@ to find wordings that kept both paragraphs at four lines, and the probe
 then confirmed it. It is a guide, not a substitute: the tests above are
 what say a page fits, and the probe is what measures how much room it
 leaves. In one column `bevy_ui` wraps the page, and breaks a line after a
-hyphen as `textwrap` does by default: at 1040x900 Shared Controller Actions
-wraps `mid-match` and takes 24 lines, where a wrap at spaces alone counts
-25. In two columns the game wraps the page itself, at spaces alone but
-otherwise the same greedy way (`ui::text_metrics::wrap_lines`), at a column's
+hyphen as `textwrap` does by default: at 1040x900 Shared Controller
+Actions breaks `mid-match` after its hyphen, where a wrap at spaces alone
+would carry the whole word to the next line, and takes 24 lines. In two
+columns the game wraps the page itself, at spaces alone but otherwise the
+same greedy way (`ui::text_metrics::wrap_lines`), at a column's
 characters, so `textwrap` at 43 (with `break_on_hyphens=False`) predicts a
 page's lines at the minimum, and `geometry::split_page` says where they
 divide between the columns. The two-column test compares those counts, not
@@ -1755,7 +1771,7 @@ an image twice the size. The game ran with an empty `HOME` and with `TZ=UTC`,
 because a Replay's date is drawn in the machine's time zone.
 
 Enter on Home starts the Match, with Black's cursor on (7,4) and White's on
-(1,4), counting columns and then rows from the bottom-left corner. Each
+(1,4), counting columns and then rows from (0,0) at the bottom-left corner. Each
 line below gives Black's point and then White's:
 
 ```text
@@ -1857,9 +1873,10 @@ subtraction reads what one capture draws, at one size, so it stands beside the
 layout tests and not in place of them: it cannot see a node that is hidden, as
 Home's marimba is, or a size that was not captured.
 
-For a packaged-native smoke test, move the bundle to a directory unrelated to
-the checkout, start it from another working directory, and confirm it loads the
-adjacent `assets/`. On the machine that built it,
+For a packaged-native smoke test, move the executable alone to an empty
+directory unrelated to the checkout, start it from another working directory,
+and confirm that it reaches Home and plays its sounds, which are compiled into
+it. On the machine that built it,
 `python3 scripts/machine_paths.py check <bundle or archive>` should also pass:
 what is published holds no path of that machine and no name of its user (see
 [Checking what is published](DISTRIBUTION.md#checking-what-is-published)).
@@ -1884,7 +1901,7 @@ For the web build:
 6. complete four short Matches and confirm only the newest three Replays remain;
 7. repeat with storage blocked/private and confirm play continues with visible
    failure handling; and
-8. serve an extracted `dist/` and confirm all JavaScript, WebAssembly, shell, and
-   audio requests are relative and same-origin.
+8. serve an extracted `dist/` and confirm all JavaScript, WebAssembly, and shell
+   requests are relative and same-origin, and that no sound file is requested.
 
 There is no service worker to unregister or offline cache to clear.

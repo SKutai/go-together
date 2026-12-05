@@ -508,12 +508,11 @@ Four ownership lifetimes exist:
   and respawned with the rest of the screen on every dirty rebuild. A new
   Library dialog should follow that respawn path, not the toggle pattern.
 - **Playback-scoped.** One-shot audio entities (`AudioPlayer` plus
-  `PlaybackSettings::DESPAWN`, tagged `PlayingAudio`) are spawned by
-  `play_queued_cues` in `PostUpdate` with no screen tag, and despawn
-  themselves when the sample ends - or, if the asset failed to load, through
-  `cleanup_failed_audio`. They deliberately outlive a screen change, which is
-  what lets a button's click cue still be heard when that same activation
-  navigates away and despawns the button.
+  `PlaybackSettings::DESPAWN`) are spawned by `play_queued_cues` in `PostUpdate`
+  with no screen tag, and despawn themselves when the sound ends. They
+  deliberately outlive a screen change, which is what lets a button's click cue
+  still be heard when that same activation navigates away and despawns the
+  button.
 
 One case still needs an immediate, non-state-transition despawn:
 [`despawn_screen_entities_now`](../src/app/mod.rs) despawns every entity
@@ -2323,9 +2322,9 @@ state.
 | `input` (`GameAction`, `SemanticInput`, `fusion`) | The device-independent semantic vocabulary and the per-frame fusion that produces it | Its own device submodules + player identity + presentation terms | No |
 | `input::keyboard` | The key allow-list and its bindings to semantic actions | Semantic vocabulary | No |
 | `input::controller` (`bindings`, `assignment`, `analog`, `capture`) | Profiles, device assignment, analog interpretation, rebinding capture | Semantic vocabulary + presentation terms | No |
-| `platform` | Native/browser persistence and asset-location adapters, and what the two hosts do differently about the window, its icon included | Serialized settings and Replays, plus `replay_library`'s catalog vocabulary (the storage-port cycle below) | No |
+| `platform` | Native/browser persistence adapters, and what the two hosts do differently about the window, its icon included | Serialized settings and Replays, plus `replay_library`'s catalog vocabulary (the storage-port cycle below) | No |
 | `settings` (`schema`, `compat`, `config`, `store`) | The persisted settings wire format, the migrating loaders over it, the live preference resources, and the storage backend | Input types + `match_settings` + platform adapter | No |
-| `audio` | Cue mapping, asset handles, playback | Preferences + `cue` | No |
+| `audio` | Cue mapping, the sounds compiled into the game, playback | Preferences + `cue` | No |
 | `gameplay` | Wraps one `authority::MatchState` in a Bevy resource; orchestration | Authority, input, Replay, audio intents | No |
 | `ui` | Screens, widgets, text, visual state | App/gameplay/data resources | No |
 | `app` | Plugin composition, state, frame order, window | Feature plugins | No |
@@ -2981,10 +2980,8 @@ for why moving the traits does not remove those cycles and what would.
 
 The native adapter keeps `controls.json` and individual Replay files under the
 application-data root. Its replacement writes are atomic. Completed native
-Replays are unlimited until manually deleted. Packaged asset lookup checks
-`assets/` beside the executable first; the current working directory is a
-fallback for `cargo run` and other development workflows, not a packaging
-contract.
+Replays are unlimited until manually deleted. Neither adapter has an asset
+folder to find: on both hosts the game's sounds are compiled in (`audio`).
 
 The browser adapter persists Settings and completed Replays in same-origin
 `localStorage`. It retains exactly the newest three completed Replays. This
@@ -3168,11 +3165,10 @@ nothing would document logging that is not happening;
 `LogPlugin::build` is what calls `tracing::subscriber::set_global_default`,
 so every step that runs before it has `NoSubscriber` installed and any
 `warn!` it makes is dropped - not filtered, not written somewhere quieter.
-Three steps are in that window: `settings::load_user_controls` and
+Two steps are in that window: `settings::load_user_controls` and
 `ReplayLibrary::load_user`, both called by `app::run` before the plugins are
-added, and `platform::asset_root`, evaluated inside `AppPlugin::build` while
-`DefaultPlugins` is being assembled. Each of them therefore *returns* its
-technical detail instead of logging it, `run` collects the lot into
+added. Each of them therefore *returns* its technical detail instead of
+logging it, `run` collects the lot into
 [`DeferredStartupWarnings`](../src/app/startup_log.rs), and the
 `emit_deferred_startup_warnings` system drains it at `Startup`, which - like
 every startup schedule - runs only after every plugin's `build`. Installing a
@@ -3226,16 +3222,21 @@ Two policies this boundary is meant to keep separate:
   accepted edit on any tab is the retry - see
   [Configuration ownership](#configuration-ownership).
 
-**No startup step fails hard.**
-[`platform::native::asset_root`](../src/platform/native.rs) once `panic!`ed in
-a release build if it could not locate the running executable - a crash
-before the window ever opened, for a failure every debug
-build already degraded past gracefully. It takes that same
-fallback (a relative `assets` directory) on every build
-profile, returning a warning for the deferred startup log instead of
-aborting. No other startup step can fail hard either: settings and Replay
-catalog loading degrade to defaults or a warning, never an `Err` the caller
-has to propagate.
+**None of the game's own startup steps fails hard.** Settings and Replay catalog
+loading degrade to defaults or a warning, never an `Err` the caller has to
+propagate. Nor does anything at startup need to know where the executable is:
+the game's sounds are compiled into it, and [`app`](../src/app/mod.rs) gives
+Bevy's asset server an empty source in place of the `assets` folder it would
+otherwise open. That folder could fail hard: Bevy looks for it as the app is
+built, beside the executable unless `BEVY_ASSET_ROOT` or `CARGO_MANIFEST_DIR`
+names another place, and Bevy 0.20 stops the program there if
+`std::env::current_exe` fails. The game's own search for `assets/`, while it had
+one, fell back to a relative path in that case, which kept its own code from
+panicking but not Bevy's. The empty source does stop the program if it is added
+after `AssetPlugin`, too late to take effect, but that is the code's own order,
+which a test holds, and nothing on a player's machine can bring it about. Bevy
+itself still stops the program on what no game runs without: a GPU adapter to
+render with, and a window to open.
 
 [`crate::diagnostics`]: ../src/diagnostics.rs
 [`Diagnostics`]: ../src/diagnostics.rs
@@ -3625,8 +3626,10 @@ artwork changes.
 
 ### Change audio
 
-Keep gameplay and Replay code expressed in `GameCue`/`UiCue`, not asset paths.
+Keep gameplay and Replay code expressed in `GameCue`/`UiCue`, not sounds.
 `GameCue`'s variants live in `src/cue.rs`, because they are persisted in
 Replays; `UiCue` and every cue-to-sound mapping live in `src/audio.rs`.
 Update the mapping there; change synthesis and committed WAV files
-together; run `python3 tools/generate_marimba.py --check`.
+together; run `python3 tools/generate_marimba.py --check`. The WAV files are
+compiled into the game, so a build picks up a changed one by itself, and a
+new one is named in `src/audio.rs` beside the others.

@@ -40,20 +40,20 @@
 //! order. With Preferences numbered above the others that clamp lands on
 //! the tab bar, where a returning player starts anyway; numbered in tab
 //! order it would land on the last volume stop, and the ring is often
-//! already visible on entry (it stays visible from the title screen until
-//! the pointer moves), so the player would see it there and the first Enter
-//! would change a volume. A ring-driven tab switch leaves the memory on the
-//! tab bar, so this is a re-entry matter. A pointer switch is the one other
-//! way a panel can be shown over a stale memory - the ring is hidden then,
-//! but still resolved every frame - and it splits the same way: switching
-//! to a higher band clamps to the tab bar as re-entry does, switching to a
-//! lower one clamps to the new panel's last control, where the next key
-//! reveals the ring. That is a mixed-input case the pointer began, nothing
-//! there is destructive, so the memory is left where the core put it. The
-//! core can move a screen's memory now - the Replay Library moves it with
-//! the cards a change of size carries down the page - but putting it back
-//! on the tab bar on every switch would only undo what the pointer chose,
-//! in a case where no wrong press can follow.
+//! already visible on entry (it stays visible from Home until the pointer
+//! moves), so the player would see it there and the first Enter would
+//! change a volume. A ring-driven tab switch leaves the memory on the tab
+//! bar, so this is a re-entry matter. A pointer switch is the one other way
+//! a panel can be shown over a stale memory - the ring is hidden then, but
+//! still resolved every frame - and it splits the same way: switching to a
+//! higher band clamps to the tab bar as re-entry does, switching to a lower
+//! one clamps to the new panel's last control, where the next key reveals
+//! the ring. That is a mixed-input case the pointer began, nothing there is
+//! destructive, so the memory is left where the core put it. The core can
+//! move a screen's memory now - the Replay Library moves it with the cards
+//! a change of size carries down the page - but putting it back on the tab
+//! bar on every switch would only undo what the pointer chose, in a case
+//! where no wrong press can follow.
 //!
 //! The confirmation seeds on *Cancel*: it is order 0 and Confirm Reset is
 //! order 1, although they are drawn the other way round. With two entries

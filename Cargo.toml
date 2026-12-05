@@ -73,8 +73,10 @@ opt-level = 1
 # `scripts/build-web.sh`, which add rustc's `--remap-path-prefix` so that the
 # result records no path of the machine that built it. Cargo's `trim-paths`
 # setting would do that from this profile, with no script, but it is not
-# stable in the toolchain this project pins: Cargo 1.98 refuses a manifest
-# that sets it. See "Paths of the build machine" in docs/DISTRIBUTION.md.
+# stable yet: the stable Cargo this project builds with refuses a manifest
+# that sets it, as Cargo 1.100.0 did on 2026-12-04, and Cargo's changelog
+# lists its stabilization for Cargo 1.101, due on 2026-12-24. See "Paths of
+# the build machine" in docs/DISTRIBUTION.md.
 [profile.release]
 codegen-units = 1
 lto = "thin"
