@@ -13,10 +13,10 @@ name: Release
 # are the only thing that compiles the game's Windows-only code, and the only
 # place the packaging runs, before a tag exists.
 #
-# On a pushed `vMAJOR.MINOR.PATCH` tag the same jobs run, and then the jobs that
-# only a tag run has: the advisory scan, an attestation of every file, and a
-# draft release holding them. The draft is published by hand, and nothing here
-# ever creates a tag.
+# On a pushed `vMAJOR.MINOR.PATCH` tag the same jobs run, all but the workflow
+# lint and the butler check, and then the jobs that only a tag run has: the
+# advisory scan, an attestation of every file, and a draft release holding
+# them. The draft is published by hand, and nothing here ever creates a tag.
 #
 # Nothing is cached, so every run follows one recipe: the crates `Cargo.lock`
 # names, the actions pinned to commits, Trunk, wasm-bindgen and cargo-deny at
@@ -214,8 +214,9 @@ jobs:
 
   # The scan `audit.yml` runs weekly, run on the tagged commit with a fresh
   # registry. A finding that `deny.toml` does not list stops the release before
-  # anything is attested, since an attestation is permanent and public: settle
-  # it, then tag again.
+  # anything is attested, since an attestation is permanent and public. Delete
+  # the tag, settle the finding on `main`, and tag the same version again, as
+  # docs/DISTRIBUTION.md, "Making a release", says.
   advisories:
     name: Advisory scan of the tagged commit
     needs: plan
