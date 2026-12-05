@@ -1601,12 +1601,16 @@ the Linux archive and the sums file with "zip: not a valid zip file".
 from the run's page, fetches a file as it was uploaded.) Nothing is attested or
 released, and nothing is sent to itch.io: the files stay the run's artifacts,
 which anyone signed in to GitHub can download while they are kept, so one from a
-pull request, a fork's included, is a build to try and never a release. None of
-its jobs is a required check, so a pull request can merge without them, but they
-are the only thing that compiles the game's Windows-only code and the only place
-the packaging runs: read their result before merging a change to the build, its
-scripts or the packaging. A run started from the Actions tab's *Run workflow*
-button, on any branch, does the same.
+pull request, a fork's included, is a build to try and never a release. As those
+files are there for anyone to fetch, the repository's Actions settings require
+approval for all external contributors, as GitHub calls everyone but the
+repository's owner and its members, so that no run on a pull request of theirs
+starts until the owner has read the change and approved the run, at every push.
+None of this workflow's jobs is a required check, so a pull request can merge
+without them, but they are the only thing that compiles the game's Windows-only
+code and the only place the packaging runs: read their result before merging a
+change to the build, its scripts or the packaging. A run started from the
+Actions tab's *Run workflow* button, on any branch, does the same.
 
 Two jobs run only then, for mistakes that would otherwise first show on a tag.
 `actionlint` reads every workflow, the jobs that run only on a tag among them,
@@ -1618,8 +1622,8 @@ pull request learns if that file has gone or changed.
 ### On a tag
 
 Pushing a tag `vMAJOR.MINOR.PATCH`, or one with a pre-release such as
-`v1.0.0-rc.1`, runs the same jobs from the tagged commit, and then the ones
-only a tag has:
+`v1.0.0-rc.1`, runs every job a pull request runs except the two above, from
+the tagged commit, and then the ones only a tag has:
 
 1. Before anything is built, the first job refuses the tag unless its version
    is the one `Cargo.toml` and `Cargo.lock` give, its commit is on `main`, and
@@ -1629,7 +1633,9 @@ only a tag has:
    default branch.
 2. The [advisory scan](SECURITY.md#the-advisory-scan), as `audit.yml` runs it
    every week, on the tagged commit and with an empty registry. A finding that
-   `deny.toml` does not list stops the release; settle it, and tag again.
+   `deny.toml` does not list stops the release before anything is attested, and
+   [Making a release](#making-a-release) says how to tag the same version again
+   once the finding is settled.
 3. The sums job stops the release if any of the four downloads is missing.
 4. An attestation of build provenance, naming each archive and the sums file by
    its SHA-256. It is made only here, once the scan and the sums have passed,
@@ -1677,11 +1683,43 @@ been pushed yet, so the jobs that only a tag runs have not run.
    [release testing checklist](#release-testing-checklist), then publish it.
 
 If a job fails for a reason outside the commit, such as a runner or a network
-fault, re-run it from the run's page. A fault in the commit needs a new commit
-on `main` and a new tag. A pre-release is the way to rehearse all of this:
-`1.0.0-rc.1` is tagged, built, attested and drafted as `1.0.0` would be, and its
-draft and its tag can be deleted afterwards. Its attestations stay, as every
-attestation does.
+fault, re-run it from the run's page. A fault in the commit needs a fix on
+`main`, through a pull request, and a new tag. `git tag` refuses a name that
+already exists, so what becomes of the old one depends on how far its run went:
+
+- If the run stopped before *Attest the downloads* began, at the version check,
+  the advisory scan, a build or the sums, nothing was attested or drafted, and
+  the same version can be tagged again. The repository's rules stop a tag's
+  creation but not its deletion, so delete the tag in your clone and on GitHub:
+
+  ```sh
+  git tag -d vMAJOR.MINOR.PATCH
+  git push origin --delete refs/tags/vMAJOR.MINOR.PATCH
+  ```
+
+  Once any fix has merged, run the advisory scan on `main` again, as step 1
+  says, and tag `main`'s newest commit as step 2 does, lifting the rule again
+  for that push. Another clone that fetched the first tag keeps it until
+  `git tag -d` deletes it there too: `git fetch` leaves it as it is, and
+  `git fetch --tags` refuses the new one as "would clobber existing tag".
+- If *Attest the downloads* began, whether or not it or the draft after it
+  passed, take that version's files as attested for good, and release the fix
+  under a new version: a pull request that moves the version on, to the next
+  patch or the next pre-release, and a tag for that. The draft can be deleted,
+  and the tag too, but that version is never tagged again. Deleting them leaves
+  the attestation, and the same files as the run's artifacts for what is left of
+  their 14 days. GitHub keeps the attestation with the repository's attestations
+  until it is deleted there, from the Actions tab's *Attestations* page, and
+  Sigstore's public transparency log keeps its entry for good. Were the version
+  tagged again, that log would hold two different builds under one tag, and
+  while GitHub keeps both attestations, the files of either would pass the
+  attestation check in [Checking a download](#checking-a-download): its
+  `--source-ref` names the tag, not the commit.
+
+A pre-release is the way to rehearse all of this: `1.0.0-rc.1` is tagged, built,
+attested and drafted as `1.0.0` would be, and its draft and its tag can be
+deleted afterwards. Being attested, that version is not tagged again: the next
+rehearsal is `1.0.0-rc.2`.
 
 ## Uploading to itch.io
 
@@ -1703,8 +1741,11 @@ upload on, once the game's itch.io page exists:
    upload waits until you have checked the draft release, and give it the secret
    `BUTLER_API_KEY`: the API key that `butler login` makes, which the itch.io
    account's API keys page lists with the source `wharf`.
-2. In a pull request, add the job written out at the end of `release.yml`,
-   with the page's address in place of `<user>/<game>`.
+2. In a pull request, add the job written out at the end of `release.yml`, with
+   the page's address in place of `<user>/<game>`, and make the first item of
+   the [release testing checklist](#release-testing-checklist) count the job it
+   adds to a tag's run: a tenth, *Upload to itch.io*, which waits for your
+   approval while you check the draft.
 
 Once it is on, a tag's run uploads after it has made the draft release, and
 only for a version without a pre-release, so that a rehearsal never reaches
@@ -1803,8 +1844,13 @@ other bytes, and neither check applies to it.
 Before publishing a draft release:
 
 - [ ] The tag is `v` followed by the version in `Cargo.toml`, on `main`'s newest
-      commit, and every job of the release workflow's run for it passed. The
-      draft's notes link that run.
+      commit, and the release workflow's run for it passed all nine jobs a tag
+      runs: *Version*, *Advisory scan of the tagged commit*, *Browser download*,
+      *Windows download*, *macOS download*, *Linux download*, *SHA-256 sums*,
+      *Attest the downloads* and *Draft release*. It shows the two that run only
+      for a pull request or by hand, *Workflow lint (actionlint)* and
+      *butler (fetched as the itch.io upload does)*, as skipped. The draft's
+      notes link that run.
 - [ ] Each build's Home screen shows that version in its bottom-left corner.
 - [ ] Both CI jobs pass on the tagged commit: `native` (documentation links,
       formatting, Clippy with warnings denied and tests for both the default and
