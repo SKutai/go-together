@@ -632,7 +632,7 @@ What each system gives back, in the order `memory::restore` asks for it:
 
 | System | Size | Place | Maximised | Fullscreen |
 | --- | --- | --- | --- | --- |
-| macOS | yes | yes | yes, while the window is hidden | yes. Over a maximised window it is entered hidden, and the game shows the window as soon as it is fullscreen: an empty window stood for 3 to 4 frames of a 60-a-second film before Home. Over an ordinary one macOS plays its own animation into fullscreen, once, from the remembered window, and shows the window as it ends, about half a second later: winit offers no way in without it |
+| macOS | yes | yes | yes, while the window is hidden | yes, entered hidden from a maximised window and shown by the game as soon as it is fullscreen: an empty window stood for 3 to 4 frames of a 60-a-second film before Home. Where no maximise is remembered the game maximises the hidden window for itself and asks for that back beneath the fullscreen, so the first time such a fullscreen is left the window goes to the maximised frame and from there to the remembered one, 0.85 s in all. winit offers no way into fullscreen without macOS's own animation, which from a maximised window has nowhere to go |
 | Windows | yes | yes | yes, before the game shows the window, though winit's maximise of a hidden window (`SW_MAXIMIZE`, then `SW_HIDE`) has the maximised window on screen for a moment first | yes, while the window is hidden |
 | Linux, X11 | yes | no | yes, with one change as the window appears: a window manager ignores a maximise asked of a window not yet mapped | yes, likewise, where the game's own F11 entered it |
 | Linux, Wayland | yes | no | yes, asked before the window's first buffer, so in its one appearance | yes, likewise |

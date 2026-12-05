@@ -19,26 +19,42 @@
 //! remembered fullscreen, and last the window is shown. Maximised comes
 //! first so that the window fullscreen is left for is the maximised one.
 //!
-//! On a Mac the wait for a fullscreen over an ordinary window is also a
-//! wait for the system to put the window on screen
-//! (`StateReturn::ShownByTheSystem`). AppKit plays its own animation into
-//! fullscreen from the hidden window's frame and shows the window as the
-//! animation ends, about half a second later where it was measured. A
-//! window the game showed as soon as winit reported fullscreen stood on
-//! screen empty, at its ordinary size and place, for the three frames
-//! before the animation took it; left hidden, nothing is seen before the
-//! animation. Showing it then, as the last step does, is what gives it the
-//! keyboard.
+//! On a Mac a fullscreen is entered from a maximised window, whether a
+//! maximise was remembered or not (`StateReturn::ShownByTheSystem`).
+//! AppKit has a way of its own into fullscreen, an animation from the
+//! window's frame to the screen's, and winit offers no way in without it.
+//! From a maximised window that animation has nowhere to go, since the
+//! maximised frame and the fullscreen one all but coincide. So where a
+//! fullscreen is remembered over an ordinary window, the opening maximises
+//! the hidden window for itself, enters fullscreen from there, and asks
+//! for the maximise back as soon as the window is fullscreen. winit keeps
+//! that request while the window is fullscreen and carries it out as
+//! fullscreen is left, so the first way out of such a fullscreen ends at
+//! the remembered ordinary window. It took two steps where it was tried:
+//! the system's way out, to the maximised frame, in 0.53 s, and the
+//! un-maximise straight after it in 0.32 s (macOS 26, 2026-12-05). The
+//! second step rests on AppKit calling a fullscreen window zoomed, so the
+//! tracker is told of the borrowed maximise and takes it back itself
+//! where it outlives the fullscreen (`super::track`).
 //!
-//! Over a window the opening has just maximised it is the other way about.
-//! The maximised frame and the fullscreen one all but coincide, so there
-//! is nothing for AppKit to animate, and yet it keeps the hidden window off
-//! screen for the same half second, with an empty window of its own over
-//! the whole screen meanwhile. So there the game shows its window as soon
-//! as winit reports fullscreen: in a film of the screen at 60 frames a
+//! Entered from a maximised window, the fullscreen window is shown by the
+//! game as soon as winit reports it. AppKit would keep the hidden window
+//! off screen for half a second more, with an empty window of its own over
+//! the whole screen meanwhile: in a film of the screen at 60 frames a
 //! second the empty window stood for 3 frames before the game's first
 //! picture, against 34 when the showing was left to the system
 //! (2026-12-05).
+//!
+//! Where the maximise does not arrive within [`MAXIMISE_PATIENCE`], the
+//! fullscreen is entered from the ordinary window after all, and the wait
+//! for it is also a wait for the system to put the window on screen.
+//! AppKit then plays its animation from the hidden window's frame and
+//! shows the window as the animation ends, about half a second later
+//! where it was measured. A window the game showed as soon as winit
+//! reported fullscreen stood on screen empty, at its ordinary size and
+//! place, for the three frames before the animation took it; left hidden,
+//! nothing is seen before the animation. Showing it then, as the last step
+//! does, is what gives it the keyboard.
 //!
 //! On Windows a maximise asked of a hidden window is not hidden
 //! throughout. winit maximises such a window with `ShowWindow(SW_MAXIMIZE)`
@@ -136,6 +152,9 @@ enum Step {
         fullscreen: bool,
         asked: Option<(Duration, UVec2)>,
     },
+    /// Take back the maximise the opening made for itself as its way into
+    /// fullscreen, and tell the tracker of it.
+    Unmaximise,
     /// Show the window.
     Show,
     /// Leave the rest to the next frame.
@@ -226,11 +245,16 @@ fn steps_for(
         wanted[1] && hides && fullscreen != StateReturn::AsShown,
     ];
     let after = [wanted[0] && !before[0], wanted[1] && !before[1]];
+    // Where the system has its own way into fullscreen from a hidden
+    // window's frame, the opening goes in from a maximised window, which
+    // leaves that way nowhere to go: one it maximises for itself where
+    // none is remembered, and un-maximises again beneath the fullscreen.
+    let borrows = before[1] && !wanted[0] && fullscreen == StateReturn::ShownByTheSystem;
     let mut steps = VecDeque::new();
     if hides && matches!(plan.placing, Placing::At(_)) {
         steps.push_back(Step::Stand { since: now });
     }
-    if before[0] {
+    if before[0] || borrows {
         steps.push_back(Step::Enter {
             maximised: true,
             fullscreen: false,
@@ -243,6 +267,9 @@ fn steps_for(
             fullscreen: true,
             asked: None,
         });
+    }
+    if borrows {
+        steps.push_back(Step::Unmaximise);
     }
     steps.push_back(Step::Show);
     if after[0] || after[1] {
@@ -388,9 +415,10 @@ pub(crate) fn open_the_remembered_window(
                 let is_fullscreen = reading.as_ref().is_some_and(|reading| reading.fullscreen);
                 // Where the system shows a hidden window itself as its
                 // way into fullscreen ends, that is the arrival: from an
-                // ordinary window, whose frame it animates. Over one the
-                // opening maximised there is nothing to animate, and the
-                // game shows the window as soon as it is fullscreen.
+                // ordinary window, whose frame it animates, which is where
+                // the maximise asked for first did not arrive. Over one
+                // the opening maximised there is nothing to animate, and
+                // the game shows the window as soon as it is fullscreen.
                 let shows_itself = fullscreen
                     && host.fullscreen == StateReturn::ShownByTheSystem
                     && opening.opened.maximised != Asked::Entered
@@ -429,6 +457,14 @@ pub(crate) fn open_the_remembered_window(
                         window.mode = WindowMode::Windowed;
                     }
                 }
+            }
+            Step::Unmaximise => {
+                // Beneath a fullscreen window winit keeps the request and
+                // carries it out as fullscreen is left; of a window that
+                // never went fullscreen it is carried out now.
+                window.set_maximized(false);
+                opening.opened.maximised = Asked::No;
+                opening.opened.borrowed_maximise = true;
             }
             Step::Show => window.visible = true,
             Step::NextFrame => {
@@ -662,11 +698,142 @@ mod tests {
         );
     }
 
-    /// A Mac whose screen has a camera housing keeps a fullscreen window
-    /// below it, so the window never covers the whole screen: the opening
-    /// takes it as fullscreen all the same. And on a Mac the opening then
+    /// On a Mac a fullscreen remembered over an ordinary window goes in
+    /// from a window the opening maximises for itself: the maximise is
+    /// asked for and waited for hidden, then the fullscreen, and when that
+    /// has arrived the game shows the window at once and asks for the
+    /// maximise back in the same frame. Nothing of it is written. Leaving
+    /// the fullscreen then writes the flag alone, whether the system has
+    /// un-maximised the window by then, as it did where it was tried, or
+    /// has left it maximised, in which case the game asks again and still
+    /// writes no maximise.
+    #[test]
+    fn a_macs_fullscreen_goes_in_from_a_window_the_opening_maximised_for_itself() {
+        let saved = r#"{"version":1,"width":1280,"height":800,"maximised":false,"fullscreen":true,"screen":{"width":3420,"height":2214,"scale":2000},"place":{"x":215,"y":153},"state_screen":{"width":3420,"height":2214,"scale":2000,"x":0,"y":0}}"#;
+        let retina = crate::platform::HostScreen {
+            origin: IVec2::ZERO,
+            pixels: UVec2::new(3420, 2214),
+            scale: 2.0,
+        };
+        let hidden = HostWindow {
+            scale: 2.0,
+            shown: Some(false),
+            screen: Some(retina),
+            screens: vec![retina],
+            ..window_at((215, 153), (2560, 1600))
+        };
+        let mac = WindowMemoryHost {
+            fullscreen: StateReturn::ShownByTheSystem,
+            ..host(MAC, StateReturn::BeforeShown)
+        };
+        let zoomed = |shown: &mut HostWindow| {
+            shown.fullscreen = false;
+            shown.maximised = true;
+            shown.place = Some(IVec2::new(0, 33));
+            shown.pixels = UVec2::new(3420, 2148);
+        };
+        let left = RememberedWindow {
+            fullscreen: false,
+            state_screen: None,
+            ..RememberedWindow::from_json(saved).unwrap()
+        };
+
+        for the_system_un_maximises in [true, false] {
+            let kept = Kept::holding(saved);
+            system_shows(Some(hidden.clone()));
+            let mut app = memory_app(mac, &kept);
+            app.update();
+            app.update();
+            let mut asked = window(&mut app);
+            assert_eq!(asked.internal.take_maximize_request(), Some(true));
+            assert_eq!(asked.mode, WindowMode::Windowed, "not fullscreen yet");
+            assert!(!asked.visible);
+
+            system_changes(zoomed);
+            app.update();
+            let mut asked = window(&mut app);
+            assert_eq!(asked.internal.take_maximize_request(), None, "asked once");
+            assert_eq!(
+                asked.mode,
+                WindowMode::BorderlessFullscreen(MonitorSelection::Current)
+            );
+            assert!(!asked.visible);
+
+            // Fullscreen, below the camera housing, and by the system's
+            // word not on screen yet.
+            system_changes(|shown| {
+                shown.maximised = false;
+                shown.fullscreen = true;
+                shown.place = Some(IVec2::new(0, 34));
+                shown.pixels = UVec2::new(3420, 2146);
+            });
+            app.update();
+            let mut asked = window(&mut app);
+            assert!(asked.visible, "shown by the game, at once");
+            assert_eq!(
+                asked.internal.take_maximize_request(),
+                Some(false),
+                "and the maximise asked back beneath the fullscreen"
+            );
+            assert!(is_shown(&app) && armed(&app));
+            system_changes(|shown| shown.shown = Some(true));
+            for _ in 0..20 {
+                wait(&mut app, Duration::from_millis(250));
+                app.update();
+            }
+            assert!(kept.saves.lock().unwrap().is_empty());
+            assert_eq!(window(&mut app).internal.take_maximize_request(), None);
+
+            // The player leaves fullscreen.
+            if the_system_un_maximises {
+                system_changes(|shown| {
+                    shown.fullscreen = false;
+                    shown.place = Some(IVec2::new(215, 153));
+                    shown.pixels = UVec2::new(2560, 1600);
+                });
+            } else {
+                system_changes(zoomed);
+            }
+            for _ in 0..6 {
+                wait(&mut app, Duration::from_millis(250));
+                app.update();
+            }
+            assert_eq!(kept.saved(), [left], "the flag alone");
+            assert_eq!(
+                window(&mut app).internal.take_maximize_request(),
+                None,
+                "nothing asked a second and a half after leaving"
+            );
+            for _ in 0..6 {
+                wait(&mut app, Duration::from_millis(250));
+                app.update();
+            }
+            assert_eq!(
+                window(&mut app).internal.take_maximize_request(),
+                (!the_system_un_maximises).then_some(false),
+                "asked back by the game only where the window was left maximised"
+            );
+            system_changes(|shown| {
+                shown.maximised = false;
+                shown.place = Some(IVec2::new(215, 153));
+                shown.pixels = UVec2::new(2560, 1600);
+            });
+            for _ in 0..12 {
+                wait(&mut app, Duration::from_millis(250));
+                app.update();
+            }
+            assert_eq!(kept.saved(), [left], "and no maximise written either way");
+            assert_eq!(window(&mut app).internal.take_maximize_request(), None);
+        }
+    }
+
+    /// Where the maximise the opening asks for on a Mac never arrives, the
+    /// fullscreen goes in from the ordinary window, by the system's own
+    /// animation. A Mac whose screen has a camera housing keeps a
+    /// fullscreen window below it, so the window never covers the whole
+    /// screen: the opening takes it as fullscreen all the same, and then
     /// waits for the system to put the window on screen, which it does as
-    /// its own animation ends, and shows nothing itself before that. The
+    /// its animation ends, and shows nothing itself before that. The
     /// control is a host where the game shows the window: the same readings
     /// there show it as soon as it is fullscreen.
     #[test]
@@ -694,9 +861,15 @@ mod tests {
         let mut app = memory_app(mac, &kept);
         app.update();
         app.update();
+        let mut asked = window(&mut app);
+        assert_eq!(asked.internal.take_maximize_request(), Some(true));
+        assert_eq!(asked.mode, WindowMode::Windowed, "the maximise first");
+        wait(&mut app, MAXIMISE_PATIENCE);
+        app.update();
         assert_eq!(
             window(&mut app).mode,
-            WindowMode::BorderlessFullscreen(MonitorSelection::Current)
+            WindowMode::BorderlessFullscreen(MonitorSelection::Current),
+            "and the fullscreen without it"
         );
         system_changes(|shown| shown.fullscreen = true);
         app.update();
@@ -715,7 +888,13 @@ mod tests {
         );
         system_changes(|shown| shown.shown = Some(true));
         app.update();
-        assert!(window(&mut app).visible);
+        let mut asked = window(&mut app);
+        assert!(asked.visible);
+        assert_eq!(
+            asked.internal.take_maximize_request(),
+            Some(false),
+            "the maximise is asked back though it never came"
+        );
         assert!(is_shown(&app) && armed(&app));
 
         // The fullscreen is the opening's own; leaving it is the player's.
@@ -1150,6 +1329,39 @@ mod tests {
         assert_eq!(
             steps(HostKind::Unplaced, AsShown, AsShown),
             [Step::Show, enter(true, true)]
+        );
+
+        // A fullscreen the system has its own way into goes in from a
+        // maximised window: the remembered one, or one borrowed for it.
+        let fullscreen_alone = RememberedWindow::from_json(&saved_with(false, true)).unwrap();
+        let alone = |fullscreen| {
+            let plan = fit::plan(&fullscreen_alone, placed, &screens, Some(0));
+            Vec::from(steps_for(&plan, placed, BeforeShown, fullscreen, now))
+        };
+        assert_eq!(
+            alone(StateReturn::ShownByTheSystem),
+            [
+                Step::Stand { since: now },
+                enter(true, false),
+                enter(false, true),
+                Step::Unmaximise,
+                Step::Show
+            ]
+        );
+        assert_eq!(
+            alone(BeforeShown),
+            [Step::Stand { since: now }, enter(false, true), Step::Show],
+            "the control: a host with no such way borrows nothing"
+        );
+        assert_eq!(
+            steps(placed, BeforeShown, StateReturn::ShownByTheSystem),
+            [
+                Step::Stand { since: now },
+                enter(true, false),
+                enter(false, true),
+                Step::Show
+            ],
+            "a remembered maximise is not taken back"
         );
     }
 }

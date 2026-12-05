@@ -109,14 +109,17 @@ pub(crate) enum StateReturn {
     /// ordinary first. On Windows winit's own maximise of a hidden window
     /// has the maximised window on screen for a moment all the same.
     BeforeShown,
-    /// While the window is still hidden, and the system then shows the
-    /// window itself: a Mac's fullscreen over an ordinary window. AppKit
-    /// plays its animation into fullscreen from the hidden window's frame
-    /// and ends it by putting the window on screen, so the game shows
-    /// nothing before that, and waits for [`HostWindow::shown`] before it
-    /// treats the window as shown. Over a window the opening has just
-    /// maximised there is nothing to animate, and the game shows the window
-    /// itself, as [`Self::BeforeShown`] has it.
+    /// While the window is still hidden, by a way of the system's own
+    /// that ends with the system showing the window: a Mac's fullscreen.
+    /// AppKit plays an animation from the hidden window's frame to the
+    /// screen's and ends it by putting the window on screen. So the
+    /// opening enters such a state from a maximised window, where the
+    /// animation has nowhere to go, maximising the window for itself where
+    /// no maximise is remembered, and shows the window itself, as
+    /// [`Self::BeforeShown`] has it. Where that maximise does not arrive
+    /// the state is entered from the ordinary window: the game then shows
+    /// nothing before the system does, and waits for [`HostWindow::shown`]
+    /// before it treats the window as shown.
     ShownByTheSystem,
     /// Once the window is shown, where a hidden window cannot take the
     /// state: it may be seen at its ordinary size for a moment first.
