@@ -34,7 +34,7 @@
 # read a few crates that no single build compiles, and never fewer than are
 # built: docs/SECURITY.md names them, in case the check ever stops on one.
 #
-# These are the browser build and the four native packages that
+# These are the browser build and the four native targets that
 # docs/DISTRIBUTION.md lists, and Windows a second time under the GNU toolchain:
 # the two Windows toolchains do not pull in quite the same crates, and reading
 # both means a package built with either holds nothing unchecked. When the game
