@@ -260,14 +260,15 @@ percent-encoded in a URL, or compressed inside a file format it does not open
 
 The build scripts run the check on what they have just built:
 `scripts/build_native.py` on the executable, `scripts/package_macos.py` on the
-macOS application and its zip, and `scripts/build-web.sh` on every file in
-`dist/`, through `scripts/verify_web_build.py`. That last script then runs the
-scripts themselves on what they must refuse: itself on a copy of the
-distribution with a path planted in it, and this command on a file that names
-this account and on an archive the account owns. So CI's `web` job fails if the
-web build loses the property, if the check stops failing on one of its planted
-cases, or if a script stops failing when the check does. Neither CI job builds a
-native release, and packaging adds files and archives of its own. The
+macOS application and its zip, `scripts/build-linux-release.sh` on the Linux
+archive, in its container, and `scripts/build-web.sh` on every file in `dist/`,
+through `scripts/verify_web_build.py`. That last script then runs the scripts
+themselves on what they must refuse: itself on a copy of the distribution with a
+path planted in it, and this command on a file that names this account and on an
+archive the account owns. So CI's `web` job fails if the web build loses the
+property, if the check stops failing on one of its planted cases, or if a script
+stops failing when the check does. Neither CI job builds a native release, and
+packaging adds files and archives of its own. The
 [release workflow](#the-release-workflow) does both, on every pull request as on
 a tag, and runs this command on every archive it makes, where it was built - on
 its runner, or for the Linux download in its container - which is what the
@@ -761,7 +762,7 @@ the check, as the [release workflow](#the-release-workflow) does on its
 a first run takes as long as two of those: on 2026-12-04, on an Apple M4 that
 was building other things too, about 18 minutes for the arm64 half and 23 for
 the Intel one, from a clean build directory. A run whose two builds were current
-took two minutes.
+took two minutes that day, and 15 seconds on 2026-12-05.
 
 Three things in that layout are choices:
 
@@ -933,8 +934,8 @@ UTC time of day as local. On 2026-12-04 a zip of a signed bundle made by
 the bundle, which then failed `codesign --verify` with "a sealed resource is
 missing or invalid".
 
-**Seen on 2026-12-04**, on macOS 26.6.2 on an Apple M4, with a bundle and a
-zip that the script made:
+**Seen** on macOS 26.6.2 on an Apple M4, with bundles and zips that the script
+made, on 2026-12-04 unless a line gives another day:
 
 - Opened with `open` and through the Finder, the game showed its window,
   titled Go Together, at Home: macOS's accessibility interface listed its
