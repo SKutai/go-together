@@ -1239,6 +1239,21 @@ even with `RUST_LOG` letting wgpu's warnings through. On the board, what did not
 draw is drawn with sprites, and what did with meshes; Home's diamond, two
 sprites on a screen with no meshes, drew.
 
+Built with the Universal C Runtime taken from Windows, as above, by run
+47531854537 of the workflow, from commit 9dd7220 on 2026-12-05, the executable
+imported twenty-seven DLLs: the same twenty-one of Windows' own, and six of the
+Universal C Runtime's `api-ms-win-crt-*` DLLs. It imported no `VCRUNTIME140.dll`
+and named the Windows GUI subsystem, and at 68,598,784 bytes it was 196,608
+bytes smaller than the same code built with the whole runtime linked in. Its
+zip, extracted in the virtual machine in the same way, showed the same as run
+47508881329's: started from Explorer, the executable reached Home with no
+console, Explorer showed its icon on the file and on a shortcut, and the Details
+tab its version information. Windows' peak meter for the game's audio session
+read nothing while the pointer rested on Home, and rose when the pointer moved
+onto Play and again when Play was clicked, the two moments the game plays a
+sound there. No sound was listened to. Under WARP, a Match drew what it had
+drawn with run 47508881329's executable, pixel for pixel.
+
 ## The Linux archive
 
 The Linux download, `go-together-vMAJOR.MINOR.PATCH-linux-x86_64.tar.gz`, is

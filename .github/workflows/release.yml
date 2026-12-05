@@ -401,7 +401,7 @@ jobs:
           $redistributable = @($dlls | Where-Object { $_ -like 'vcruntime*' -or $_ -like 'msvcp*' })
           "$($dlls.Count) DLLs, $($runtime.Count) of them the Universal C Runtime's."
           if ($runtime.Count -eq 0) { throw 'The executable imports none of the api-ms-win-crt-* DLLs: the Universal C Runtime is linked into it.' }
-          if ($redistributable.Count -ne 0) { throw "The executable imports $($redistributable -join ', '), which come with Visual Studio's redistributable package, not with Windows." }
+          if ($redistributable.Count -ne 0) { throw "The executable imports $($redistributable -join ', ') from Visual Studio's redistributable package, which Windows does not include." }
           $headers = & $dumpbin /nologo /headers $executable
           if ($LASTEXITCODE -ne 0) { throw "dumpbin /headers failed with exit code $LASTEXITCODE." }
           $headers | Select-String -Pattern 'subsystem'
