@@ -485,6 +485,16 @@ archives are currently signed, notarized, uploaded, or covered by published
 checksums. See [DISTRIBUTION.md](DISTRIBUTION.md) for the future release process.
 Do not infer authenticity from a filename alone.
 
+The macOS download, once there is one, is signed ad hoc and not notarized. An
+ad-hoc signature names nobody: it holds the hashes of what the application
+bundle contains, so macOS can tell an intact copy from one changed since it
+was made, and it says nothing about who made it. So it is no evidence that a
+copy came from this project, and the first time a player opens a downloaded
+copy, macOS will not open it until they choose Open Anyway in System
+Settings > Privacy & Security. What ties a download to the project is where
+it was downloaded from and the checksum published beside it. See
+[The macOS application](DISTRIBUTION.md#the-macos-application).
+
 A release build is made so that it carries no path of the machine that built
 it - a compiled program otherwise holds its builder's home folder, and so
 their user name, in the source locations a panic reports - and the scripts

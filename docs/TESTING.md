@@ -1853,6 +1853,25 @@ adjacent `assets/`. On the machine that built it,
 what is published holds no path of that machine and no name of its user (see
 [Checking what is published](DISTRIBUTION.md#checking-what-is-published)).
 
+Start the macOS application as a player does, from the Finder or with
+`open "Go Together.app"`, and not by running the executable inside it, which
+skips what the bundle gives: the name in the menu bar, the icon in the Dock,
+and macOS's check of a downloaded copy. `open --arch x86_64` starts the Intel
+half under Rosetta, and `open --env HOME=<folder>` keeps a test's settings
+and Replays out of your own. To meet what a player meets with a downloaded
+copy without publishing one, give a copy of the zip the attribute a browser
+gives a download, and open it in the Finder:
+
+```sh
+xattr -w com.apple.quarantine \
+  "0081;$(printf %x "$(date +%s)");Safari;$(uuidgen)" \
+  go-together-vMAJOR.MINOR.PATCH-macos.zip
+```
+
+[The macOS application](DISTRIBUTION.md#the-macos-application) says what
+that copy should meet, and what a copy whose signature is broken meets
+instead.
+
 For the web build:
 
 1. run `trunk serve` and open its printed local URL;

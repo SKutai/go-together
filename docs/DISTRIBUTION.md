@@ -601,13 +601,13 @@ Expected release targets are:
 
 | Platform | Typical Rust target | Executable |
 | --- | --- | --- |
-| macOS Apple silicon | `aarch64-apple-darwin` | `go-together` |
-| macOS Intel | `x86_64-apple-darwin` | `go-together` |
+| macOS, Apple silicon and Intel | `aarch64-apple-darwin` and `x86_64-apple-darwin`, joined | `Go Together` in `Go Together.app` |
 | Windows 64-bit | `x86_64-pc-windows-msvc` | `go-together.exe` |
 | Linux 64-bit | `x86_64-unknown-linux-gnu` | `go-together` |
 
-Every native package must bundle the complete `assets/` directory **next to the
-executable**:
+Every native package other than the macOS application, which
+[has a section of its own](#the-macos-application), must bundle the complete
+`assets/` directory **next to the executable**:
 
 ```text
 Go Together/
@@ -635,32 +635,29 @@ records no owner. A tar records the name and group of whoever made it, on
 every member, unless it is told not to:
 
 ```sh
-# macOS (bsdtar). --no-mac-metadata also leaves out the `._` members that
-# would carry each file's extended attributes.
-tar --no-mac-metadata --uname '' --gname '' --uid 0 --gid 0 \
-  -czf go-together-vMAJOR.MINOR.PATCH-macos.tar.gz "Go Together"
-
 # Linux (GNU tar)
 tar --owner=0 --group=0 --numeric-owner \
   -czf go-together-vMAJOR.MINOR.PATCH-linux.tar.gz "Go Together"
 ```
+
+The macOS download is a zip that `scripts/package_macos.py` makes and checks
+itself, as [The macOS application](#the-macos-application) describes.
 
 Then check the archive, not only the folder it was made from:
 `python3 scripts/machine_paths.py check go-together-vMAJOR.MINOR.PATCH-*`
 reads into it and fails on an owner's name as it does on a path. See
 [Checking what is published](#checking-what-is-published).
 
-Platform finishing remains future work:
+What each platform's package is, and what remains to do:
 
-- **macOS:** package an `.app` with `icons/go-together.icns` as its icon (see
-  [Icons](#icons)), sign its nested code and bundle with a Developer
-  ID certificate, submit it to Apple notarization, staple the ticket, and test
-  Gatekeeper on a clean machine. Asset resolution looks for `assets/` only in
-  the directory holding the executable (`src/platform/native.rs`), so an `.app`
-  must ship `assets/` inside `Contents/MacOS/` beside the binary rather than
-  under the conventional `Contents/Resources/`, unless that resolution is first
-  taught about bundle layouts. A universal build requires both macOS targets
-  and a tested universal executable.
+- **macOS:** a universal application bundle, `Go Together.app`, in a zip,
+  which `scripts/package_macos.py` makes, signs ad hoc and checks; see
+  [The macOS application](#the-macos-application). It is not notarized, so
+  the first time a player opens a downloaded copy, macOS declines to open it
+  until they choose Open Anyway in System Settings > Privacy & Security.
+  Signing it with a Developer ID and having Apple notarize it would remove
+  that step, and needs an Apple Developer account, which the owner decided
+  against on 2026-11-26.
 - **Windows:** give the executable `icons/go-together.ico` as its icon (see
   [Icons](#icons)), then sign the executable and final installer/archive with an
   Authenticode certificate and timestamp the signature. Test SmartScreen and
@@ -674,12 +671,232 @@ Platform finishing remains future work:
 Do not describe a native package as signed or notarized until the final,
 downloadable bytes have been verified.
 
+### The macOS application
+
+The macOS download is a zip that holds one application bundle,
+`Go Together.app`, which runs on Apple silicon and on Intel Macs. One script
+makes it and checks it, on a Mac with the Xcode command-line tools and Rust's
+standard library for both of the Mac's targets:
+
+```sh
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+python3 scripts/package_macos.py
+```
+
+It builds the release executable twice with `scripts/build_native.py`, once
+for each target, and joins the two with `lipo` into one universal executable,
+of which a Mac runs the half that is its own. Around it, it makes the bundle:
+
+```text
+Go Together.app/
+└── Contents/
+    ├── Info.plist
+    ├── MacOS/
+    │   └── Go Together
+    ├── Resources/
+    │   ├── go-together.icns
+    │   ├── LICENSE
+    │   └── THIRD-PARTY-NOTICES.txt
+    └── _CodeSignature/
+        └── CodeResources
+```
+
+Then it signs the bundle ad hoc and checks the signature, archives it as
+`go-together-vMAJOR.MINOR.PATCH-macos.zip`, extracts that zip again and
+checks the signature of what comes out, and runs
+[the check of what is published](#checking-what-is-published) on the bundle
+and on the zip. It stops at the first step that fails. Both are written to
+the `macos` folder of Cargo's build directory (`target/macos/` unless Cargo is
+told otherwise), or to the folder given with `--output`, replacing what an
+earlier run left there under the same two names. On a GitHub runner, whose
+account is called `runner`, give it `--name-is-a-word`, which it passes on to
+the check. Each half is a release build with link-time optimization, so a
+first run takes as long as two of those: on 2026-12-04, on an Apple M4 that
+was building other things too, about 18 minutes for the arm64 half and 23
+for the Intel one, from a clean build directory. A run whose two builds were
+current took two minutes.
+
+Three things in that layout are choices:
+
+- **`LICENSE` and the notices are inside the bundle**, in
+  `Contents/Resources/`, and nothing lies beside it in the zip. The bundle is
+  what a player keeps: it is the copy they drag to Applications, and a file
+  beside it would stay behind in Downloads. A zip that holds one item is also
+  one that Archive Utility extracts as it is, where several would come out in
+  a folder of their own. A player finds the two files with the Finder's Show
+  Package Contents, in `Contents/Resources/`.
+- **The executable is called `Go Together`**, not `go-together` as Cargo
+  names it. winit makes the application menu and titles its items with the
+  process's name, which is the executable's file name: "About Go Together",
+  "Hide Go Together" and "Quit Go Together", where Cargo's name would give
+  "Quit go-together".
+- **There is no `assets/`.** The game's sounds are to be compiled into the
+  executable, and are not copied into the bundle in the meantime, so until
+  then a bundle made this way plays no sound: the lookup finds no `assets/`
+  beside the executable, in `Contents/MacOS/`, where Apple's layout keeps
+  only code.
+
+**`Info.plist`** is written from `Cargo.toml` and `LICENSE` each time the
+script runs, so that the version and the copyright line are kept in one place
+each, and `plutil -lint` checks it:
+
+| Key | Value | What it is for |
+| --- | --- | --- |
+| `CFBundleIdentifier` | `io.github.skutai.go-together` | Names the application to macOS; the same name the browser build's storage keys begin with |
+| `CFBundleName` | `Go Together` | The name in the menu bar and in the About window |
+| `CFBundleExecutable` | `Go Together` | The executable in `Contents/MacOS/` |
+| `CFBundleIconFile` | `go-together.icns` | The icon in `Contents/Resources/` (see [Icons](#icons)) |
+| `CFBundleShortVersionString` and `CFBundleVersion` | `1.0.0` | The version in `Cargo.toml`, as three numbers |
+| `LSMinimumSystemVersion` | `11.0` | The oldest macOS, below |
+| `NSHighResolutionCapable` | true | Drawing at a Retina display's full resolution |
+| `NSHumanReadableCopyright` | `Copyright (c) 2026 SKutai` | `LICENSE`'s copyright line, which the About window shows |
+| `LSApplicationCategoryType` | `public.app-category.board-games` | The kind of application, from Apple's list of categories |
+| `CFBundlePackageType` | `APPL` | That the bundle is an application |
+| `CFBundleInfoDictionaryVersion` | `6.0` | The version of the file's format, which every bundle states |
+| `CFBundleDevelopmentRegion` | `en` | The language the bundle is written in; it has no translations |
+
+Apple allows digits and periods only in the two version keys: three numbers
+in `CFBundleShortVersionString`, one to three in `CFBundleVersion`. So a
+pre-release such as `1.0.0-rc.1` is written `1.0.0` in both, the version it
+leads to, and the zip's name and the Home screen keep it whole.
+
+Some keys that bundles often carry are left out on purpose:
+`CFBundleDisplayName`, which is for a name that differs from the bundle's or
+is translated; `NSPrincipalClass`, which only `NSApplicationMain` reads, and
+the game never calls it, since winit makes the application object itself; the
+`DT` keys and `BuildMachineOSBuild`, in which Xcode records its SDK and the
+system it ran on, which tell a player nothing and would describe the build
+machine; usage descriptions such as `NSMicrophoneUsageDescription`, the
+reasons macOS shows when an application asks for the microphone, the camera, a
+protected folder and the like, none of which the game asks for; and
+`LSSupportsGameMode`, read from macOS 26 on, which lets Game Mode turn on for
+a game and hold background work back. A board game has little need of Game
+Mode, and it was not tried here.
+
+**The oldest macOS is 11.0.** Both halves are built with
+`MACOSX_DEPLOYMENT_TARGET=11.0`, which the linker records in each as the
+oldest macOS it runs on, and `LSMinimumSystemVersion` says the same, so that
+an older macOS refuses to open the bundle rather than start it and fail. The
+script reads what each half of the universal executable records
+(`vtool -show-build`) and fails if it is not 11.0.
+
+11.0 is the first macOS that runs on Apple silicon, so the arm64 half can
+record nothing older, and it is Rust's own default for that target. The
+Intel half could go lower. Rust's default for `x86_64-apple-darwin` is
+10.12, and of the crates that open the window and draw in it, as
+`Cargo.lock` pinned them on 2026-12-04, winit 0.30.13 states macOS 10.11 or
+later and wgpu-hal 30.0.1 states that its Metal back end's minimum is 10.13.
+It is held at 11.0 all the same, so that one `LSMinimumSystemVersion` is
+true of the whole bundle and only one oldest macOS needs to be borne in
+mind. What that leaves out is the Intel Macs that cannot run macOS 11, every
+one of them made in 2013 or earlier by Apple's list,
+[macOS Big Sur is compatible with these computers](https://support.apple.com/en-us/HT211238).
+Nothing older than macOS 26 has been tried: 11.0 is what the build records
+and states, not a version the game has been seen to run on.
+
+**It is signed ad hoc, as a whole.** An Apple silicon Mac runs no code that
+has no signature, and an ad-hoc signature is one that names nobody: it holds
+the hashes of what it covers and no certificate. The linker gives each arm64
+executable one as it links it, but that one covers the executable alone. A
+bundle's signature also covers its `Info.plist`, which is bound into the
+executable's signature, and every file in `Contents/Resources/`, whose
+hashes are kept in `Contents/_CodeSignature/CodeResources`: change any of
+them afterwards and the bundle no longer verifies. So the script signs the
+bundle once everything is in it (`codesign --force --sign -`) and checks it
+with `codesign --verify --strict --deep`, where `--deep` also checks any
+code nested in the bundle, of which there is none today. It asks for no
+hardened runtime and no entitlements, which notarization and the App Sandbox
+need and the game does not. Call the download signed ad hoc, never signed: it
+carries no one's identity.
+
+On 2026-12-04, on macOS 26.6.2, a bundle laid out as above whose
+executable carried only the linker's signature failed
+`codesign --verify --strict --deep` with "code has no resources but
+signature indicates they must be present". A copy of it with the quarantine
+attribute, extracted by Archive Utility, was refused as damaged, where the
+same bundle signed as a whole was reported as unverified, which the next
+paragraph describes.
+
+**What a player meets.** A browser gives what it downloads the quarantine
+attribute, and Archive Utility, which extracts a zip opened in the Finder,
+gives it to the bundle and to every file in it. macOS checks a quarantined
+application the first time it is opened, and this one, neither notarized
+nor signed with a Developer ID, does not pass. On 2026-12-04, on macOS
+26.6.2, a copy of the zip given that attribute and extracted by Archive
+Utility still verified with `codesign --verify --strict --deep`;
+`spctl --assess -vv --type execute` said "rejected", and
+`syspolicy_check distribution` reported it as signed ad hoc (a warning) and
+as having no notarization ticket (fatal). Opened, it was not started, and a
+dialog said "Go Together.app" Not Opened, that Apple could not verify that
+it is free of malware that may harm the Mac or compromise the player's
+privacy, and offered Done and Move to Trash. That is the message for an
+application nobody vouches for. A copy whose signature no longer matches
+what it holds is called damaged instead, with no way offered to open it.
+While the dialog was open a process for the game was there, started from a
+read-only copy of the bundle in a hidden folder of macOS's own, App
+Translocation, which is how macOS runs a quarantined application that has
+not been moved; no window opened, and Done ended the process and left the
+copy where it was, still quarantined.
+
+From there Apple's guide,
+[Open a Mac app from an unknown developer](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac),
+has the player open System Settings > Privacy & Security and click Open
+Anyway, a button that is there for about an hour after they tried to open
+the application, enter their login password, and then choose Open; macOS
+keeps the application as an exception, and it opens with a double-click
+after that.
+[Safely open apps on your Mac](https://support.apple.com/en-us/102445) gives
+the same steps. That part is Apple's account and was not clicked through
+here.
+
+**The zip** holds the bundle's folders and files, each with its name, its
+permissions (the executable and the folders 755, every other file 644) and
+one time, and nothing else. A zip made by `ditto` with its defaults carries
+each file's extended attributes as `._` members beside the file, or, with
+`--sequesterRsrc`, in a `__MACOSX` folder; extracted by a tool that does not
+know that convention they become files inside the bundle, which its signature
+does not cover. A zip records no owner, so it cannot name the account that
+made it. The time is that of the commit the bundle was built from, or
+`SOURCE_DATE_EPOCH` when it is set, so that two zips of the same bundle are
+the same bytes. The script checks that the zip holds exactly the bundle's
+files, byte for byte and with those permissions, extracts it with `ditto`, and
+checks the signature of the copy.
+
+A zip's own field for a member's time holds a date and a time of day and no
+time zone, so the script fills it in as UTC, and gives every member the same
+moment again in Info-ZIP's extended-timestamp field. Archive Utility and
+`unzip` read that field, so a copy extracted by either shows the commit's
+time in the player's own zone; `ditto` reads only the first and shows the
+UTC time of day as local. On 2026-12-04 a zip of a signed bundle made by
+`ditto` with its defaults, extracted by `unzip`, left ten `._` files inside
+the bundle, which then failed `codesign --verify` with "a sealed resource is
+missing or invalid".
+
+**Seen on 2026-12-04**, on macOS 26.6.2 on an Apple M4, with a bundle and a
+zip that the script made:
+
+- Opened with `open` and through the Finder, the game showed its window,
+  titled Go Together, at Home: macOS's accessibility interface listed its
+  Play, Replays, Settings and Help buttons. The application menu read About
+  Go Together, Hide Go Together and Quit Go Together, Quit Go Together ended
+  it, and the Dock listed it while it ran.
+- Started with `open --env HOME=<folder>`, it looked for its settings and its
+  Replays in that folder's `Library/Application Support/Go Together`, where
+  the bare executable keeps them. A folder put where `controls.json` goes and
+  a file put where `replays/` goes were both reported, the first by its
+  path.
+- It looked for its sounds in `Contents/MacOS/assets/audio/`, logged each one
+  it did not find there, and went on without them.
+- `open --arch x86_64` started the Intel half under Rosetta: the kernel
+  marked the process as translated, Rosetta's runtime was loaded into it,
+  and it reached Home as the arm64 half did.
+
 ## Icons
 
 The icon is drawn once, in `icons/go-together.svg`, and
 `tools/render_icons.py` renders every file a platform wants from it;
 [`icons/README.md`](../icons/README.md) lists them and says how they are
-checked. Two are in use, and three wait for packaging that does not exist
+checked. Three are in use, and two wait for packaging that does not exist
 yet.
 
 **In use: the browser page.** `index.html` names `web/favicon.ico`, which
@@ -709,8 +926,27 @@ Under X11 it is one 64-pixel image that each panel and switcher scales: on
 2026-12-01, under Xvfb in an Ubuntu 24.04 container, the game's window
 carried a 64 by 64 `_NET_WM_ICON` whose pixels were the compiled-in
 image's, read back with `xprop`. No desktop's panel was looked at. A
-Mac and a Wayland desktop take a window's icon from elsewhere, below, and
-show none of the game's until the packaging there is done.
+Mac and a Wayland desktop take a window's icon from elsewhere, below: a Mac
+from the application bundle, and a Wayland desktop from a desktop entry,
+which the game does not have yet.
+
+**In use: the macOS application.** `scripts/package_macos.py` copies
+`icons/go-together.icns` into the bundle's `Contents/Resources/` and names it
+in `Info.plist` as `CFBundleIconFile`, and macOS takes the application's icon
+from there for the Finder and the Dock. The file holds the artwork in a Mac's
+rounded square; `icons/README.md` says what that shape is held to and what it
+is not. On 2026-12-01 `iconutil` read the file back and unpacked all ten of
+its images, and macOS 26.6.2 was asked for the icon of a bare bundle that
+carried it. It did not draw the file's images as they are. At 128 and 512
+points it drew the artwork in its own shape, a tile 87% of the canvas across
+where the file's is 80%, with the three stones whole inside it. At 16 and 32
+points it set the image, smaller, on a pale tile of its own, and did the same
+to a file whose small images kept the large one's proportions. An icon made
+for macOS 26 is a layered file built with Apple's Icon Composer and Xcode,
+which this bundle does not carry; earlier versions of macOS draw an `.icns` as
+it is. On 2026-12-04 the bundle that `scripts/package_macos.py` made was given
+the same treatment: asked for that bundle's icon, macOS drew the artwork in
+its own shape at 512 points and the image on its pale tile at 32.
 
 **Ready, not yet used:**
 
@@ -721,22 +957,6 @@ show none of the game's until the packaging there is done.
   packaging work to choose, either a resource compiled in when the game is
   built for Windows or a tool that writes it into the finished file, and
   that step comes before signing.
-- **`icons/go-together.icns`, for the macOS application bundle.** Copy it
-  to `Contents/Resources/` and name it in `Info.plist` as
-  `CFBundleIconFile`. It holds the artwork in a Mac's rounded square;
-  `icons/README.md` says what that shape is held to and what it is not. On
-  2026-12-01 `iconutil` read the file back and unpacked all ten of its
-  images, and macOS 26.6.2 was asked for the icon of a bare bundle that
-  carried it. It did not draw the file's images as they are. At 128 and 512
-  points it drew the artwork in its own shape, a tile 87% of the canvas
-  across where the file's is 80%, with the three stones whole inside it. At
-  16 and 32 points it set the image, smaller, on a pale tile of its own,
-  and did the same to a file whose small images kept the large one's
-  proportions. An icon made for macOS 26 is a layered file built with
-  Apple's Icon Composer and Xcode, which the packaging work may weigh;
-  earlier versions of macOS draw an `.icns` as it is. It has not been seen
-  in the Finder or the Dock themselves, since nothing here builds the
-  game's bundle.
 - **`icons/png/`, for a Linux desktop entry.** Install
   `go-together-<size>.png` as
   `share/icons/hicolor/<size>x<size>/apps/go-together.png` for each size a
@@ -1006,7 +1226,8 @@ trusted download channel.
       `deny.toml` lists as accepted is something the release ships with. The
       scan runs weekly and on no commit, so a green CI run says nothing about
       it; see [SECURITY.md](SECURITY.md#the-advisory-scan).
-- [ ] Each native executable was built by `scripts/build_native.py`, and
+- [ ] Each native executable was built by `scripts/build_native.py`, the
+      macOS application and its zip by `scripts/package_macos.py`, and
       `dist/` by `scripts/build-web.sh`.
 - [ ] `python3 scripts/machine_paths.py check` passes on every file that will
       be downloaded - each archive, the ones the checksums are made from - and
@@ -1023,11 +1244,12 @@ trusted download channel.
       beside the executable that the file does not cover, such as a runtime
       library, its notice has been added (see
       [Third-party notices](#third-party-notices)).
-- [ ] Each native package starts with `assets/` beside the executable.
+- [ ] Each native package other than the macOS application starts with
+      `assets/` beside the executable.
 - [ ] Each platform shows the game's icon where it has one to show: the
-      browser tab, the window on Windows and under X11, and, once packaging
-      stores them, the `.exe`, the `.app` and a Linux desktop entry (see
-      [Icons](#icons)).
+      browser tab, the window on Windows and under X11, the `.app` in the
+      Finder and the Dock, and, once packaging stores them, the `.exe` and
+      a Linux desktop entry (see [Icons](#icons)).
 - [ ] Home, Settings, Match, Replay Library, and Replay Viewer work on each OS.
 - [ ] Keyboard and two-controller behavior are tested where supported.
 - [ ] Native settings and Replays survive restart; corrupt data fails safely.
@@ -1038,5 +1260,11 @@ trusted download channel.
       interaction-gated audio are tested in Chrome, Firefox, and Safari (see
       [Starting in a browser](#starting-in-a-browser)).
 - [ ] Final native artifacts have the intended permissions and signatures.
+- [ ] The macOS zip, downloaded from where players will get it and opened
+      in the Finder, gives a `Go Together.app` that
+      `codesign --verify --strict --deep` accepts. Opening it is refused as
+      unverified, not as damaged, and it starts after Open Anyway in System
+      Settings > Privacy & Security (see
+      [The macOS application](#the-macos-application)).
 - [ ] SHA-256 checksums were made from the final downloadable bytes.
 - [ ] A clean machine/browser can download, verify, extract, start, and remove the release.
