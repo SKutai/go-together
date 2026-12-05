@@ -606,33 +606,30 @@ Expected release targets are:
 | Windows 64-bit | `x86_64-pc-windows-msvc` | `go-together.exe` |
 | Linux 64-bit | `x86_64-unknown-linux-gnu` | `go-together` |
 
-Every native package must bundle the complete `assets/` directory **next to the
-executable**:
+A native package is the executable and two text files:
 
 ```text
 Go Together/
 ├── go-together[.exe]
 ├── LICENSE
-├── THIRD-PARTY-NOTICES.txt
-└── assets/
-    └── audio/
-        ├── README.md
-        └── *.wav
+└── THIRD-PARTY-NOTICES.txt
 ```
 
-Installed releases resolve this adjacent `assets/` first. A current-working-
-directory fallback exists for development runs, but a package must not depend on
-the directory from which a player launches it.
+The game's sounds are compiled into the executable, as Bevy's own shaders and
+font are, so the executable needs no file of the game's beside it: a player can
+move it anywhere and start it from any directory, and it plays the same. The
+only files of its own that it reads are the settings and Replays it keeps in
+the player's application-data folder; an `assets/` folder put beside it is
+never read.
 
 `LICENSE` and `THIRD-PARTY-NOTICES.txt` are the two files of those names at the
 top of the repository, copied as they are. The second holds the notices of
 everything in the executable that the first does not cover; see
 [Third-party notices](#third-party-notices).
 
-Copy `assets/` into the package folder instead of linking it, and archive the
-folder so that the archive itself names nobody. A zip made with `zip -r`
-records no owner. A tar records the name and group of whoever made it, on
-every member, unless it is told not to:
+Archive the folder so that the archive itself names nobody. A zip made with
+`zip -r` records no owner. A tar records the name and group of whoever made
+it, on every member, unless it is told not to:
 
 ```sh
 # macOS (bsdtar). --no-mac-metadata also leaves out the `._` members that
@@ -655,11 +652,7 @@ Platform finishing remains future work:
 - **macOS:** package an `.app` with `icons/go-together.icns` as its icon (see
   [Icons](#icons)), sign its nested code and bundle with a Developer
   ID certificate, submit it to Apple notarization, staple the ticket, and test
-  Gatekeeper on a clean machine. Asset resolution looks for `assets/` only in
-  the directory holding the executable (`src/platform/native.rs`), so an `.app`
-  must ship `assets/` inside `Contents/MacOS/` beside the binary rather than
-  under the conventional `Contents/Resources/`, unless that resolution is first
-  taught about bundle layouts. A universal build requires both macOS targets
+  Gatekeeper on a clean machine. A universal build requires both macOS targets
   and a tested universal executable.
 - **Windows:** give the executable `icons/go-together.ico` as its icon (see
   [Icons](#icons)), then sign the executable and final installer/archive with an
@@ -776,10 +769,6 @@ go-together-<hash>.js
 go-together-<hash>_bg.wasm
 LICENSE
 THIRD-PARTY-NOTICES.txt
-assets/
-└── audio/
-    ├── README.md
-    └── *.wav
 web/
 ├── favicon.ico
 ├── shell.js
@@ -787,8 +776,13 @@ web/
 ```
 
 All runtime paths are relative so this layout works at itch.io's generated game
-URL. It has no CDN dependency, analytics, PWA manifest, or service worker. For a
-manual archive after verification, a maintainer may run:
+URL. It has no CDN dependency, analytics, PWA manifest, or service worker. The
+game's sounds are compiled into the `.wasm`, so from page load to Home the page
+asks for nothing but the files above: six requests in Chrome and Firefox and
+seven in Safari, which fetches the `.wasm` twice, measured on 2026-12-04. The
+build before made 24 more, for the twelve sounds and for a `.meta` file beside
+each, which does not exist and was answered 404. For a manual archive after
+verification, a maintainer may run:
 
 ```sh
 (cd dist && zip -r ../go-together-vMAJOR.MINOR.PATCH-html5.zip .)
@@ -894,10 +888,20 @@ bytes. A clean build took the same time: 3 min 5 s for the native executable
 and 1 min 45 s for the web distribution, each within 2 s of the build without
 the flags.
 
+Compiling the game's sounds into it grew both builds by about the 462,696
+bytes of its twelve WAV files. Measured on the same host on 2026-12-04, with
+Rust 1.100 and the two scripts, before and after that change: the native
+executable went from 56,120,096 to 56,582,288 bytes (~53.5 to ~54.0 MiB), the
+`.wasm` from 27,373,139 to 27,824,993 bytes (~26.1 to ~26.5 MiB), and the JS
+glue stayed 124,587 bytes. Counting the files' own sizes, a browser now
+fetches about 11 KB less before Home, since the sounds no longer travel as
+files of their own, and makes 24 fewer requests; see
+[HTML5 build for itch.io](#html5-build-for-itchio).
+
 **Native** (`[profile.release]`: `codegen-units = 1`, `lto = "thin"`,
 `opt-level = 3`, `strip = "symbols"`): a release build of the `go-together`
-binary is currently ~53.2 MiB. `opt-level = "z"` was measured on native too and
-rejected: this project is not CPU-bound in a way that would make the
+binary is ~54.0 MiB (2026-12-04). `opt-level = "z"` was measured on native
+too and rejected: this project is not CPU-bound in a way that would make the
 runtime-speed tradeoff worthwhile, and a local desktop install has no
 comparable download-size pressure to a browser player - unlike the WASM case
 below, so the existing settings (already balancing runtime responsiveness,
@@ -1023,7 +1027,8 @@ trusted download channel.
       beside the executable that the file does not cover, such as a runtime
       library, its notice has been added (see
       [Third-party notices](#third-party-notices)).
-- [ ] Each native package starts with `assets/` beside the executable.
+- [ ] Each native executable, moved alone to an empty folder and started from
+      another one, reaches Home and plays its sounds.
 - [ ] Each platform shows the game's icon where it has one to show: the
       browser tab, the window on Windows and under X11, and, once packaging
       stores them, the `.exe`, the `.app` and a Linux desktop entry (see

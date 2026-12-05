@@ -9,9 +9,8 @@
 //! `NoSubscriber` and dropped: not filtered out by a level, not written
 //! somewhere quieter, just gone.
 //!
-//! Several real startup failures land in that window, all of them in
-//! [`crate::app::run`] or in `AppPlugin::build` before it adds
-//! `DefaultPlugins`:
+//! Two real startup failures land in that window, both in
+//! [`crate::app::run`]:
 //!
 //! * [`crate::settings::load_user_controls`] - unreadable, unsupported, or
 //!   partly corrupt settings, whose detail names the settings file's path.
@@ -19,18 +18,14 @@
 //!   Replay that could not be read or failed validation, and a storage
 //!   reconcile that failed. A missing or corrupt catalog cache is not one of
 //!   them: it is silently rebuilt.
-//! * [`crate::platform::asset_root`] - the running executable could not be
-//!   located, so assets fall back to a working-directory-relative path.
 //!
-//! The first two already have a player-facing home: the settings failure a
-//! generic [`crate::diagnostics::Diagnostic`] plus the Settings screen's
-//! inline error text, the Replay failures the Replay Library's warning list.
-//! The asset-root fallback has none and needs none - a wrong asset root
-//! surfaces later as ordinary asset-load errors. What they lacked is the
-//! developer-facing half: a line in the terminal or the browser console that
-//! someone can paste into a bug report, which is precisely when the path and
-//! the OS error are wanted. This module is that half. It changes nothing
-//! about what a player sees.
+//! Both already have a player-facing home: the settings failure a generic
+//! [`crate::diagnostics::Diagnostic`] plus the Settings screen's inline
+//! error text, the Replay failures the Replay Library's warning list. What
+//! they lacked is the developer-facing half: a line in the terminal or the
+//! browser console that someone can paste into a bug report, which is
+//! precisely when the path and the OS error are wanted. This module is that
+//! half. It changes nothing about what a player sees.
 //!
 //! # How
 //!
@@ -50,10 +45,9 @@ use bevy::prelude::*;
 
 /// Startup failure detail waiting for a subscriber to exist.
 ///
-/// Filled in [`crate::app::run`] and in `AppPlugin::build`, both of which run
-/// before `LogPlugin` installs one; drained once by
-/// [`emit_deferred_startup_warnings`]. Empty in the overwhelmingly common
-/// case where startup had nothing to complain about.
+/// Filled in [`crate::app::run`], which runs before `LogPlugin` installs
+/// one; drained once by [`emit_deferred_startup_warnings`]. Empty in the
+/// overwhelmingly common case where startup had nothing to complain about.
 #[derive(Resource, Default)]
 pub(crate) struct DeferredStartupWarnings {
     messages: Vec<String>,
@@ -155,7 +149,7 @@ mod tests {
     /// registered in a schedule that repeats.
     #[test]
     fn a_warning_is_not_repeated_on_later_frames() {
-        let mut app = app_with(&["Could not locate the executable: no such file"]);
+        let mut app = app_with(&["Could not read a Replay directory entry: I/O error"]);
         app.add_systems(Update, emit_deferred_startup_warnings);
 
         let captured = capture_log_events(&mut app, 5);
@@ -164,7 +158,7 @@ mod tests {
             captured,
             [CapturedLog {
                 level: Level::WARN,
-                message: "Could not locate the executable: no such file".into(),
+                message: "Could not read a Replay directory entry: I/O error".into(),
             }]
         );
     }

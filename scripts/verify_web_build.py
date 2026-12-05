@@ -53,6 +53,9 @@ FAVICON = "web/favicon.ico"
 # linked from it.
 NOTICES = "THIRD-PARTY-NOTICES.txt"
 BYTE_ORDER_MARK = b"\xef\xbb\xbf"
+# The game's sounds, as the generator writes them into the repository. They
+# are compiled into the WebAssembly, and no copy of them is uploaded beside it.
+SOUNDS = "assets/audio"
 
 
 def resource_candidates(value: str, attribute: str) -> list[str]:
@@ -153,22 +156,21 @@ def verify(distribution: Path, prove: bool) -> None:
         errors.append("no generated WebAssembly file exists at the dist root")
 
     repository = Path(__file__).resolve().parents[1]
-    source_wavs = {
-        path.relative_to(repository / "assets")
-        for path in (repository / "assets" / "audio").glob("*.wav")
-    }
-    output_wavs = {
-        path.relative_to(distribution / "assets")
-        for path in (distribution / "assets" / "audio").glob("*.wav")
-    }
-    if not source_wavs:
-        errors.append("no source WAV files were found under assets/audio")
-    missing_wavs = sorted(source_wavs - output_wavs)
-    if missing_wavs:
-        errors.append(
-            "copied assets/audio is missing: "
-            + ", ".join(path.as_posix() for path in missing_wavs)
-        )
+    # The page requests no file for a sound: each is compiled into the
+    # WebAssembly, so each must be found there byte for byte, and a sound
+    # file in the distribution is one nothing reads.
+    sounds = sorted((repository / SOUNDS).glob("*.wav"))
+    if not sounds:
+        errors.append(f"no WAV files were found under {SOUNDS} in the repository")
+    modules = [path.read_bytes() for path in root_wasm]
+    for sound in sounds:
+        if modules and not any(sound.read_bytes() in module for module in modules):
+            errors.append(f"the WebAssembly does not hold {SOUNDS}/{sound.name}")
+    if (distribution / "assets").exists():
+        errors.append("dist/assets/ exists, but nothing reads it: the sounds are compiled in")
+    for stray in sorted(distribution.rglob("*.wav")):
+        stray = stray.relative_to(distribution)
+        errors.append(f"a sound file nothing reads is in the distribution: {stray}")
 
     for resource in ("styles.css", "shell.js", Path(FAVICON).name):
         if not (distribution / "web" / resource).is_file():
@@ -270,9 +272,9 @@ def verify(distribution: Path, prove: bool) -> None:
     print(
         "Verified web distribution: "
         f"index.html, {len(root_js)} root JS, {len(root_wasm)} root WASM, "
-        f"{len(output_wavs)} copied WAV files, the page's icon, the third-party "
-        "notices and the page's link to them, relative local resources only, "
-        f"no path of this machine. {paths.summary}"
+        f"{len(sounds)} sounds inside the WebAssembly and none beside it, the page's "
+        "icon, the third-party notices and the page's link to them, relative local "
+        f"resources only, no path of this machine. {paths.summary}"
     )
 
 
@@ -297,7 +299,7 @@ def prove_page(distribution: Path) -> list[str]:
     with tempfile.TemporaryDirectory() as folder:
         copy = Path(folder) / "dist"
         shutil.copytree(distribution, copy)
-        return prove_favicon(copy) + prove_notices(copy)
+        return prove_favicon(copy) + prove_notices(copy) + prove_sounds(copy)
 
 
 def prove_favicon(copy: Path) -> list[str]:
@@ -371,6 +373,41 @@ def prove_notices(copy: Path) -> list[str]:
                 f"verify_web_build.py passes a distribution whose link to {NOTICES} {fault}"
             )
     page.write_text(text, encoding="utf-8")
+    return failures
+
+
+def prove_sounds(copy: Path) -> list[str]:
+    """The sounds: one changed inside the WebAssembly, then a copy beside it.
+
+    The change is one byte in the middle of the sound, wherever the module
+    holds it, so that the module is otherwise the one that was built.
+    """
+    sounds = sorted((Path(__file__).resolve().parents[1] / SOUNDS).glob("*.wav"))
+    modules = sorted(copy.glob("*.wasm"))
+    if not sounds or not modules:
+        return ["no sound or no WebAssembly was found, to take a sound out of it"]
+    failures = []
+
+    sound, module = sounds[0], modules[0]
+    wav = sound.read_bytes()
+    middle = len(wav) // 2
+    changed = wav[:middle] + bytes([wav[middle] ^ 0xFF]) + wav[middle + 1 :]
+    kept = module.read_bytes()
+    if wav not in kept:
+        return [f"{SOUNDS}/{sound.name} was not found in {module.name}, to change it"]
+    module.write_bytes(kept.replace(wav, changed))
+    if passes(copy, f"does not hold {SOUNDS}/{sound.name}"):
+        failures.append(
+            f"verify_web_build.py passes a distribution whose WebAssembly lacks {sound.name}"
+        )
+    module.write_bytes(kept)
+
+    beside = copy / SOUNDS / sound.name
+    beside.parent.mkdir(parents=True)
+    beside.write_bytes(wav)
+    if passes(copy, "dist/assets/ exists"):
+        failures.append("verify_web_build.py passes a distribution with an assets/ folder")
+    shutil.rmtree(copy / "assets")
     return failures
 
 

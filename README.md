@@ -191,8 +191,9 @@ scripts/build-web.sh
 ```
 
 That command produces and verifies `dist/index.html`, hashed JavaScript and
-WebAssembly files at the `dist/` root, `dist/assets/`, `dist/web/`, the MIT
-license, and the third-party notices, which the page links to.
+WebAssembly files at the `dist/` root, `dist/web/`, the MIT license, and the
+third-party notices, which the page links to. The game's sounds are inside the
+WebAssembly file.
 All runtime references are relative; there is no CDN, PWA, or service worker.
 The build records no path of the machine it ran on, and the verification
 fails if a file in `dist/` holds one.
@@ -266,7 +267,7 @@ compiles only the core - no rendering, windowing, audio, or storage backend.
 | `src/diagnostics.rs` | The boundary between subsystem typed errors and what a player sees versus what only a log sees | `client` |
 | `src/replay_library/` | The saved-Replay collection the Library screen browses, its catalog-entry projection, and search/sort | `client` |
 | `src/settings/` | Settings schemas v1-v6, migrations, and atomic persistence | `client` |
-| `src/audio.rs` | Bevy playback: marimba assets and the cue queue | `client` |
+| `src/audio.rs` | Bevy playback: the sounds compiled into the game, and the cue queue | `client` |
 | `src/ui/` | Home, Match, Settings, Help, Replay Library, and Replay Viewer UI | `client` |
 | `src/presentation.rs` | Shared colors - the only file that may construct one - and player-facing action terminology | `client` |
 | `src/architecture.rs` | Test-only guards over the crate's own source: the checked module dependency table, the printable-ASCII rule for every string literal in production code, the rule that only `presentation.rs` constructs a color, and the directory scans the negative assertions use | - |
@@ -274,7 +275,7 @@ compiles only the core - no rendering, windowing, audio, or storage backend.
 | `tests/headless_match.rs` | Integration test driving a Match through the public library API only | - |
 | `tests/headless_replay.rs` | Integration test loading, validating, inspecting, re-serializing, and playing back every Replay schema version through the public library API only | - |
 | `tests/fixtures/replays/` | Literal on-disk Replays, one per schema version plus richer shapes, pinned to the builders that produced them | - |
-| `assets/audio/` | Committed original marimba WAV files and provenance | - |
+| `assets/audio/` | Committed original WAV files, compiled into the game, and their provenance | - |
 | `tools/generate_marimba.py` | Deterministic audio generator and `--check` mode | - |
 | `icons/` | The icon: its SVG source, the files rendered from it for each platform, and their origin | - |
 | `docs/images/` | The two pictures above, of a Match the game played itself, and their origin | - |
@@ -292,7 +293,7 @@ The code demonstrates:
 - modeling screens with `States`, `OnEnter`, `OnExit`, and run conditions;
 - using ECS resources, components, messages, systems, and ordered system sets;
 - separating physical keyboard/gamepad input from semantic game actions;
-- keeping platform storage and asset-location differences behind adapters;
+- keeping platform storage and window differences behind adapters;
 - keeping domain rules independent from Bevy for fast unit tests;
 - modeling Round 0 selection/reveal rules as a pure serialized domain type;
 - building Bevy UI that lays itself out for any window size, with reusable,
@@ -382,9 +383,8 @@ on disk whenever it matches the previous event's - transparent on load, and
 roughly halving typical Replay file size; see
 [Replay size](docs/ARCHITECTURE.md#replay-size).
 
-Native completed Replays remain unlimited until a player deletes them. Packaged
-native builds look for bundled `assets/` next to the executable first, with the
-current working directory retained only as a development fallback.
+Native completed Replays remain unlimited until a player deletes them. A native
+build needs no file beside its executable: the game's sounds are compiled in.
 
 The browser adapter stores Settings and completed Replays in same-origin
 `localStorage`, under the keys `io.github.skutai.go-together.settings.v1` and
