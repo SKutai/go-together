@@ -116,13 +116,14 @@ what a green CI run asserts.
 
 A pull request also runs the
 [release workflow](docs/DISTRIBUTION.md#the-release-workflow), which builds the
-game on Windows, macOS and Linux runners with the scripts the release uses, and
-packages and checks the browser and Windows downloads; until the scripts that
-package the other two are in place, the macOS and Linux jobs build the
-executable only. Its jobs are not required checks, and nothing in the list above
-stands in for them: they are the only thing that compiles the game's
-Windows-only code. Read their result before merging a change to the build, its
-scripts, the packaging, or code that only one platform compiles.
+game on Windows, macOS and Linux runners with the scripts the release uses,
+inside a container of an older distribution on Linux, and packages and checks
+the browser, Windows and Linux downloads; until the script that packages the
+macOS download is in place, the macOS job builds the executable only. Its jobs
+are not required checks, and nothing in the list above stands in for them: they
+are the only thing that compiles the game's Windows-only code. Read their result
+before merging a change to the build, its scripts, the packaging, or code that
+only one platform compiles.
 
 `cargo deny` is the one command there that checks other people's work and not
 this repository's. It reads `deny.toml` and fails if a crate that any build the

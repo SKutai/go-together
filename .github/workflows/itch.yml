@@ -104,7 +104,7 @@ jobs:
       - name: Unpack the Linux archive
         run: |
           mkdir linux
-          tar -xzf "release/go-together-v$VERSION-linux.tar.gz" -C linux
+          tar -xzf "release/go-together-v$VERSION-linux-x86_64.tar.gz" -C linux
 
       - name: Push the Windows download
         env:

@@ -26,6 +26,8 @@ set -euo pipefail
 
 # AlmaLinux's official image, by the digest of its index, which covers both
 # platforms. The tag is a reminder of which build that is; the digest decides.
+# The release workflow reads the name and tag from this line, for a draft
+# release's notes, so keep it one line in this form.
 IMAGE='almalinux:8.10-20261114@sha256:768bedc30fe0a536adb0a65d2eddb7caad364e514fbddd0ae9e026975f590342'
 
 platform=linux/amd64

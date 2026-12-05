@@ -228,10 +228,12 @@ file carries its signer's name, so where your user name is part of that name
 this command fails on every signed file, and `--name-is-a-word` is the way
 through. The [release workflow](#the-release-workflow) gives it on GitHub's
 Linux runners, whose account is `runner`, and not on their Windows runners,
-whose account is `runneradmin`, a name no build holds. There is no such switch
-for the shape of a home folder: one that is not a leak is text some dependency
-carries, and the way to pass it is to add that exact text, and where it comes
-from, to the check itself.
+whose account is `runneradmin`, a name no build holds; the Linux download is
+checked without it in its container, as an account named so that no file holds
+its name by chance (see [What the build does](#what-the-build-does)). There is
+no such switch for the shape of a home folder: one that is not a leak is text
+some dependency carries, and the way to pass it is to add that exact text, and
+where it comes from, to the check itself.
 
 Before it reads anything, the check plants cases of its own in a temporary
 folder. Most belong to an invented machine, so that they come out the same
@@ -262,10 +264,10 @@ fails if the web build loses the property, if the check stops failing on one
 of its planted cases, or if a script stops failing when the check does.
 Neither CI job builds a native release, and packaging adds files and archives
 of its own. The [release workflow](#the-release-workflow) does both, on every
-pull request as on a tag, and runs this command on every archive it makes, on
-the runner that built it, which is what the
-[release testing checklist](#release-testing-checklist) asks of the files that
-are published.
+pull request as on a tag, and runs this command on every archive it makes, where
+it was built - on its runner, or for the Linux download in its container - which
+is what the [release testing checklist](#release-testing-checklist) asks of the
+files that are published.
 
 The check is more than a test of the flags. A dependency can keep a path as
 data instead of as a source location - `env!("CARGO_MANIFEST_DIR")` stored in
@@ -696,7 +698,8 @@ downloadable bytes have been verified.
 ## The Linux archive
 
 The Linux download, `go-together-vMAJOR.MINOR.PATCH-linux-x86_64.tar.gz`, is
-made by one script, which needs Docker and nothing else:
+made by one script, which needs Docker and nothing else, and which the
+[release workflow](#the-release-workflow) runs on its Linux runner:
 
 ```sh
 scripts/build-linux-release.sh
@@ -720,9 +723,9 @@ The image is AlmaLinux's official one on Docker Hub, named in
 `scripts/build-linux-release.sh` by a tag and by the digest of that tag's
 index, which covers both x86-64 and arm64. The digest decides, so every
 build uses the same image until the script names another. The script starts
-the container itself with `docker run`, so a CI job runs it as a step on its
-runner, and not as the job's `container:`, where GitHub's own actions would
-have to run inside the image as well.
+the container itself with `docker run`, so the release workflow runs it as a
+step on its runner, and not as the job's `container:`, where GitHub's own
+actions would have to run inside the image as well.
 
 ### What the build does
 
@@ -1251,28 +1254,29 @@ The downloads are built by `.github/workflows/release.yml`, on GitHub's runners.
 The owner decided on 2026-12-04 that releases are built there and nowhere else:
 a build on a maintainer's own machine is for testing, and for checking what the
 workflow made. Each download is to be built on a runner of its own platform by
-the repository's scripts, and packaged and checked on the runner that built it.
-The browser and Windows downloads are made that way now, and the macOS and Linux
-ones not yet:
+the repository's scripts, and packaged and checked where it was built: the Linux
+one in AlmaLinux 8's container on its runner, for the reason
+[The Linux archive](#the-linux-archive) gives. The browser, Windows and Linux
+downloads are made that way now, and the macOS one not yet:
 
 | Download | Runner | Built and packaged by |
 | --- | --- | --- |
 | `go-together-vMAJOR.MINOR.PATCH-html5.zip` | `ubuntu-26.04` | `scripts/build-web.sh`, then `zip`, as [HTML5 build for itch.io](#html5-build-for-itchio) shows |
 | `go-together-vMAJOR.MINOR.PATCH-windows.zip` | `windows-2025` | `scripts/build_native.py --target x86_64-pc-windows-msvc`, then the workflow zips the folder [Native packages](#native-packages) lays out |
 | `go-together-vMAJOR.MINOR.PATCH-macos.zip` | `macos-26` | not yet: the job builds the executable only |
-| `go-together-vMAJOR.MINOR.PATCH-linux.tar.gz` | `ubuntu-26.04` | not yet: the job builds the executable only |
+| `go-together-vMAJOR.MINOR.PATCH-linux-x86_64.tar.gz` | `ubuntu-26.04` | `scripts/build-linux-release.sh`, which builds with `scripts/build_native.py` and packages in AlmaLinux 8's container, as [The Linux archive](#the-linux-archive) says |
 
-The macOS and Linux packages are each to be made by a script of their own, which
-those jobs will run once it exists. Until then each of the two builds the bare
-executable with `scripts/build_native.py`, so that a pull request still learns
-whether the game builds there, and uploads nothing, and a tag's run stops at the
-sums job, before anything is attested or drafted. An executable built on the
-Linux runner itself would not do as a download in any case: it needs the C
-library of the system it was built on or a newer one, and that runner's is newer
-than most players'.
+The macOS package is to be made by a script of its own, which that job will run
+once it exists. Until then the job builds the bare executable with
+`scripts/build_native.py`, so that a pull request still learns whether the game
+builds there, and uploads nothing, and a tag's run stops at the sums job, before
+anything is attested or drafted. The Linux job builds nothing on the runner
+itself: an executable needs the C library of the system it was built on or a
+newer one, and that runner's is newer than most players'.
 
-Every archive is checked with `scripts/machine_paths.py check` on the runner
-that built it, after the last change to it (see
+Every archive is checked with `scripts/machine_paths.py check` where it was
+built, after the last change to it: on its runner, or for the Linux download in
+its container, since the check knows only the machine it runs on (see
 [Checking what is published](#checking-what-is-published)). A last job then
 gathers the archives, checks that each carries `LICENSE` and
 `THIRD-PARTY-NOTICES.txt` exactly as the commit has them, and writes their
@@ -1281,22 +1285,25 @@ the same way. The run's summary page lists each file with its size and its sum.
 
 Nothing is cached, so every run follows one recipe, as a release must: the
 crates `Cargo.lock` names, every action pinned to a commit, Trunk,
-`wasm-bindgen` and `cargo-deny` at fixed versions, and the two tools fetched as
+`wasm-bindgen` and `cargo-deny` at fixed versions, the two tools fetched as
 prebuilt files from other projects' GitHub releases, actionlint and butler,
-checked against a SHA-256 written in the workflow. The rest moves by itself.
-Rust is the current stable release, which rustup installs as
-`rust-toolchain.toml` asks. Each runner is named by its operating system's
+checked against a SHA-256 written in the workflow, and the Linux download's
+image and rustup, held to the digest and the SHA-256 its script records. The
+rest moves by itself. Rust is the current stable release, which rustup installs
+as `rust-toolchain.toml` asks, and the Linux download's system packages are
+AlmaLinux 8's current ones. Each runner is named by its operating system's
 version rather than by a `-latest` label, so a release is built on the same
 system as its pull requests, but GitHub rebuilds the image under a label,
 usually every week, with newer tools in it; moving to a newer system is a change
 to the workflow like any other. A tag's run can therefore meet a newer compiler
 or image than its pull requests did, and with them a new warning, which fails
 the build here as it would in CI. The draft's notes record the toolchain and the
-runner image that built each download. The browser build's `wasm-bindgen`, the
-tool that writes the page's JavaScript and the WebAssembly beside it, is built
-from source at the version `Cargo.lock` names, and Trunk runs offline so that it
-can fetch nothing: left to itself, as in CI or a local `scripts/build-web.sh`,
-Trunk downloads that tool prebuilt and checks it against nothing (see
+runner image that built each download, and for the Linux one the container's
+image. The browser build's `wasm-bindgen`, the tool that writes the page's
+JavaScript and the WebAssembly beside it, is built from source at the version
+`Cargo.lock` names, and Trunk runs offline so that it can fetch nothing: left to
+itself, as in CI or a local `scripts/build-web.sh`, Trunk downloads that tool
+prebuilt and checks it against nothing (see
 [SECURITY.md](SECURITY.md#dependencies-and-automation)).
 
 ### On a pull request
@@ -1338,7 +1345,7 @@ only a tag has:
    every week, on the tagged commit and with an empty registry. A finding that
    `deny.toml` does not list stops the release; settle it, and tag again.
 3. The sums job stops the release if any of the four downloads is missing,
-   as it does until the macOS and Linux packages are made.
+   as it does until the macOS package is made.
 4. An attestation of build provenance, naming each archive and the sums file by
    its SHA-256. It is made only here, once the scan and the sums have passed,
    because an attestation is public and permanent from the moment it is made,
@@ -1526,13 +1533,13 @@ Before publishing a draft release:
       `scripts/build-linux-release.sh`, and `dist/` with `scripts/build-web.sh`;
       none was added by hand.
 - [ ] The run's log shows `scripts/machine_paths.py check` passing on every
-      archive, on the runner that built it, and on the sums file. Its last line
-      counts the archives it opened and names nothing it could not look for, or
-      each thing named has been judged. For a file it refuses or does not open,
-      such as a disk image or an installer, the folder the file was made from
-      passed immediately before it was made, and the release notes say that the
-      file itself was not read (see
-      [Checking what is published](#checking-what-is-published)).
+      archive where it was built - on its runner, or for the Linux download in
+      its container - and on the sums file. Its last line counts the archives it
+      opened and names nothing it could not look for, or each thing named has
+      been judged. For a file it refuses or does not open, such as a disk image
+      or an installer, the folder the file was made from passed immediately
+      before it was made, and the release notes say that the file itself was not
+      read (see [Checking what is published](#checking-what-is-published)).
 - [ ] Every package holds `THIRD-PARTY-NOTICES.txt` beside `LICENSE`, and it is
       the tagged commit's file byte for byte, which the run's sums job checks.
       If a package ships anything beside the executable that the file does not

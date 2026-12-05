@@ -127,6 +127,8 @@ as_builder() {
   # With no name given, the toolchain rust-toolchain.toml names, with its
   # components and targets.
   rustup toolchain install
+  # The first line is `rustc --version`'s, which the release workflow reads
+  # from this log to name the toolchain in a draft release's notes.
   rustc --version --verbose
   cargo --version
 

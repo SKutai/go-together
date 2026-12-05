@@ -550,11 +550,11 @@ checksums or attestations. The
 [release workflow](DISTRIBUTION.md#the-release-workflow) is to build every
 download on GitHub's runners from a version tag, check it, and give each file a
 SHA-256 and an attestation of build provenance, in a draft release that a person
-publishes. Today it makes the browser and Windows downloads; its macOS and Linux
-jobs build the executable only until the scripts that package those two are in
-place, so a tag's run stops before anything is attested or drafted. The
-downloads are not code-signed or notarized, so Windows and macOS warn before the
-game first runs; checking a download's sum and attestation, as
+publishes. Today it makes the browser, Windows and Linux downloads; its macOS
+job builds the executable only until the script that packages it is in place,
+so a tag's run stops before anything is attested or drafted. The downloads are
+not code-signed or notarized, so Windows and macOS warn before the game first
+runs; checking a download's sum and attestation, as
 [Checking a download](DISTRIBUTION.md#checking-a-download) says, is what tells a
 player that it is the file this repository built. Do not infer authenticity from
 a filename alone.
