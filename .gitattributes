@@ -8,6 +8,12 @@ icons/go-together.svg text eol=lf
 # Raw pixels, with no header to say that they are not text: a byte among
 # them that looks like a line ending must never be converted.
 icons/window/*.rgba binary
+# The objects LLVM's tools made of a cut-down copy of the game's icon, which
+# tests/windows_resources.rs compares byte for byte with what the build
+# script's writer makes of it, and that icon - see
+# tests/fixtures/windows_resources/README.md.
+tests/fixtures/windows_resources/*.obj binary
+tests/fixtures/windows_resources/*.ico binary
 
 # The third-party notices are compared byte-for-byte against what
 # tools/generate_notices.py writes (LF line endings), and that script checks

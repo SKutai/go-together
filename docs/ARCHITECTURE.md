@@ -3183,7 +3183,10 @@ to the Settings screen's inline error text (`app::run` hands it to
 and the broadcast `Diagnostic` is the generic sentence. What the deferred log
 adds is a terminal or browser-console line, carrying the path and OS error,
 that a player whose settings failed to load can paste into a bug report -
-which is the moment those details are actually wanted.
+which is the moment those details are actually wanted. A release build for
+Windows has no console, and there the line is kept only if whatever started
+the game handed its standard error somewhere, such as a file
+(`docs/DISTRIBUTION.md`, "No console window").
 
 Two policies this boundary is meant to keep separate:
 

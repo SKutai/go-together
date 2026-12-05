@@ -71,7 +71,7 @@ body:
 
         A report about lost controls or preferences, or about a Replay that will not load or plays back wrongly, is far more useful with the file itself. The README's [Local data and compatibility](https://github.com/SKutai/go-together/blob/main/README.md#local-data-and-compatibility) section says where Settings and Replays are kept on each system, and under which keys a browser stores them.
 
-        Please look at a file before you attach it, because it becomes public with the issue. A Replay holds its label and the time the Match was played; Settings hold your key and controller bindings and your preferences. If the game was started from a terminal, or the browser's console is open, a warning printed there is welcome too - it can contain a path with your user name in it, which you may wish to remove first.
+        Please look at a file before you attach it, because it becomes public with the issue. A Replay holds its label and the time the Match was played; Settings hold your key and controller bindings and your preferences. If the game was started from a terminal, or the browser's console is open, a warning printed there is welcome too - it can contain a path with your user name in it, which you may wish to remove first. Started plainly from a terminal, the game downloaded for Windows shows nothing there; to keep what it prints, start it from Command Prompt with `go-together.exe 2> go-together-log.txt`, or from PowerShell with `Start-Process .\go-together.exe -RedirectStandardError go-together-log.txt`, and attach that file once the game has closed.
   - type: textarea
     id: files
     attributes:

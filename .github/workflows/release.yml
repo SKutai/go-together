@@ -375,20 +375,103 @@ jobs:
           echo "$image"
           echo "toolchain=$(rustc --version); $image" >> "$GITHUB_OUTPUT"
 
+      # rustc writes down the command it runs to link the executable
+      # (`--print=link-args`), for the next step. The flag reaches only what is
+      # compiled for the target, of which the executable alone is linked, and
+      # it changes nothing that is built, for two reasons. Cargo, as of 1.100,
+      # keeps rustc's flags out of the hash that tells the crates' symbols
+      # apart. It does put them into the hash that names each crate's files,
+      # which would change the libraries' bytes, unless they hold a
+      # `--remap-path-prefix` flag, and `scripts/build_native.py` always adds
+      # those.
       - name: Build the executable
-        run: python scripts/build_native.py --target "$TARGET"
+        run: |
+          export RUSTFLAGS="$RUSTFLAGS --print=link-args=$RUNNER_TEMP/link-args.txt"
+          python scripts/build_native.py --target "$TARGET"
+
+      # Microsoft's tools link the executable, and what they put into it comes
+      # under the license terms of the Visual Studio and the Windows SDK they
+      # belong to, which change from one version to the next (see "The C
+      # runtime" in docs/DISTRIBUTION.md). The build does not run in a Visual
+      # Studio developer prompt, so rustc finds the tools itself. This step
+      # names the linker in the command rustc wrote down, and the MSVC tools
+      # and the Visual Studio installation that hold it, and it fails if it
+      # cannot read the linker there. The Windows SDK's and the Universal C
+      # Runtime's import libraries reach the linker through the `LIB` variable,
+      # which rustc sets and does not write down, so for those the step lists
+      # the SDKs installed and names the versions that find-msvc-tools 0.1.11,
+      # the crate rustc 1.100.1 finds the tools with, chooses: of the version
+      # folders holding the libraries, under the roots that the registry's
+      # 32-bit view gives, the last by name, compared character by character,
+      # except that `WindowsSdkDir` with `WindowsSDKVersion` names the SDK. If
+      # a developer prompt has set `VCINSTALLDIR`, or MSBuild has set
+      # `VSTEL_MSBuildProjectFullPath`, the crate may leave the libraries to
+      # the environment's `LIB` instead, and the step prints that `LIB` as
+      # well. A later rustc may use another version of the crate.
+      - name: Show the Visual Studio and Windows SDK the build used
+        shell: pwsh
+        run: |
+          $record = Join-Path $env:RUNNER_TEMP 'link-args.txt'
+          if (-not (Test-Path $record)) { throw "rustc left no record of the executable's link in $record." }
+          if ((Get-Content -Raw $record) -match '^"([^"]+)"') { $linker = $Matches[1].Replace('\\', '\') } else { throw "The record in $record does not begin with the linker." }
+          "Linker that rustc ran: $linker"
+          if ($linker -match '\\VC\\Tools\\MSVC\\([^\\]+)\\') { "MSVC tools: $($Matches[1])" } else { 'MSVC tools: the linker is in no folder of them.' }
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $instances = @(if (Test-Path $vswhere) { & $vswhere -all -prerelease -products * -format json | ConvertFrom-Json })
+          $vs = $instances | Where-Object { $linker.StartsWith($_.installationPath.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) } | Select-Object -First 1
+          if ($vs) { "Visual Studio that holds it: $($vs.displayName) $($vs.catalog.productDisplayVersion) (installation version $($vs.installationVersion))" } else { "Visual Studio that holds it: none of the $($instances.Count) installations that vswhere.exe lists." }
+          $registry = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', 'Registry32')
+          $sdkKey = $registry.OpenSubKey('SOFTWARE\Microsoft\Microsoft SDKs\Windows\v10.0')
+          $sdkRoot = if ($sdkKey) { $sdkKey.GetValue('InstallationFolder') }
+          [string[]]$sdks = @(if ($sdkRoot) { Get-ChildItem (Join-Path $sdkRoot 'Lib') -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object Name })
+          [Array]::Sort($sdks, [StringComparer]::Ordinal)
+          "Windows SDKs installed: $(if ($sdks) { $sdks -join ', ' } else { 'none found' })"
+          $sdk = if ($env:WindowsSdkDir -and $env:WindowsSDKVersion) { "$($env:WindowsSDKVersion.TrimEnd('\')), as WindowsSDKVersion names it" } else { $sdks | Where-Object { Test-Path -PathType Leaf (Join-Path $sdkRoot "Lib\$_\um\x64\kernel32.lib") } | Select-Object -Last 1 }
+          "Windows SDK that find-msvc-tools chooses: $(if ($sdk) { $sdk } else { 'none found' })"
+          $kitsKey = $registry.OpenSubKey('SOFTWARE\Microsoft\Windows Kits\Installed Roots')
+          $kitsRoot = if ($kitsKey) { $kitsKey.GetValue('KitsRoot10') }
+          [string[]]$ucrts = @(if ($kitsRoot) { Get-ChildItem (Join-Path $kitsRoot 'Lib') -Directory -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -like '10.*' -and (Test-Path -PathType Container (Join-Path $_.FullName 'ucrt')) } | ForEach-Object Name })
+          [Array]::Sort($ucrts, [StringComparer]::Ordinal)
+          "Universal C Runtime that find-msvc-tools chooses: $(if ($ucrts) { $ucrts[-1] } else { 'none found' })"
+          $vsVariables = @(@('VCINSTALLDIR', 'VSTEL_MSBuildProjectFullPath') | Where-Object { [Environment]::GetEnvironmentVariable($_) })
+          if ($vsVariables) {
+            "$($vsVariables -join ' and ') $(if ($vsVariables.Count -gt 1) { 'are' } else { 'is' }) set, so rustc may have gone by the environment's LIB instead of those: $(if ($env:LIB) { $env:LIB } else { 'LIB is not set' })"
+          } elseif ($env:LIB) {
+            "LIB is set as well, and the linker searched its folders after those: $env:LIB"
+          }
+          # vswhere.exe's exit code is not the step's.
+          exit 0
 
       # What the executable needs from the system it runs on, and whether it
-      # opens a console, read from the file itself.
-      - name: Show the DLLs the executable imports, and its subsystem
+      # opens a console, read from the file itself. A build that lost the
+      # linker arguments of `scripts/build_native.py` would still start, with
+      # the Universal C Runtime linked in again, and one that lost the
+      # `windows_subsystem` attribute would start with a console beside it, so
+      # the step fails unless the executable imports the Universal C Runtime
+      # from Windows (the `api-ms-win-crt-*` DLLs), imports neither the Visual
+      # C++ runtime's DLLs nor the C++ standard library's (`VCRUNTIME*.dll`,
+      # `MSVCP*.dll`), which come with Visual Studio's redistributable package
+      # and not with Windows, and names the Windows GUI subsystem.
+      - name: Check the DLLs the executable imports, and its subsystem
         shell: pwsh
         run: |
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $dumpbin = & $vswhere -latest -products * -find 'VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe' | Select-Object -First 1
           if (-not $dumpbin) { throw 'dumpbin.exe was not found in the Visual Studio installation.' }
           $executable = "target\$env:TARGET\release\go-together.exe"
-          & $dumpbin /nologo /dependents $executable
-          & $dumpbin /nologo /headers $executable | Select-String -Pattern 'subsystem'
+          $dependents = & $dumpbin /nologo /dependents $executable
+          if ($LASTEXITCODE -ne 0) { throw "dumpbin /dependents failed with exit code $LASTEXITCODE." }
+          $dependents
+          $dlls = @($dependents | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^[\w.-]+\.dll$' })
+          $runtime = @($dlls | Where-Object { $_ -like 'api-ms-win-crt-*' })
+          $redistributable = @($dlls | Where-Object { $_ -like 'vcruntime*' -or $_ -like 'msvcp*' })
+          "$($dlls.Count) DLLs, $($runtime.Count) of them the Universal C Runtime's."
+          if ($runtime.Count -eq 0) { throw 'The executable imports none of the api-ms-win-crt-* DLLs: the Universal C Runtime is linked into it.' }
+          if ($redistributable.Count -ne 0) { throw "The executable imports $($redistributable -join ', ') from Visual Studio's redistributable package, which Windows does not include." }
+          $headers = & $dumpbin /nologo /headers $executable
+          if ($LASTEXITCODE -ne 0) { throw "dumpbin /headers failed with exit code $LASTEXITCODE." }
+          $headers | Select-String -Pattern 'subsystem'
+          if (-not ($headers -match '^\s*2 subsystem \(Windows GUI\)')) { throw 'The executable does not name the Windows GUI subsystem, so Windows gives it a console.' }
 
       # The layout docs/DISTRIBUTION.md gives under "Native packages": one
       # folder, `Go Together`, holding the executable and the two license files,
