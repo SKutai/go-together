@@ -778,17 +778,20 @@ bytes without modifying the repository.
 The icon files are rendered ahead of time and committed, so their tests are
 about the files agreeing with each other, not about drawing.
 
-`tools/render_icons.py --check` holds every rendered file to
-`icons/go-together.svg` by a manifest of checksums, makes again everything
-that is made from a PNG and compares it, and refuses a PNG that carries
-anything but its picture. It cannot render again and compare, as the audio
-check regenerates and compares, because a renderer's output differs between
-machines. So that it cannot quietly stop failing, it ends each run by
-planting ten faults in a copy of the files, each of which it must report:
-a changed source, a missing, an added and a changed file, a line of the
-manifest reworded by hand, and five changes made with the manifest written
-again to hide them. Beside them stand two copies it must pass: the files as
-they are, and the same with a file manager's own dotfile left in a folder.
+`tools/render_icons.py --check` holds `icons/go-together.svg` and every rendered
+file to the checksums a manifest recorded, makes again everything that is made
+from a PNG and compares it, refuses an `.icns` that holds two different images
+of one size, and refuses a PNG that carries anything but its picture. It cannot
+render again and compare, as the audio check regenerates and compares, because a
+renderer's output differs between machines. A manifest written again without
+rendering therefore lets a changed SVG through, and a hand edit to an image held
+in one place only; the script's own documentation lists what it does not hold.
+So that it cannot quietly stop failing, it ends each run by planting ten faults
+in a copy of the files, each of which it must report: a changed source, a
+missing, an added and a changed file, a line of the manifest reworded by hand,
+and five changes made with the manifest written again to hide them. Beside them
+stand two copies it must pass: the files as they are, and the same with a file
+manager's own dotfile left in a folder.
 
 `platform::window_icon`'s tests read the pixels compiled into the game for
 its window's icon: each image is the length its size says and one winit
@@ -1744,7 +1747,7 @@ an image twice the size. The game ran with an empty `HOME` and with `TZ=UTC`,
 because a Replay's date is drawn in the machine's time zone.
 
 Enter on Home starts the Match, with Black's cursor on (7,4) and White's on
-(1,4), counting columns and then rows from the bottom-left corner. Each
+(1,4), counting columns and then rows from (0,0) at the bottom-left corner. Each
 line below gives Black's point and then White's:
 
 ```text

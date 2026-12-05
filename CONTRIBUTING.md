@@ -114,30 +114,47 @@ crates with the list the third-party notices were written against, and that
 workflow touches no push or pull request. So the list above is the whole of
 what a green run asserts.
 
+CI runs that list with one difference: its workflow sets
+`RUSTFLAGS: -D warnings`, which makes a compiler warning fail `cargo test`,
+`cargo build` and `scripts/build-web.sh` there as well. On your machine only the
+Clippy commands deny one. They check the same code as the first two, so what the
+setting adds in practice is the code that only `scripts/build-web.sh` compiles:
+it is the one build in the list made without debug assertions, in its
+`wasm-release` profile. To see what CI sees, set `RUSTFLAGS='-D warnings'` for
+the whole list. Run that way, each command compiles everything again the first
+time, the dependencies included, because Cargo keeps a separate build for each
+set of flags; going back costs nothing, since the build without the flag is
+still there (Cargo 1.100, 2026-12-04).
+
 `cargo deny` is the one command there that checks other people's work and not
 this repository's. It reads `deny.toml` and fails if a crate that any build the
 game ships for would compile is under a license that file does not allow, or
 comes from anywhere but crates.io. It compiles nothing and takes about a second
 once the crates are downloaded, so it only has something new to say when
-`Cargo.toml` or `Cargo.lock` changes; it is in the list because a download of
-the game redistributes every one of those crates.
+`Cargo.toml`, `Cargo.lock` or `deny.toml` changes; it is in the list because a
+download of the game redistributes every one of those crates.
 [docs/SECURITY.md](docs/SECURITY.md#dependency-licenses-and-sources) says which
 licenses are allowed and why, and `deny.toml` says what to do when the check
 refuses a crate you are adding. It needs the pinned `cargo-deny` from
 [Setup](#setup).
 
-`python3 tools/generate_notices.py --check` is its companion. Those licenses
-ask that their notices travel with every copy of the game, and
+`python3 tools/generate_notices.py --check` is its companion. Those licenses ask
+that their notices travel with every copy of the game, and
 `THIRD-PARTY-NOTICES.txt` is where they are collected: the command regenerates
-that file from the crates in `Cargo.lock` and fails if the committed one
-differs by a byte, or if it finds something that would make the file wrong,
-such as a crate whose license text it cannot find. Like `cargo deny` it has
-something new to say only when the dependency graph changes, and then it nearly
-always does: see
-[Updating the third-party notices](#updating-the-third-party-notices). It needs
-the pinned `cargo-about` from [Setup](#setup), Python 3.11, and the crates
-downloaded (`cargo fetch --locked`, which the `cargo deny` command before it
-has already done).
+that file from the crates in `Cargo.lock` and fails if the committed one differs
+by a byte, or if it finds something that would make the file wrong, such as a
+crate whose license text it cannot find. Like `cargo deny` it has something new
+to say when the dependency graph changes, and then it nearly always does: see
+[Updating the third-party notices](#updating-the-third-party-notices). It can
+also fail with the graph unchanged, after an edit to `about.toml`, `deny.toml`,
+the script or anything under `tools/notices/`: the two configurations have to
+agree, each text kept under `tools/notices/` has to match the checksum
+`notices.toml` records for it, and the committed file has to be what they all
+produce now. It needs Python 3.11 or newer, the crates downloaded
+(`cargo fetch --locked`, which the `cargo deny` command before it has already
+done) and the pinned `cargo-about` from [Setup](#setup): under any other version
+it stops before comparing anything, since another version can find license texts
+differently.
 
 Because warnings are denied in the headless configuration too, "no unused
 code" has to hold there separately: an item in a core module (`rules`,
@@ -243,12 +260,14 @@ into `/tmp` at the fullest moment of that, another 1.35GB. On the
 through a memory map gets, instead of an error message, when the disk fills.
 
 So the job builds with `CARGO_PROFILE_DEV_DEBUG: none`, which leaves local
-builds alone. Measured the same way, it now peaks at **3.3GB**, the doctest
+builds alone. Measured the same way, that peaked at **3.3GB**, the doctest
 binary included (`line-tables-only` would have been 7.1GB), and on the
-`ubuntu-24.04` runner the job ended with 9-11GB still free. Its cache holds
-only the dependencies' build output and the downloaded crates, 2.5GB on disk
-and 0.6GB as saved: the last steps remove this crate's own output before
-saving, so a warm run rebuilds `go-together` and nothing else.
+`ubuntu-24.04` runner the job ended with 9-11GB still free. On 2026-12-02, on
+the `ubuntu-26.04` runner, the job started with 87GB free and ended with 83GB
+free and `target` at 4.0GB. Its cache holds only the dependencies' build output
+and the downloaded crates: the last steps remove this crate's own output before
+saving, 1.4GB of it that day, so a warm run rebuilds `go-together` and nothing
+else. That day's cache was 0.7GB as saved.
 
 If disk runs short again, find what grew in those logged figures and shrink
 what the job writes, rather than deleting the runner's preinstalled software
@@ -495,14 +514,20 @@ python3 scripts/machine_paths.py check icons web/favicon.ico
 cargo test window_icon
 ```
 
-Rendering needs Inkscape 1.x and is not a build step: the game builds from
-the committed files. Change the SVG and the rendered files in the same pull
-request, and never edit a rendered file by hand; `--check`, which needs
-only Python, fails on either. A renderer's output differs between machines
-and versions, so expect every rendered file to change when you render, not
-only the size you worked on, and look at the small sizes enlarged before
-committing them: at 16 pixels a stone is seven pixels across, and the rule
-the icon was drawn to is that all three stay visible.
+Rendering needs Inkscape 1.x and is not a build step: the game builds from the
+committed files. Change the SVG and the rendered files in the same pull request,
+and never edit a rendered file by hand. `--check`, which needs only Python,
+fails on either while the manifest is the one the render wrote, but it reads
+checksums and renders nothing, so a manifest written again without rendering
+lets a changed SVG through, and some hand edits as well; the top of
+`tools/render_icons.py` says which. A renderer's output differs between machines
+and versions, so expect every rendered file to change when you render, not only
+the size you worked on, and look at the small sizes enlarged before committing
+them: at 16 pixels a stone is seven pixels across, and the rule the icon was
+drawn to is that all three stay visible. Nothing else holds the icon to that:
+the only test that reads its pixels asks no more than that each image the game
+compiles in for its window be mostly opaque and show a near-white and a
+near-black pixel.
 
 ## Updating the third-party notices
 

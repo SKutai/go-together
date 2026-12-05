@@ -113,7 +113,7 @@ Every menu works without a mouse: **Tab** or the arrow keys highlight a button
 and **Enter** or **Space** presses it, while a controller's D-pad and South face
 button do the same - on every screen outside a match, dialogs included, and
 inside the Help modal wherever it is open, mid-match included. **F1** opens the
-Help modal on the title screen and during a match, as the **Help** button on
+Help modal on the Home screen and during a match, as the **Help** button on
 either does, and closes it again; once open, its page arrows and Close work from
 the keyboard or a controller, and **Escape** or a controller's back button
 closes it from anywhere, which is what its Close button does. No controller
@@ -130,13 +130,13 @@ dialog opens already taking text, where **Enter** saves the new label and
 input, those keys go to it and the highlight stays put until it is done or
 cancelled (a controller can open a number or text field and back out of it, but
 only a keyboard can type into it). Every screen can also be left without a
-mouse: **Escape** steps back from every screen below the title screen - closing
+mouse: **Escape** steps back from every screen below the Home screen - closing
 whatever is open first, the Help modal included - and a controller goes back
 with **Start** on every screen, and with the East face button as well on the
 menu screens. East also closes the Help modal during a match - the one *menu*
 use it has there, since East is otherwise Teleport to Marker and is read as back
 only while that modal is open. During a match, **Escape** or **Start** asks for
-confirmation before returning to the title screen (**Enter** or South confirms),
+confirmation before returning to the Home screen (**Enter** or South confirms),
 because leaving abandons the match. The one carve-out: while Settings is
 capturing a controller binding, East is an input to bind rather than back, and
 Start is the controller's way to cancel the capture. These menu inputs are fixed
@@ -262,7 +262,7 @@ compiles only the core - no rendering, windowing, audio, or storage backend.
 | `src/app/` | Window setup, plugin composition, screen state, and system order | `client` |
 | `src/gameplay/` | Wraps `MatchState` in a Bevy resource: countdown, semantic actions, holds, recording | `client` |
 | `src/input/` | Semantic actions, keyboard bindings, controller assignment, and hysteresis | `client` |
-| `src/platform/` | Native filesystem and browser-storage adapters | `client` |
+| `src/platform/` | Host adapters: Settings and Replay storage in native files or browser storage, the wall clock, the asset root, the window's configuration and icon, the sentence saying where Settings are kept, and whether the host asks for reduced motion | `client` |
 | `src/diagnostics.rs` | The boundary between subsystem typed errors and what a player sees versus what only a log sees | `client` |
 | `src/replay_library/` | The saved-Replay collection the Library screen browses, its catalog-entry projection, and search/sort | `client` |
 | `src/settings/` | Settings schemas v1-v6, migrations, and atomic persistence | `client` |
@@ -279,6 +279,10 @@ compiles only the core - no rendering, windowing, audio, or storage backend.
 | `icons/` | The icon: its SVG source, the files rendered from it for each platform, and their origin | - |
 | `docs/images/` | The two pictures above, of a Match the game played itself, and their origin | - |
 | `tools/render_icons.py` | Renders the icon files from the SVG, and holds them to it in `--check` mode | - |
+| `THIRD-PARTY-NOTICES.txt` | The notices of everything in a build that the game's own license does not cover; generated, and shipped beside `LICENSE` | - |
+| `tools/generate_notices.py` | Writes `THIRD-PARTY-NOTICES.txt` from the crates of the builds, and holds it to them in `--check` mode | - |
+| `tools/notices/` | What the notices script reads besides the crates: `notices.toml`, every decision about a crate's text with its reason, and the texts kept beside it | - |
+| `about.toml`, `deny.toml` | The targets the builds are made for and the licenses allowed, as `cargo-about` and `cargo deny` read them; the two must agree | - |
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the headless/client
 boundary, plugin composition, state flow, dependency direction, and safe
@@ -416,7 +420,7 @@ and testing expectations.
 - **A bug** goes in an
   [issue](https://github.com/SKutai/go-together/issues/new/choose), where a
   form asks for what a fix needs, which includes the game's version: the
-  title screen shows it in its bottom-left corner. An idea or a question
+  Home screen shows it in its bottom-left corner. An idea or a question
   can go in a blank issue.
 - **A suspected vulnerability** is reported privately instead:
   [docs/SECURITY.md](docs/SECURITY.md#reporting-a-vulnerability) says how.

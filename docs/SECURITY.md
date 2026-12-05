@@ -256,9 +256,9 @@ on the list (2026-11-30):
 | MIT-0 | Nothing: it is MIT without the notice condition. | `encase`, `encase_derive`, `encase_derive_impl` |
 
 The list is as short as the builds allow, because a shorter list catches more.
-Unlicense, CC0-1.0, 0BSD and the LLVM exception to Apache-2.0 all occur in the
-graph, but only as an alternative to MIT or Apache-2.0, so no crate needs them.
-BSL-1.0 is the license of two crates in `Cargo.lock` (`clipboard-win` and
+Unlicense, CC0-1.0, 0BSD and the LLVM exception to Apache-2.0 are all declared
+in the graph, but only as an alternative to MIT or Apache-2.0, so no crate needs
+them. BSL-1.0 is the license of two crates in `Cargo.lock` (`clipboard-win` and
 `error-code`) that none of the builds compiles, and of part of one crate that
 every build does, which the first limit below is about. An allowed license that
 no crate needs any longer is an error too, so that the list stays a true account
@@ -278,7 +278,11 @@ builds were made from 454 crates between them, and the check read 481 from
 crates.io, or 482 with the game's own crate: those 454, 21 more that only build
 scripts or tests use, and six that no build compiles, because the tool weighs
 each dependency against the six targets together where Cargo resolves each build
-alone. It reads a little more than is built, never less.
+alone. On 2026-12-04 those six were `glutin_wgl_sys`, `khronos-egl`,
+`gl_generator`, `khronos_api`, `xml-rs` and `windows-sys` 0.59, the six that the
+third-party notices list for the same reason;
+[How the file is made](DISTRIBUTION.md#how-the-file-is-made) says where each
+comes from. It reads a little more than is built, never less.
 
 Two limits are worth knowing. The first is that the check takes each crate's
 license from what its manifest declares, which all of them do, and does not look
@@ -291,12 +295,16 @@ of it fails the check, and none of it could:
   subset of Fira Mono in every build, and `sctk-adwaita`, which draws window
   title bars in the Linux build, embeds Cantarell as a fallback. Both crates
   declare MIT.
-- **Part of `lexical-write-float` under the Boost Software License
-  (`BSL-1.0`)**, which is not one of the eight. The crate declares MIT or
-  Apache-2.0, is in every build, and says in its own license file that one of
-  its algorithms is a port of code under that license. The license asks that
-  its notice and text go with copies of the source, and excepts a copy that is
-  only compiled code, so it asks nothing of a download.
+- **Part of `lexical-write-float` under the Boost Software License (`BSL-1.0`)
+  and a modified Apache License.** The crate declares MIT or Apache-2.0 and is
+  in every build. Its own license file says that its port of the Dragonbox
+  algorithm, which the builds compile, is subject to both the Boost license,
+  which is not one of the eight, and the Apache License 2.0 with LLVM
+  Exceptions, which is Apache-2.0 with exceptions that only add permissions.
+  Each asks that its notice and text go with copies of the source, and excepts a
+  copy that is only compiled code, the Boost license in its own words and the
+  Apache license by the first of its exceptions, so neither asks anything of a
+  download.
 - **The tables of `regex-syntax` under the older Unicode license
   (`Unicode-DFS-2016`)**, not the `Unicode-3.0` of the list. The crate declares
   MIT or Apache-2.0, is in every build, and generates its tables from Unicode's
@@ -333,13 +341,13 @@ The second limit is that the check establishes which licenses apply to a build
 without putting their notices into one. That is the job of
 [`THIRD-PARTY-NOTICES.txt`](../THIRD-PARTY-NOTICES.txt), which every package
 carries beside `LICENSE`. It holds the notices of the crates and of what the
-list above names: both fonts' licenses, the Boost and Unicode texts as those
-two crates ship them, the copyright lines of all thirty protocol descriptions
-with the license texts their tags name, the LGPL's among them, and, for the
-code that Bevy's shaders say came from a named file or repository, the notice
-of each such source that publishes one; for the Blender comment it has a
-statement and no notice. It is generated, and a required check keeps it
-current;
+list above names: both fonts' licenses, the Boost and Apache texts of
+`lexical-write-float` and the Unicode text of `regex-syntax` as those crates
+ship them, the copyright lines of all thirty protocol descriptions with the
+license texts their tags name, the LGPL's among them, and, for the code that
+Bevy's shaders say came from a named file or repository, the notice of each such
+source that publishes one; for the Blender comment it has a statement and no
+notice. It is generated, and a required check keeps it current;
 [DISTRIBUTION.md](DISTRIBUTION.md#third-party-notices) says how it is made and
 what its own limits are, the first of which is that it collects license and
 notice files and cannot see a copyright line kept only in a source file's
