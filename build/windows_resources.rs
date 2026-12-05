@@ -16,11 +16,13 @@
 //! `.rsrc$01`, the resources themselves in `.rsrc$02`, and a relocation for
 //! each entry of the directory, which the linker fills in with where that
 //! resource lies in the finished executable. The GNU linker takes the same
-//! object. What it writes is byte for byte what LLVM's `llvm-rc` and
-//! `llvm-cvtres` make of a resource script giving the same resources;
-//! Microsoft's own tools were not compared. `docs/DISTRIBUTION.md`, "The
-//! Windows executable", says why the build writes it itself, and
-//! `docs/TESTING.md`, "Icon tests", how it was compared and with what.
+//! object. A test checks that what it writes for a copy of the icon cut down
+//! to two images is byte for byte what LLVM's `llvm-rc` and `llvm-cvtres` make
+//! of a resource script giving the same resources, and the game's own icon
+//! gave the same bytes when compared by hand; Microsoft's own tools were not
+//! compared. `docs/DISTRIBUTION.md`, "The Windows executable", says why the
+//! build writes it itself, and `docs/TESTING.md`, "Icon tests", how it was
+//! compared and with what.
 //!
 //! The formats are Microsoft's: the resource section and COFF objects in
 //! its specification of the PE format, and `VS_VERSIONINFO` in the

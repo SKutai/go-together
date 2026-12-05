@@ -2,10 +2,12 @@
 //! the object it writes for the linker. The object is made the same way on
 //! every machine, so these tests run wherever the others do, though no required
 //! check builds for Windows: they read it as a linker does, by its relocations,
-//! and then as Windows does, from the root of the resources' directory down,
-//! and they compare it byte for byte with what LLVM's resource compiler and
-//! converter make of a resource script giving the same resources
-//! (`tests/fixtures/windows_resources/README.md`).
+//! and then as Windows does, from the root of the resources' directory down.
+//! One also has the writer make the object for a copy of the icon cut down to
+//! two images, and compares that byte for byte with what LLVM's resource
+//! compiler and converter make of a resource script giving the same resources
+//! (`tests/fixtures/windows_resources/README.md`). The game's own object is not
+//! compared with LLVM's here.
 //!
 //! What they cannot show is a linker taking the object, or Windows showing
 //! what it holds. `docs/TESTING.md`, "Icon tests", says how that was seen.

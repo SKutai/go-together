@@ -275,7 +275,7 @@ compiles only the core - no rendering, windowing, audio, or storage backend.
 | `tests/headless_match.rs` | Integration test driving a Match through the public library API only | - |
 | `tests/headless_replay.rs` | Integration test loading, validating, inspecting, re-serializing, and playing back every Replay schema version through the public library API only | - |
 | `tests/fixtures/replays/` | Literal on-disk Replays, one per schema version plus richer shapes, pinned to the builders that produced them | - |
-| `tests/windows_resources.rs` | Integration test reading back, on every host, the resources the build script writes for Windows, and comparing them byte for byte with what LLVM's resource tools make | - |
+| `tests/windows_resources.rs` | Integration test reading back, on every host, the resources the build script writes for Windows, and comparing what its writer makes of a cut-down copy of the icon byte for byte with what LLVM's resource tools make of it | - |
 | `tests/fixtures/windows_resources/` | Two resource scripts and the objects LLVM's `llvm-rc` and `llvm-cvtres` made of them, which that test compares with | - |
 | `assets/audio/` | Committed original marimba WAV files and provenance | - |
 | `tools/generate_marimba.py` | Deterministic audio generator and `--check` mode | - |

@@ -804,10 +804,11 @@ needs a tool found on each machine that builds the game, and a crate adds a
 dependency with its notices. Written directly, the object needs neither, is the
 same bytes wherever it is built, carries no timestamp, and names no path: it
 holds the icon's bytes, not its file name. `tests/windows_resources.rs` reads
-the object back on every host, and compares it byte for byte with what `llvm-rc`
-and `llvm-cvtres` make of a resource script giving the same resources;
-[docs/TESTING.md](TESTING.md#icon-tests) says what else it was compared with,
-and what was not.
+the object back on every host. It also has the writer make the object for a copy
+of the icon cut down to two images, and compares that byte for byte with what
+`llvm-rc` and `llvm-cvtres` make of a resource script giving the same resources;
+[docs/TESTING.md](TESTING.md#icon-tests) says what the game's own object was
+compared with, and what was not.
 
 ### The C runtime
 
