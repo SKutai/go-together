@@ -378,16 +378,34 @@ jobs:
         run: python scripts/build_native.py --target "$TARGET"
 
       # What the executable needs from the system it runs on, and whether it
-      # opens a console, read from the file itself.
-      - name: Show the DLLs the executable imports, and its subsystem
+      # opens a console, read from the file itself. A build that lost the
+      # linker arguments of `scripts/build_native.py` would still start, with
+      # the Universal C Runtime linked in again, and one that lost the
+      # `windows_subsystem` attribute would start with a console beside it, so
+      # the step fails unless the executable imports the Universal C Runtime
+      # from Windows (the `api-ms-win-crt-*` DLLs), needs no DLL of Visual
+      # Studio's redistributable package (`VCRUNTIME*.dll`, `MSVCP*.dll`), and
+      # names the Windows GUI subsystem.
+      - name: Check the DLLs the executable imports, and its subsystem
         shell: pwsh
         run: |
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $dumpbin = & $vswhere -latest -products * -find 'VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe' | Select-Object -First 1
           if (-not $dumpbin) { throw 'dumpbin.exe was not found in the Visual Studio installation.' }
           $executable = "target\$env:TARGET\release\go-together.exe"
-          & $dumpbin /nologo /dependents $executable
-          & $dumpbin /nologo /headers $executable | Select-String -Pattern 'subsystem'
+          $dependents = & $dumpbin /nologo /dependents $executable
+          if ($LASTEXITCODE -ne 0) { throw "dumpbin /dependents failed with exit code $LASTEXITCODE." }
+          $dependents
+          $dlls = @($dependents | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^[\w.-]+\.dll$' })
+          $runtime = @($dlls | Where-Object { $_ -like 'api-ms-win-crt-*' })
+          $redistributable = @($dlls | Where-Object { $_ -like 'vcruntime*' -or $_ -like 'msvcp*' })
+          "$($dlls.Count) DLLs, $($runtime.Count) of them the Universal C Runtime's."
+          if ($runtime.Count -eq 0) { throw 'The executable imports none of the api-ms-win-crt-* DLLs: the Universal C Runtime is linked into it.' }
+          if ($redistributable.Count -ne 0) { throw "The executable imports $($redistributable -join ', '), which come with Visual Studio's redistributable package, not with Windows." }
+          $headers = & $dumpbin /nologo /headers $executable
+          if ($LASTEXITCODE -ne 0) { throw "dumpbin /headers failed with exit code $LASTEXITCODE." }
+          $headers | Select-String -Pattern 'subsystem'
+          if (-not ($headers -match '^\s*2 subsystem \(Windows GUI\)')) { throw 'The executable does not name the Windows GUI subsystem, so Windows gives it a console.' }
 
       # The layout docs/DISTRIBUTION.md gives under "Native packages": one
       # folder, `Go Together`, holding the executable and the two license files,

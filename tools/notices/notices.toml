@@ -1026,16 +1026,16 @@ rests_on = [
 ]
 
 # Written from Microsoft's license terms for Visual Studio 2026 (Enterprise
-# and Professional, "Distributable Code"), read on 2026-12-04, and for the
-# Windows SDK ("Distributable Code" and its REDIST.TXT list), read on
-# 2026-12-05, and from the flag that `scripts/build_native.py` gives a build
-# for an `*-windows-msvc` target. No crate's file is behind it, so nothing
-# here stops the script when Microsoft's terms change: docs/DISTRIBUTION.md,
-# "The C runtime", says when to read them again.
+# and Professional, "Distributable Code"), read on 2026-12-04, and from the
+# flags that `scripts/build_native.py` gives a build for an `*-windows-msvc`
+# target, which link the Visual C++ runtime in and take the Universal C
+# Runtime from Windows. No crate's file is behind it, so nothing here stops
+# the script when Microsoft's terms change: docs/DISTRIBUTION.md, "The C
+# runtime", says when to read them again.
 [[section]]
-title = "Microsoft's C runtime, in the Windows build"
+title = "Microsoft's Visual C++ runtime, in the Windows build"
 path = "sections/microsoft-c-runtime.txt"
-sha256 = "5653defcb267931c4c090cd206128b63fce748a91d48bc96405d8c1fd30c1ffa"
+sha256 = "25dea4b3e985ff4a134e73ecbec5495385f9816c0c5a357fdc6c6240da13095a"
 
 
 # ---------------------------------------------------------------------------
