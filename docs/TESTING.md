@@ -1890,7 +1890,7 @@ For the web build:
 6. complete four short Matches and confirm only the newest three Replays remain;
 7. repeat with storage blocked/private and confirm play continues with visible
    failure handling; and
-8. serve an extracted `dist/` and confirm all JavaScript, WebAssembly, shell, and
-   audio requests are relative and same-origin.
+8. serve an extracted `dist/` and confirm all JavaScript, WebAssembly, and shell
+   requests are relative and same-origin, and that no sound file is requested.
 
 There is no service worker to unregister or offline cache to clear.
