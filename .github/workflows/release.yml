@@ -1,0 +1,758 @@
+name: Release
+
+# Builds the game's downloads, each on a GitHub-hosted runner of its own
+# platform with the repository's build scripts, and packages and checks each
+# where it was built. The browser and Windows downloads are made that way; the
+# macOS and Linux jobs build the executable only, until the scripts that package
+# them are in place, so a tag's run stops at the sums, before anything is
+# attested or drafted. docs/DISTRIBUTION.md, "The release workflow", says what
+# it does and what is left to a person.
+#
+# On a pull request, or a run started by hand from the Actions tab, the packages
+# and their SHA-256 sums are uploaded as the run's artifacts, to be downloaded
+# and tried, and that is all. None of these jobs is a required check, but they
+# are the only thing that compiles the game's Windows-only code, and the only
+# place the packaging runs, before a tag exists.
+#
+# On a pushed `vMAJOR.MINOR.PATCH` tag the same jobs run, and then the jobs that
+# only a tag run has: the advisory scan, an attestation of every file, and a
+# draft release holding them. The draft is published by hand, and nothing here
+# ever creates a tag.
+#
+# Nothing is cached, so every run follows one recipe: the crates `Cargo.lock`
+# names, the actions pinned to commits, Trunk, wasm-bindgen and cargo-deny at
+# fixed versions, and actionlint and butler checked against a SHA-256. (A tag
+# run could restore only caches made on `main` or by its own tag in any case.)
+# The rest moves by itself. Rust is the current stable release, as
+# `rust-toolchain.toml` asks; each runner is the current image of its label,
+# which names an operating system's version rather than `-latest` but which
+# GitHub rebuilds, usually every week, with newer tools in it; and the Linux
+# job's system packages are its distribution's current ones. A tag's run can
+# therefore meet a newer compiler or image than its pull requests did, and a new
+# warning with them. The draft's notes record the toolchain and the runner image
+# that built each download.
+#
+# A job's time limit is there only to stop one that hangs. The build jobs
+# usually take ten to twenty minutes and are given two hours, since on
+# 2026-12-05 a `windows-2025` runner, of the image the run before had built
+# on in seventeen minutes, was still compiling the game after sixty.
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  pull_request: {} # Never `pull_request_target`: a fork's pull request runs with a read-only token and no secret.
+  workflow_dispatch: {} # Builds and packages, from the Actions tab, on any branch; it never releases.
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # A newer push to a pull request makes its older run worthless; a tag run is
+  # never cancelled.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  # As in CI. The build scripts add their own flags to this rather than
+  # replacing it, so a warning in code that only one platform compiles fails
+  # that platform's build here.
+  RUSTFLAGS: -D warnings
+
+defaults:
+  run:
+    # Also on Windows, where it is Git's bash: `-e` and `pipefail` on every
+    # step, and one language for every script below.
+    shell: bash
+
+jobs:
+  plan:
+    name: Version
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      release: ${{ steps.version.outputs.release }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          # The whole history, so that a tag's commit can be found on `main`.
+          fetch-depth: 0
+
+      # Every file name below is made from this version. On a tag it must be
+      # the tag's own version, the tagged commit must be on `main`, and its
+      # workflows must be `main`'s: GitHub refuses a workflow's token a release
+      # whose commit adds or changes a file under `.github/workflows/` compared
+      # with the default branch (the REST API's "Create a release"), and
+      # checking that here stops the run before it builds anything rather than
+      # at the release after it. These guard against a mistake, not against
+      # someone who can push a tag: the workflow that runs is the tagged
+      # commit's own.
+      - name: Read the version, and hold a tag to it
+        id: version
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          python3 - > "$RUNNER_TEMP/version" <<'EOF'
+          import tomllib
+
+          with open("Cargo.toml", "rb") as manifest:
+              package = tomllib.load(manifest)["package"]
+          with open("Cargo.lock", "rb") as lock:
+              locked = [
+                  entry["version"]
+                  for entry in tomllib.load(lock)["package"]
+                  if entry["name"] == package["name"]
+              ]
+          if locked != [package["version"]]:
+              raise SystemExit(
+                  f"::error::Cargo.toml gives version {package['version']} and Cargo.lock records "
+                  f"{', '.join(locked) or 'no entry'} for the game: change both, as "
+                  "docs/DISTRIBUTION.md says."
+              )
+          print(package["version"])
+          EOF
+          version=$(< "$RUNNER_TEMP/version")
+          number='(0|[1-9][0-9]*)'
+          if ! [[ $version =~ ^$number\.$number\.$number(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo "::error::Cargo.toml's version, '$version', is not MAJOR.MINOR.PATCH with an optional pre-release."
+            exit 1
+          fi
+
+          release=false
+          if [[ $EVENT == push && $REF == refs/tags/* ]]; then
+            if [[ $TAG != "v$version" ]]; then
+              echo "::error::The tag is $TAG and Cargo.toml's version is $version: a release's tag is v$version."
+              exit 1
+            fi
+            if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
+              echo "::error::$TAG is not on main. A release is built from a commit that main has."
+              exit 1
+            fi
+            if ! git diff --quiet HEAD refs/remotes/origin/main -- .github/workflows; then
+              echo "::error::The workflows at $TAG differ from main's newest, so GitHub would refuse to create the release. Tag main's newest commit, and merge no change to a workflow until the run is done."
+              git diff --stat HEAD refs/remotes/origin/main -- .github/workflows
+              exit 1
+            fi
+            release=true
+          fi
+          prerelease=false
+          if [[ $version == *-* ]]; then
+            prerelease=true
+          fi
+          echo "Version $version; release: $release; pre-release: $prerelease."
+          {
+            echo "version=$version"
+            echo "release=$release"
+            echo "prerelease=$prerelease"
+          } >> "$GITHUB_OUTPUT"
+
+  # The tag-only jobs below never run on a pull request, so a mistake in one
+  # would otherwise first show itself on the tag. actionlint reads every
+  # workflow for what GitHub only finds when a job runs - an expression, a
+  # context used where it is not available, a `needs` or an output that does not
+  # exist - and runs shellcheck, which the runner image has, on each `run:`
+  # script. It is downloaded as one pinned release and checked against the
+  # SHA-256 written here, which is the digest GitHub's API reported for that
+  # file on 2026-12-04 and the one the release's own checksum file gives: the
+  # pin trusts the file as it was first read.
+  lint:
+    name: Workflow lint (actionlint)
+    if: github.event_name != 'push'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Fetch actionlint 1.7.12 and check it
+        run: |
+          curl --fail --location --silent --show-error --output "$RUNNER_TEMP/actionlint.tar.gz" \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" \
+            | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+
+      # This actionlint's list of GitHub's runner labels is older than the
+      # `ubuntu-26.04` image, which every Linux job here runs on.
+      - name: Lint the workflows
+        run: |
+          shellcheck --version
+          "$RUNNER_TEMP/actionlint" -color -ignore 'label "ubuntu-26\.04" is unknown'
+
+  # The itch.io upload (`itch.yml`) runs only on a tag, once it is switched on,
+  # so this fetches butler exactly as that job does, from the same address and
+  # against the same SHA-256, and runs it, without a key: a pull request then
+  # learns if the file has gone or changed. Change the two together.
+  butler:
+    name: butler (fetched as the itch.io upload does)
+    if: github.event_name != 'push'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - name: Fetch butler 15.32.0 and check it
+        run: |
+          curl --fail --location --silent --show-error --output "$RUNNER_TEMP/butler.zip" \
+            https://github.com/itchio/butler/releases/download/v15.32.0/butler-linux-amd64.zip
+          echo "5db7b053fc9b578b86ffaf3520a12b952eb95c9225171cc5720dfbc9fe4574b3  $RUNNER_TEMP/butler.zip" \
+            | sha256sum --check --strict
+          unzip -q -d "$RUNNER_TEMP/butler" "$RUNNER_TEMP/butler.zip"
+          ls -lR "$RUNNER_TEMP/butler"
+          chmod +x "$RUNNER_TEMP/butler/linux-amd64/butler"
+          "$RUNNER_TEMP/butler/linux-amd64/butler" --version
+
+  # The scan `audit.yml` runs weekly, run on the tagged commit with a fresh
+  # registry. A finding that `deny.toml` does not list stops the release before
+  # anything is attested, since an attestation is permanent and public: settle
+  # it, then tag again.
+  advisories:
+    name: Advisory scan of the tagged commit
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
+
+      # The version `ci.yml` and `audit.yml` install: change all three together.
+      # `RUSTFLAGS` is emptied because `-D warnings` is a rule about this
+      # repository's code, not about building someone else's.
+      - name: Install cargo-deny 0.22.2
+        env:
+          RUSTFLAGS: ''
+        run: cargo install cargo-deny --locked --version 0.22.2
+
+      - name: Scan the dependencies for advisories and yanked versions
+        run: cargo deny --locked check -D warnings advisories
+
+  web:
+    name: Browser download
+    needs: plan
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    outputs:
+      toolchain: ${{ steps.toolchain.outputs.toolchain }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install stable Rust with the WASM target
+        uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Install Trunk 0.21.14
+        env:
+          RUSTFLAGS: ''
+        run: cargo install trunk --locked --version 0.21.14
+
+      # wasm-bindgen's command-line tool writes the JavaScript and the
+      # WebAssembly that the download holds. Left to itself, Trunk downloads
+      # it prebuilt from GitHub and checks it against nothing; built here from
+      # crates.io instead, at the version `Cargo.lock` names, which is the one
+      # Trunk asks for, it meets the bar every other tool here meets.
+      - name: Install wasm-bindgen's command-line tool from source
+        env:
+          RUSTFLAGS: ''
+        run: |
+          python3 - > "$RUNNER_TEMP/wasm-bindgen-version" <<'EOF'
+          import tomllib
+
+          with open("Cargo.lock", "rb") as lock:
+              versions = [
+                  entry["version"]
+                  for entry in tomllib.load(lock)["package"]
+                  if entry["name"] == "wasm-bindgen"
+              ]
+          if len(versions) != 1:
+              raise SystemExit(
+                  f"::error::Cargo.lock names {len(versions)} versions of wasm-bindgen, "
+                  "and Trunk builds with one."
+              )
+          print(versions[0])
+          EOF
+          cargo install wasm-bindgen-cli --locked --version "$(< "$RUNNER_TEMP/wasm-bindgen-version")"
+
+      # Trunk is run offline below, and offline it has Cargo build offline too.
+      - name: Fetch the crates
+        run: cargo fetch --locked
+
+      - name: Show the toolchain
+        id: toolchain
+        run: |
+          rustc --version --verbose
+          trunk --version
+          wasm-bindgen --version
+          image="runner image ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+          echo "$image"
+          echo "toolchain=$(rustc --version), $(trunk --version), $(wasm-bindgen --version); $image" >> "$GITHUB_OUTPUT"
+
+      # Offline, Trunk downloads no tool, so it fails rather than fetch one if
+      # the wasm-bindgen above is not the version it needs, and it skips its
+      # check for a newer Trunk.
+      - name: Build and verify the distribution
+        env:
+          TRUNK_OFFLINE: 'true'
+        run: scripts/build-web.sh
+
+      # From inside `dist/`, so that `index.html` is at the archive's top, as
+      # itch.io requires. `-X` leaves out the extra fields that record each
+      # file's owner and group by number.
+      - name: Archive the distribution
+        run: |
+          mkdir -p out
+          (cd dist && zip -r -X -9 "../out/go-together-v$VERSION-html5.zip" .)
+          unzip -l "out/go-together-v$VERSION-html5.zip"
+
+      # On this runner the account is called `runner`, which is also a word in
+      # the build's own text (winit's `runner.rs`), so the name is noted rather
+      # than failed on; a member owned by the account still fails.
+      - name: Check the archive for this machine's paths and name
+        run: python3 scripts/machine_paths.py check --name-is-a-word "out/go-together-v$VERSION-html5.zip"
+
+      - name: Upload the archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: out/go-together-v${{ needs.plan.outputs.version }}-html5.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    name: Windows download
+    needs: plan
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      TARGET: x86_64-pc-windows-msvc
+    outputs:
+      toolchain: ${{ steps.toolchain.outputs.toolchain }}
+    steps:
+      # Git on this image converts line endings when it checks out, which would
+      # give the package's `LICENSE` Windows line endings and make the build
+      # from bytes other than the commit's.
+      - name: Keep the repository's line endings
+        run: git config --global core.autocrlf false
+
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Show the toolchain
+        id: toolchain
+        run: |
+          rustc --version --verbose
+          image="runner image ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+          echo "$image"
+          echo "toolchain=$(rustc --version); $image" >> "$GITHUB_OUTPUT"
+
+      - name: Build the executable
+        run: python scripts/build_native.py --target "$TARGET"
+
+      # What the executable needs from the system it runs on, and whether it
+      # opens a console, read from the file itself.
+      - name: Show the DLLs the executable imports, and its subsystem
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $dumpbin = & $vswhere -latest -products * -find 'VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe' | Select-Object -First 1
+          if (-not $dumpbin) { throw 'dumpbin.exe was not found in the Visual Studio installation.' }
+          $executable = "target\$env:TARGET\release\go-together.exe"
+          & $dumpbin /nologo /dependents $executable
+          & $dumpbin /nologo /headers $executable | Select-String -Pattern 'subsystem'
+
+      # The layout docs/DISTRIBUTION.md gives under "Native packages": one
+      # folder, `Go Together`, holding the executable, the two license files
+      # exactly as the commit has them, and the sounds beside them. A zip
+      # records no owner; Python's writes `/` between folders, as the format
+      # asks, wherever it runs.
+      - name: Package the executable
+        run: |
+          package="package/Go Together"
+          mkdir -p "$package" out
+          cp "target/$TARGET/release/go-together.exe" LICENSE THIRD-PARTY-NOTICES.txt "$package/"
+          cp -R assets "$package/assets"
+          python - "out/go-together-v$VERSION-windows.zip" package <<'EOF'
+          import sys
+          import zipfile
+          from pathlib import Path
+
+          archive, folder = Path(sys.argv[1]), Path(sys.argv[2])
+          with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zipped:
+              for path in sorted(folder.rglob("*")):
+                  zipped.write(path, path.relative_to(folder).as_posix())
+              for member in zipped.infolist():
+                  print(f"{member.file_size:>12}  {member.filename}")
+          EOF
+
+      # The account on this runner is `runneradmin`, which is not a word the
+      # build's text holds, so the check fails on it as it would anywhere.
+      - name: Check the archive for this machine's paths and name
+        run: python scripts/machine_paths.py check "out/go-together-v$VERSION-windows.zip"
+
+      - name: Upload the archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: out/go-together-v${{ needs.plan.outputs.version }}-windows.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
+  # No macOS package is made yet: the application bundle comes from a script
+  # of its own, which this job will run once it exists. Until then it builds
+  # the executable as `scripts/build_native.py` does on a Mac, so that a pull
+  # request still learns whether the game builds there, and uploads nothing:
+  # a tag run then stops at the sums, which refuse a release with a download
+  # missing.
+  macos:
+    name: macOS build (no package yet)
+    needs: plan
+    runs-on: macos-26
+    timeout-minutes: 120
+    outputs:
+      toolchain: ${{ steps.toolchain.outputs.toolchain }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
+
+      - name: Show the toolchain
+        id: toolchain
+        run: |
+          rustc --version --verbose
+          image="runner image ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+          echo "$image"
+          echo "toolchain=$(rustc --version); $image" >> "$GITHUB_OUTPUT"
+
+      - name: Build the executable
+        run: python3 scripts/build_native.py
+
+  # No Linux package is made yet: the release's Linux build is made in an older
+  # distribution's container, by a recipe of its own, which this job will run
+  # once it exists. Until then it builds the executable on the runner itself,
+  # with the system packages CI installs, so that a pull request still learns
+  # whether the game builds there, and uploads nothing: an executable built
+  # against this image's C library would not start on most systems a player has.
+  linux:
+    name: Linux build (no package yet)
+    needs: plan
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    outputs:
+      toolchain: ${{ steps.toolchain.outputs.toolchain }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install Bevy system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes \
+            g++ \
+            libasound2-dev \
+            libudev-dev \
+            libwayland-dev \
+            libx11-dev \
+            libxkbcommon-dev \
+            pkg-config
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
+
+      - name: Show the toolchain
+        id: toolchain
+        run: |
+          rustc --version --verbose
+          image="runner image ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+          echo "$image"
+          echo "toolchain=$(rustc --version); $image" >> "$GITHUB_OUTPUT"
+
+      - name: Build the executable
+        run: python3 scripts/build_native.py
+
+  # Gathers the archives, checks that each carries the two license files as the
+  # commit has them, and lists them with their SHA-256 in one file, which is
+  # checked like the archives. On a pull request that is the last step; on a
+  # tag every one of the four downloads must be there.
+  sums:
+    name: SHA-256 sums
+    needs: [plan, web, windows, macos, linux]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      RELEASE: ${{ needs.plan.outputs.release }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # `skip-decompress` keeps each archive as it was uploaded: without it a
+      # zip would be unpacked on the way in.
+      - name: Download the archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: go-together-v${{ needs.plan.outputs.version }}-*
+          path: release
+          merge-multiple: true
+          skip-decompress: true
+
+      - name: Check that every download is here
+        if: needs.plan.outputs.release == 'true'
+        run: |
+          missing=0
+          for platform in html5.zip windows.zip macos.zip linux.tar.gz; do
+            if [[ ! -f "release/go-together-v$VERSION-$platform" ]]; then
+              echo "::error::go-together-v$VERSION-$platform was not built, and a release carries all four downloads."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      # Each archive must carry `LICENSE` and `THIRD-PARTY-NOTICES.txt`, and
+      # every copy of either, wherever it lies in the archive, must be the
+      # commit's file byte for byte.
+      - name: Check the license files in each archive
+        run: |
+          python3 - release/go-together-v"$VERSION"-* <<'EOF'
+          import sys
+          import tarfile
+          import zipfile
+          from pathlib import Path
+
+          wanted = {name: Path(name).read_bytes() for name in ("LICENSE", "THIRD-PARTY-NOTICES.txt")}
+          failed = False
+          for archive in map(Path, sys.argv[1:]):
+              copies = []
+              if zipfile.is_zipfile(archive):
+                  with zipfile.ZipFile(archive) as zipped:
+                      for member in zipped.infolist():
+                          if Path(member.filename).name in wanted and not member.is_dir():
+                              copies.append((member.filename, zipped.read(member)))
+              else:
+                  with tarfile.open(archive) as tarred:
+                      for member in tarred.getmembers():
+                          if Path(member.name).name in wanted and member.isfile():
+                              copies.append((member.name, tarred.extractfile(member).read()))
+              for name, content in wanted.items():
+                  found = [path for path, data in copies if Path(path).name == name]
+                  if not found:
+                      print(f"::error::{archive.name} carries no {name}.")
+                      failed = True
+                  for path, data in copies:
+                      if Path(path).name == name and data != content:
+                          print(f"::error::{archive.name}: {path} is not the commit's {name}.")
+                          failed = True
+                  print(f"{archive.name}: {name} at {', '.join(found) or 'nowhere'}")
+          sys.exit(1 if failed else 0)
+          EOF
+
+      - name: Make the sums
+        working-directory: release
+        run: |
+          export LC_ALL=C
+          shopt -s nullglob
+          archives=(go-together-v"$VERSION"-*)
+          if (( ${#archives[@]} == 0 )); then
+            echo "::error::No archive was built."
+            exit 1
+          fi
+          sha256sum "${archives[@]}" > "go-together-v$VERSION-SHA256SUMS.txt"
+          cat "go-together-v$VERSION-SHA256SUMS.txt"
+          {
+            echo '| File | Bytes | SHA-256 |'
+            echo '| --- | ---: | --- |'
+            while read -r sum name; do
+              echo "| \`$name\` | $(stat --format=%s "$name") | \`$sum\` |"
+            done < "go-together-v$VERSION-SHA256SUMS.txt"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check the sums file for this machine's paths and name
+        run: python3 scripts/machine_paths.py check --name-is-a-word "release/go-together-v$VERSION-SHA256SUMS.txt"
+
+      - name: Upload the sums
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          path: release/go-together-v${{ needs.plan.outputs.version }}-SHA256SUMS.txt
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
+  # One attestation of build provenance naming each archive and the sums by
+  # digest: it says that the files with those digests were made by this
+  # workflow, from this tag and commit, on GitHub's runners. For a public
+  # repository it is signed through Sigstore's public-good instance and recorded
+  # in its public transparency log at this step, permanently, whether or not the
+  # release is ever published, so it is made only on a tag, once the downloads
+  # and the advisory scan have passed. The permissions are those of the action's
+  # own provenance example (`artifact-metadata` is only for a storage record,
+  # which needs a push to a registry). docs/DISTRIBUTION.md, "Checking a
+  # download", gives the command that checks one.
+  attest:
+    name: Attest the downloads
+    needs: [plan, advisories, sums]
+    if: needs.plan.outputs.release == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - name: Download the archives and the sums
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: go-together-v${{ needs.plan.outputs.version }}-*
+          path: release
+          merge-multiple: true
+          skip-decompress: true
+
+      - name: Check the archives against the sums
+        working-directory: release
+        run: sha256sum --check --strict "go-together-v$VERSION-SHA256SUMS.txt"
+
+      - name: Attest the archives and the sums
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: release/go-together-v${{ needs.plan.outputs.version }}-*
+
+  # A draft, which only people with push access can see, holding every file
+  # from the start: if the repository makes releases immutable, a release's
+  # files are locked when it is published, so nothing may be added after.
+  # `--verify-tag` stops rather than create a tag that is not there. Publishing
+  # the draft, after checking what it holds, is a person's step.
+  release:
+    name: Draft release
+    needs: [plan, attest, web, windows, macos, linux]
+    if: needs.plan.outputs.release == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      PRERELEASE: ${{ needs.plan.outputs.prerelease }}
+    steps:
+      - name: Download the archives and the sums
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: go-together-v${{ needs.plan.outputs.version }}-*
+          path: release
+          merge-multiple: true
+          skip-decompress: true
+
+      # GitHub lets several drafts name one tag, so a second run for the same
+      # tag would add a second draft beside the first.
+      - name: Check that the tag has no release yet
+        run: |
+          existing=$(gh api --paginate "repos/$GH_REPO/releases" \
+            --jq ".[] | select(.tag_name == \"$TAG\") | .html_url")
+          if [[ -n $existing ]]; then
+            echo "::error::$TAG already has a release or a draft: $existing. Delete the draft to make it again."
+            exit 1
+          fi
+
+      - name: Write the release notes
+        env:
+          SERVER: ${{ github.server_url }}
+          RUN: ${{ github.run_id }}
+          COMMIT: ${{ github.sha }}
+          WEB: ${{ needs.web.outputs.toolchain }}
+          WINDOWS: ${{ needs.windows.outputs.toolchain }}
+          MACOS: ${{ needs.macos.outputs.toolchain }}
+          LINUX: ${{ needs.linux.outputs.toolchain }}
+        run: |
+          {
+            echo "Go Together $VERSION, built from \`$TAG\` (commit $COMMIT) by [the release workflow]($SERVER/$GH_REPO/actions/runs/$RUN)."
+            echo
+            echo '| File | SHA-256 |'
+            echo '| --- | --- |'
+            while read -r sum name; do
+              echo "| \`$name\` | \`$sum\` |"
+            done < "release/go-together-v$VERSION-SHA256SUMS.txt"
+            echo
+            echo "The same sums are in \`go-together-v$VERSION-SHA256SUMS.txt\`, and every file has an attestation of where it was built:"
+            echo
+            echo '```sh'
+            echo "gh attestation verify go-together-v$VERSION-windows.zip \\"
+            echo "  --repo $GH_REPO \\"
+            echo "  --signer-workflow $GH_REPO/.github/workflows/release.yml \\"
+            echo "  --source-ref refs/tags/$TAG \\"
+            echo "  --deny-self-hosted-runners"
+            echo '```'
+            echo
+            echo "The Windows and macOS downloads are not signed with a certificate either system recognises, so each warns before the game first runs. [Checking a download]($SERVER/$GH_REPO/blob/$TAG/docs/DISTRIBUTION.md#checking-a-download) says how to check a file, and what a check does and does not tell you."
+            echo
+            echo "Built with:"
+            echo
+            echo "- Browser: $WEB"
+            echo "- Windows: $WINDOWS"
+            echo "- macOS: $MACOS"
+            echo "- Linux: $LINUX"
+          } > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+
+      - name: Create the draft release
+        run: |
+          options=(--draft --verify-tag --title "Go Together $VERSION" --notes-file "$RUNNER_TEMP/notes.md")
+          if [[ $PRERELEASE == true ]]; then
+            options+=(--prerelease)
+          fi
+          gh release create "$TAG" "${options[@]}" release/go-together-v"$VERSION"-*
+
+  # Uploading to itch.io is written, in `itch.yml`, and switched off: no job
+  # here calls it. It reads its key from the environment `itch-io`, and a run
+  # whose job names an environment that does not exist makes GitHub create it,
+  # with no protection - GitHub's documentation does not say whether a job
+  # skipped by its `if:` counts - so nothing here may name it until that
+  # environment exists. Once the itch.io page and the environment do, a pull
+  # request switches the upload on by adding this job, with the page's address:
+  #
+  # itch:
+  #   name: Upload to itch.io
+  #   needs: [plan, release]
+  #   if: needs.plan.outputs.prerelease == 'false'
+  #   uses: ./.github/workflows/itch.yml
+  #   with:
+  #     page: <user>/<game>
+  #     version: ${{ needs.plan.outputs.version }}
+  #   secrets:
+  #     BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
