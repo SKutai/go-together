@@ -56,6 +56,8 @@ pub(crate) mod visuals;
 pub(crate) mod window;
 
 use bevy::app::PluginGroupBuilder;
+use bevy::asset::io::memory::MemoryAssetReader;
+use bevy::asset::io::{AssetSourceBuilder, AssetSourceId};
 use bevy::prelude::*;
 use bevy::ui_widgets::ButtonPlugin;
 
@@ -68,7 +70,7 @@ use crate::input::controller::{
 };
 use crate::input::{SemanticInput, update_semantic_input};
 use crate::platform::ReplayStorageWarning;
-use crate::platform::{WindowPlatformConfig, asset_root, window_platform_config};
+use crate::platform::{WindowPlatformConfig, window_platform_config};
 use crate::presentation::APP_BACKGROUND;
 use crate::replay_library::ReplayLibrary;
 use crate::settings::{ControlsConfig, SettingsStore, load_user_controls};
@@ -193,10 +195,6 @@ fn startup_diagnostics(binding_warning: Option<&str>) -> Diagnostics {
 /// settings file's path, an unreadable Replay, or an OS error. Nothing moves between them - the Settings screen's inline text and
 /// the Replay Library's warning list still receive exactly what they did
 /// before.
-///
-/// `AppPlugin::build` adds one more message to the result: resolving the
-/// asset root is the third startup step that runs before `LogPlugin`, and it
-/// is not reachable from here because it happens inside the plugin.
 fn deferred_startup_warnings(
     binding_warning: Option<&str>,
     replay_warnings: &[ReplayStorageWarning],
@@ -304,21 +302,12 @@ struct AppPlugin;
 impl Plugin for AppPlugin {
     fn build(&self, app: &mut App) {
         let platform_window = window_platform_config();
-        // Evaluated here, which is still before `DefaultPlugins` - and so
-        // before `LogPlugin` - is added, so this failure gets the same
-        // treatment as `run`'s: carried, not logged where it happens. The
-        // resource is normally already inserted by `run`; `init_resource`
-        // keeps this plugin usable on its own without silently dropping the
-        // message.
-        let (asset_path, asset_root_warning) = asset_root();
+        // Normally already inserted by `run`; `init_resource` keeps this
+        // plugin usable on its own, where `emit_deferred_startup_warnings`
+        // would otherwise find no resource to drain.
         app.init_resource::<DeferredStartupWarnings>();
-        if let Some(warning) = asset_root_warning {
-            app.world_mut()
-                .resource_mut::<DeferredStartupWarnings>()
-                .push(warning);
-        }
         let game_window = GameWindowPlugin::new(&platform_window);
-        app.add_plugins(engine_plugins(asset_path, platform_window))
+        app.add_plugins(engine_plugins(platform_window))
             .init_state::<AppScreen>()
             .add_plugins(WindowLayoutPlugin)
             .add_plugins(game_window)
@@ -347,8 +336,9 @@ impl Plugin for AppPlugin {
     }
 }
 
-/// Bevy's `DefaultPlugins` as the game runs them: its asset root, its
-/// window as [`window::primary_window`] makes it, and without
+/// Bevy's `DefaultPlugins` as the game runs them: with an asset server that
+/// reads no files ([`NoAssetFiles`], added before the `AssetPlugin` it must
+/// precede), its window as [`window::primary_window`] makes it, and without
 /// `bevy_ui_widgets`' own `ButtonPlugin`.
 ///
 /// The crate's buttons are pressed by `ui::button` and the focus ring
@@ -356,17 +346,48 @@ impl Plugin for AppPlugin {
 /// and press the focused one again on every Enter or Space, including a
 /// Space typed into the Replay Library's search field - see `ui::button`'s
 /// module docs, and the canary there that pins why.
-fn engine_plugins(asset_path: String, platform_window: WindowPlatformConfig) -> PluginGroupBuilder {
+fn engine_plugins(platform_window: WindowPlatformConfig) -> PluginGroupBuilder {
     DefaultPlugins
-        .set(AssetPlugin {
-            file_path: asset_path,
-            ..default()
-        })
+        .build()
+        .add_before::<AssetPlugin>(NoAssetFiles)
         .set(WindowPlugin {
             primary_window: Some(primary_window(&platform_window)),
             ..default()
         })
         .disable::<ButtonPlugin>()
+}
+
+/// Gives Bevy's asset server an empty default source, so that it reads no
+/// files.
+///
+/// The game loads nothing by path: its sounds are compiled in (`crate::audio`),
+/// and what Bevy loads for itself, its shaders and its font, Bevy compiles in
+/// too. Left as it is, the default source reads an `assets/` folder: in the
+/// checkout under `cargo run` and `cargo test`, which set `CARGO_MANIFEST_DIR`,
+/// beside the executable in a package, and beside the page in a browser. So a
+/// load by path would work in development and fail in every package. Empty, it
+/// refuses every path, everywhere. It also keeps a native build from looking
+/// for that folder at all, which Bevy 0.20 does as `AssetPlugin` builds,
+/// stopping the program if the executable cannot be located while neither
+/// `BEVY_ASSET_ROOT` nor `CARGO_MANIFEST_DIR` is set.
+///
+/// It has to be added before `AssetPlugin`, which keeps a default source that
+/// is already registered and builds every source as it is added. Added after
+/// it, it would change nothing, with no more sign than an error in the log, so
+/// it stops the program instead.
+struct NoAssetFiles;
+
+impl Plugin for NoAssetFiles {
+    fn build(&self, app: &mut App) {
+        assert!(
+            !app.world().contains_resource::<AssetServer>(),
+            "NoAssetFiles must be added before AssetPlugin, which builds the asset sources",
+        );
+        app.register_asset_source(
+            AssetSourceId::Default,
+            AssetSourceBuilder::new(|| Box::new(MemoryAssetReader::default())),
+        );
+    }
 }
 
 /// Declares every real cross-set dependency in the `Update` schedule.
@@ -581,13 +602,89 @@ mod tests {
         use bevy::input_focus::{InputDispatchPlugin, InputFocusPlugin};
         use bevy::ui_widgets::{CheckboxPlugin, SliderPlugin};
 
-        let plugins = engine_plugins("assets".into(), window_platform_config());
+        let plugins = engine_plugins(window_platform_config());
         assert!(plugins.contains::<ButtonPlugin>(), "it is in the group");
         assert!(!plugins.enabled::<ButtonPlugin>(), "and it is disabled");
         assert!(plugins.enabled::<CheckboxPlugin>());
         assert!(plugins.enabled::<SliderPlugin>());
         assert!(plugins.enabled::<InputFocusPlugin>());
         assert!(plugins.enabled::<InputDispatchPlugin>());
+    }
+
+    /// The asset server the game runs with reads no files. The game's own
+    /// plugin group is built, in its own order, up to `AssetPlugin`, and a
+    /// sound that is in the checkout is then not found through the default
+    /// source, while Bevy's own default source, which `cargo test` points at
+    /// the checkout, reads it. So this fails if `NoAssetFiles` leaves the
+    /// group or moves after `AssetPlugin`.
+    #[test]
+    fn the_asset_server_reads_no_files() {
+        use bevy::app::{PanicHandlerPlugin, TaskPoolPlugin, TerminalCtrlCHandlerPlugin};
+        use bevy::asset::io::AssetReaderError;
+        use bevy::log::LogPlugin;
+        use bevy::tasks::block_on;
+        use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+        use std::path::Path;
+
+        let sound = Path::new("audio/marimba_a3.wav");
+        let checkout = Path::new(env!("CARGO_MANIFEST_DIR"));
+        assert!(checkout.join("assets").join(sound).is_file());
+        let read = |app: &App| {
+            let server = app.world().resource::<AssetServer>();
+            let source = server.get_source(AssetSourceId::Default).unwrap();
+            block_on(source.reader().read(sound)).map(|_| ())
+        };
+
+        let mut bevy_alone = App::new();
+        bevy_alone.add_plugins((TaskPoolPlugin::default(), AssetPlugin::default()));
+        assert!(
+            read(&bevy_alone).is_ok(),
+            "Bevy's own default source reads it"
+        );
+
+        // The three plugins that change the whole process (its panic hook,
+        // its logger and its Ctrl+C handler) stay out of the test binary.
+        let group = engine_plugins(window_platform_config())
+            .disable::<PanicHandlerPlugin>()
+            .disable::<LogPlugin>()
+            .disable::<TerminalCtrlCHandlerPlugin>()
+            .add_after::<AssetPlugin>(StopBuilding);
+        let mut game = App::new();
+        match catch_unwind(AssertUnwindSafe(|| {
+            game.add_plugins(group);
+        })) {
+            Err(stopped) if stopped.is::<StopBuilding>() => {}
+            Err(other) => resume_unwind(other),
+            Ok(()) => panic!("the group was built past AssetPlugin"),
+        }
+        assert!(matches!(read(&game), Err(AssetReaderError::NotFound(_))));
+    }
+
+    /// Stops building a plugin group where it is added, so that a test can
+    /// build the game's group up to a point. After `AssetPlugin` come the
+    /// window's event loop and the renderer, which need a display and a GPU.
+    struct StopBuilding;
+
+    impl Plugin for StopBuilding {
+        fn build(&self, _: &mut App) {
+            // `resume_unwind`, unlike `panic!`, skips the panic hook, so
+            // stopping prints nothing.
+            std::panic::resume_unwind(Box::new(StopBuilding));
+        }
+    }
+
+    /// Added after `AssetPlugin`, `NoAssetFiles` would change nothing, and
+    /// Bevy would only log an error, so it stops the program instead.
+    #[test]
+    #[should_panic(expected = "NoAssetFiles must be added before AssetPlugin")]
+    fn no_asset_files_after_the_asset_plugin_stops_the_program() {
+        use bevy::app::TaskPoolPlugin;
+
+        App::new().add_plugins((
+            TaskPoolPlugin::default(),
+            AssetPlugin::default(),
+            NoAssetFiles,
+        ));
     }
 
     /// [`AppScreen::ALL`] is a mirror of the enum with no compiler-visible
