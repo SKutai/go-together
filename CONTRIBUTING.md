@@ -124,30 +124,49 @@ for them: they are the only thing that compiles the game's Windows-only code.
 Read their result before merging a change to the build, its scripts, the
 packaging, or code that only one platform compiles.
 
+CI denies compiler warnings beyond Clippy as well: its workflow sets
+`RUSTFLAGS: -D warnings`, so a warning fails `cargo test`, `cargo build` and
+`scripts/build-web.sh` there, while on your machine only the Clippy commands
+deny one. Clippy checks the same code as `cargo test` and `cargo build`, so what
+the setting adds in practice is the code that only `scripts/build-web.sh`
+compiles: it is the one build in the list made without debug assertions, in its
+`wasm-release` profile. To deny warnings as CI does, set
+`RUSTFLAGS='-D warnings'` for every command in the list. Cargo keeps a separate
+build for each set of flags, so the first run that way compiles everything
+again, the dependencies included, apart from the build scripts and procedural
+macros of a command given `--target`, which the flags do not reach. Going back
+costs nothing, since the build without the flag is still there (Cargo 1.100,
+2026-12-04).
+
 `cargo deny` is the one command there that checks other people's work and not
 this repository's. It reads `deny.toml` and fails if a crate that any build the
 game ships for would compile is under a license that file does not allow, or
 comes from anywhere but crates.io. It compiles nothing and takes about a second
 once the crates are downloaded, so it only has something new to say when
-`Cargo.toml` or `Cargo.lock` changes; it is in the list because a download of
-the game redistributes every one of those crates.
+`Cargo.toml`, `Cargo.lock` or `deny.toml` changes; it is in the list because a
+download of the game redistributes every one of those crates.
 [docs/SECURITY.md](docs/SECURITY.md#dependency-licenses-and-sources) says which
 licenses are allowed and why, and `deny.toml` says what to do when the check
 refuses a crate you are adding. It needs the pinned `cargo-deny` from
 [Setup](#setup).
 
-`python3 tools/generate_notices.py --check` is its companion. Those licenses
-ask that their notices travel with every copy of the game, and
+`python3 tools/generate_notices.py --check` is its companion. Those licenses ask
+that their notices travel with every copy of the game, and
 `THIRD-PARTY-NOTICES.txt` is where they are collected: the command regenerates
-that file from the crates in `Cargo.lock` and fails if the committed one
-differs by a byte, or if it finds something that would make the file wrong,
-such as a crate whose license text it cannot find. Like `cargo deny` it has
-something new to say only when the dependency graph changes, and then it nearly
-always does: see
-[Updating the third-party notices](#updating-the-third-party-notices). It needs
-the pinned `cargo-about` from [Setup](#setup), Python 3.11, and the crates
-downloaded (`cargo fetch --locked`, which the `cargo deny` command before it
-has already done).
+that file from the crates in `Cargo.lock` and fails if the committed one differs
+by a byte, or if it finds something that would make the file wrong, such as a
+crate whose license text it cannot find. Like `cargo deny` it has something new
+to say when the dependency graph changes, and then it nearly always does: see
+[Updating the third-party notices](#updating-the-third-party-notices). It can
+also fail with the graph unchanged, after an edit to `about.toml`, `deny.toml`,
+the script or anything under `tools/notices/`: the two configurations have to
+agree, each text kept under `tools/notices/` has to match the checksum
+`notices.toml` records for it, and the committed file has to be what they all
+produce now. It needs Python 3.11 or newer, the crates downloaded
+(`cargo fetch --locked`, which the `cargo deny` command before it has already
+done) and the pinned `cargo-about` from [Setup](#setup): under any other version
+it stops before comparing anything, since another version can find license texts
+differently.
 
 Because warnings are denied in the headless configuration too, "no unused
 code" has to hold there separately: an item in a core module (`rules`,
@@ -253,12 +272,16 @@ into `/tmp` at the fullest moment of that, another 1.35GB. On the
 through a memory map gets, instead of an error message, when the disk fills.
 
 So the job builds with `CARGO_PROFILE_DEV_DEBUG: none`, which leaves local
-builds alone. Measured the same way, it now peaks at **3.3GB**, the doctest
+builds alone. Measured the same way, that peaked at **3.3GB**, the doctest
 binary included (`line-tables-only` would have been 7.1GB), and on the
-`ubuntu-24.04` runner the job ended with 9-11GB still free. Its cache holds
-only the dependencies' build output and the downloaded crates, 2.5GB on disk
-and 0.6GB as saved: the last steps remove this crate's own output before
-saving, so a warm run rebuilds `go-together` and nothing else.
+`ubuntu-24.04` runner the job ended with 9-11GB still free. On 2026-12-02, on
+the `ubuntu-26.04` runner, the job started with 87GB free and ended with 83GB
+free and `target` at 4.0GB. Its cache holds only the dependencies' build output
+and the downloaded crates: the last steps remove this crate's own output before
+saving, 1.4GB of it that day, so a warm run rebuilds `go-together` and nothing
+else. That day's figures are as `df -h`, `du -sh` and Cargo print them, in units
+of 2^30 bytes, and in that unit the cache was 0.65GB as saved (694,609,538
+bytes).
 
 If disk runs short again, find what grew in those logged figures and shrink
 what the job writes, rather than deleting the runner's preinstalled software
@@ -310,8 +333,8 @@ features.
 - `src/opening.rs` owns pure Round 0 selection and reveal rules.
 - `src/rules/` is pure domain logic and must not depend on Bevy.
 - `src/input/` maps devices to semantic actions.
-- `src/platform/` adapts persistence and asset lookup to native filesystems or
-  browser APIs.
+- `src/platform/` adapts persistence to native filesystems or browser APIs,
+  and holds the rest of what the two hosts do differently.
 - `src/settings/` owns persisted settings and migrations, split the way
   `src/replay/` is: `schema` is the on-disk wire format, `compat` the
   migrating loaders over it, `config` the live preference resources, and
@@ -450,44 +473,51 @@ Browser values are attacker-controlled input just like native JSON files.
 Bevy canvas. Keep scripts and styles external and local, preserve
 `public_url = "./"`, and do not add CDNs, analytics, a PWA manifest, or a service
 worker. `scripts/build-web.sh` must leave a self-contained `dist/` with
-`index.html`, root JavaScript/WebAssembly, `assets/`, `web/` with the page's
-icon in it, and copies of `LICENSE` and `THIRD-PARTY-NOTICES.txt`
-(`scripts/verify_web_build.py` checks for each of these, and that the page
-names its icon); it must never upload or publish. The page has one link out
-of itself, to those notices under the canvas, and the same script holds it to
-two rules: a link may only lead to a file of the distribution, and that one
-opens a new tab (`target="_blank"`, `rel="noopener"`), because following it in
-place would end a Match in progress. No file in `dist/` may hold a path of the
-machine that built it, which the same verification checks: see
+`index.html`, root JavaScript/WebAssembly, `web/` with the page's icon in it,
+and copies of `LICENSE` and `THIRD-PARTY-NOTICES.txt`
+(`scripts/verify_web_build.py` checks for each of these, that the page names
+its icon, that every sound in `assets/audio/` is inside the WebAssembly, and
+that `dist/` has no `assets/` folder); it must never upload or publish. The
+page has one link out of itself, to those notices under the canvas, and the
+same script holds it to two rules: a link may only lead to a file of the
+distribution, and that one opens a new tab (`target="_blank"`,
+`rel="noopener"`), because following it in place would end a Match in
+progress. No file in `dist/` may hold a path of the machine that built it,
+which the same verification checks: see
 [If the check reports a path](docs/DISTRIBUTION.md#if-the-check-reports-a-path)
 if it reports one.
 
-Native builds resolve `assets/` beside the executable first. Only a debug build
-then falls back to `assets/` under the current working directory, which is what
-`cargo run` relies on; a packaged release build keeps the executable-adjacent
-path even when that directory is missing, and uses the relative `assets` path
-only when the executable itself cannot be located (see
-`platform::native::asset_root`). Test both cases when changing asset lookup.
-The web build copies the same committed assets.
+The game reads no asset from a file, natively or in a browser. Its sounds are
+compiled in from `assets/audio/` (`src/audio.rs`), and `app` gives Bevy's
+asset server an empty source in place of the `assets` folder it would
+otherwise read, so a load by path fails under `cargo run` exactly as it would
+in a package or a browser, rather than working in a checkout and failing only
+once packaged. Compile a new asset in the same way: a file that had to travel
+beside the executable would have to be carried by every package, which
+[Native packages](docs/DISTRIBUTION.md#native-packages) keeps them from
+needing.
 
 ## Updating generated audio
 
 The committed marimba-note WAV files and Round 0 duplicate-selection clack are
-original project assets generated by `tools/generate_marimba.py`.
+original project assets generated by `tools/generate_marimba.py`, and they are
+compiled into the game: `src/audio.rs` names each one, and a build picks up a
+regenerated file by itself.
 
 ```sh
 python3 tools/generate_marimba.py
 python3 tools/generate_marimba.py --check
-cargo test audio::tests::generated_wavs_are_mono_pcm_click_free_and_unclipped
+cargo test audio::tests
 ```
 
-Change synthesis code and generated files in the same pull request. Do not add
-downloaded samples or other assets without clear origin and license
-documentation. Keep the semantic cue vocabulary in `src/cue.rs` - it is
-headless core, and a `GameCue` variant's `snake_case` name is part of the
-Replay format from schema v3 on, so variants are never renamed or reordered -
-and the mapping from cues to notes in `src/audio.rs`; Replays store semantic
-Game cues rather than raw sample paths.
+Change synthesis code and generated files in the same pull request. A new
+sound is written by the generator and named in `src/audio.rs` beside the
+others. Do not add downloaded samples or other assets without clear origin
+and license documentation. Keep the semantic cue vocabulary in `src/cue.rs` -
+it is headless core, and a `GameCue` variant's `snake_case` name is part of
+the Replay format from schema v3 on, so variants are never renamed or
+reordered - and the mapping from cues to notes in `src/audio.rs`; Replays
+store semantic Game cues rather than raw sample paths.
 
 ## Updating the icon
 
@@ -505,14 +535,20 @@ python3 scripts/machine_paths.py check icons web/favicon.ico
 cargo test window_icon
 ```
 
-Rendering needs Inkscape 1.x and is not a build step: the game builds from
-the committed files. Change the SVG and the rendered files in the same pull
-request, and never edit a rendered file by hand; `--check`, which needs
-only Python, fails on either. A renderer's output differs between machines
-and versions, so expect every rendered file to change when you render, not
-only the size you worked on, and look at the small sizes enlarged before
-committing them: at 16 pixels a stone is seven pixels across, and the rule
-the icon was drawn to is that all three stay visible.
+Rendering needs Inkscape 1.x and is not a build step: the game builds from the
+committed files. Change the SVG and the rendered files in the same pull request,
+and never edit a rendered file by hand. `--check`, which needs only Python,
+fails on either while the manifest is the one the render wrote, but it reads
+checksums and renders nothing, so a manifest written again without rendering
+lets a changed SVG through, and some hand edits as well; the top of
+`tools/render_icons.py` says which. A renderer's output differs between machines
+and versions, so expect every rendered file to change when you render, not only
+the size you worked on, and look at the small sizes enlarged before committing
+them: at 16 pixels a stone is seven pixels across, and the rule the icon was
+drawn to is that all three stay visible. Nothing else holds the icon to that:
+the only test that reads its pixels asks no more than that each image the game
+compiles in for its window be mostly opaque and show a near-white and a
+near-black pixel.
 
 ## Updating the third-party notices
 

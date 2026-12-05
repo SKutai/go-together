@@ -25,8 +25,9 @@ of the generated audio does. It holds the files together another way:
 - Everything this script makes from a PNG is made again and compared: each
   file of raw pixels with the PNG of its size, and each `.ico` with the
   PNGs it holds. The `.icns` holds PNGs that are in no other file, so there
-  each image it holds twice must agree with its twin. A manifest written
-  again over a file changed by hand therefore fails too.
+  each image it holds twice must agree with its twin. An image changed by
+  hand in one place and not in another fails even when the manifest has
+  been written again to match.
 - Every PNG, alone or inside another file, must hold only what a picture
   needs: its header, its pixels and its end. A renderer adds its own name
   and a resolution, and other tools add times and comments; rendering
@@ -36,6 +37,19 @@ A check that had quietly stopped failing would pass everything it was
 shown, so `--check` ends by planting each of those faults in a copy of the
 files and failing itself if any of them goes unnoticed, or if it fails a
 copy with nothing wrong in it.
+
+What `--check` cannot catch is a manifest written again without rendering.
+The checksums are all that tie the SVG to what was rendered from it, so a
+changed SVG then passes, and so does a hand edit to an image held in one
+place only - the 512-pixel PNG, and the `.icns`'s 16, 64, 128 and
+1024-pixel images - or one made alike in every place that holds an image.
+The 256 and 512-pixel PNGs, and the PNGs in the `.icns` but its 32-pixel
+one, are never decoded: the check reads their header and chunks alone, so
+it would pass pixel data that does not even decompress. Telling a render
+from a hand edit is left to whoever reviews the change, and nothing here
+looks at the drawing: the game's tests ask only that each image it compiles
+in for its window be mostly opaque and show a near-white and a near-black
+pixel.
 """
 
 from __future__ import annotations

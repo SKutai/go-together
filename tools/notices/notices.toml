@@ -67,8 +67,9 @@ descriptions that one crate is generated from. Go Together's own license is
 in the file LICENSE and covers none of this.
 
 One file serves every build: the browser build and the downloads for
-macOS, Windows and Linux. It lists what any of them contains, so any one
-build contains less than is listed here.
+macOS, Windows and Linux. It lists every crate that goes into making any
+of them, and a few that go into none, so any one build contains less than
+is listed here.
 
 Parts 1 and 2 are generated. The crates are those that `cargo-about` finds
 for the platforms the game is built for, leaving out the crates that only

@@ -1,4 +1,4 @@
-//! Browser storage, JavaScript clock, relative assets, and canvas adapter.
+//! Browser storage, JavaScript clock, and canvas adapter.
 //!
 //! Both stores are single same-origin `localStorage` values:
 //! `SETTINGS_STORAGE_KEY` holds the raw settings document, and
@@ -247,13 +247,6 @@ fn canvas_css_size() -> Option<(u32, u32)> {
         .ok()??;
     let (width, height) = (canvas.client_width(), canvas.client_height());
     (width > 0 && height > 0).then(|| (width.unsigned_abs(), height.unsigned_abs()))
-}
-
-/// The browser build serves assets from a fixed relative path and has no
-/// executable to locate, so the warning half of the native signature (see
-/// `native::asset_root`) is always `None` here.
-pub(crate) fn asset_root() -> (String, Option<String>) {
-    ("assets".into(), None)
 }
 
 fn local_storage() -> Result<Storage, String> {

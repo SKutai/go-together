@@ -388,16 +388,15 @@ jobs:
           & $dumpbin /nologo /headers $executable | Select-String -Pattern 'subsystem'
 
       # The layout docs/DISTRIBUTION.md gives under "Native packages": one
-      # folder, `Go Together`, holding the executable, the two license files
-      # exactly as the commit has them, and the sounds beside them. A zip
-      # records no owner; Python's writes `/` between folders, as the format
-      # asks, wherever it runs.
+      # folder, `Go Together`, holding the executable and the two license files,
+      # copied exactly as the commit has them; the sounds are compiled into the
+      # executable. A zip records no owner; Python's writes `/` between folders,
+      # as the format asks, wherever it runs.
       - name: Package the executable
         run: |
           package="package/Go Together"
           mkdir -p "$package" out
           cp "target/$TARGET/release/go-together.exe" LICENSE THIRD-PARTY-NOTICES.txt "$package/"
-          cp -R assets "$package/assets"
           python - "out/go-together-v$VERSION-windows.zip" package <<'EOF'
           import sys
           import zipfile

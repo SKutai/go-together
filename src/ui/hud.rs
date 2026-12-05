@@ -540,7 +540,7 @@ pub(super) fn update_shared_display(
 /// page instead of adding controller prose to this one.
 fn return_home_body(phase: MatchPhase, keyboard: &KeyboardBindings) -> String {
     if phase == MatchPhase::Ended {
-        return "Leave the completed match and return to the title screen?\n\n\
+        return "Leave the completed match and return Home?\n\n\
                 Enter confirms. Escape cancels."
             .into();
     }
@@ -844,7 +844,7 @@ mod tests {
         let ended = return_home_body(MatchPhase::Ended, &keyboard);
         assert_eq!(
             ended,
-            "Leave the completed match and return to the title screen?\n\n\
+            "Leave the completed match and return Home?\n\n\
              Enter confirms. Escape cancels."
         );
         assert!(!ended.contains("Replay"));
