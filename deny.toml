@@ -12,12 +12,13 @@
 #     and on one that does not come from crates.io.
 #
 #   cargo deny --locked check -D warnings advisories
-#     runs once a week, in `.github/workflows/audit.yml`, and never on a pull
-#     request. It fails on a RustSec advisory, or a version withdrawn from
-#     crates.io, that is not listed below as known.
+#     runs once a week, in `.github/workflows/audit.yml`, and on a release's
+#     tag before anything is published, in `.github/workflows/release.yml`,
+#     and never on a pull request. It fails on a RustSec advisory, or a
+#     version withdrawn from crates.io, that is not listed below as known.
 #
 # Both deny warnings, so nothing either check reports is passed over. The tool
-# is pinned: both workflows install the same version, and so should you
+# is pinned: every workflow installs the same version, and so should you
 # (CONTRIBUTING.md, "Required checks"). docs/SECURITY.md, "Dependencies and
 # automation", has the reasoning behind all of it.
 #

@@ -36,8 +36,9 @@ not part of a release build in any case.
   comment for the ownership policy.
 - **The distribution is trusted code and content.** JavaScript, WebAssembly,
   executables, and bundled `assets/` execute or influence the game. Obtain them
-  from the repository or a future documented release channel and verify future
-  signatures/checksums where available.
+  from the repository, or from one of its releases once there is one, and
+  check a download as
+  [Checking a download](DISTRIBUTION.md#checking-a-download) says.
 - **Input devices and UI events are not authenticated.** Keyboard and gamepad
   events are appropriate for a local game, not for proving player identity or
   protecting competitive results.
@@ -187,14 +188,22 @@ is pinned to a full commit SHA with a human-readable version comment. Dependabot
 checks those GitHub Actions pins weekly. Review action and dependency updates as
 code changes rather than merging them solely because a bot opened them.
 
-Trunk is fixed at version 0.21.14 in configuration and CI. Release maintainers
-should record tool versions and review the resulting dependency changes before
-publishing. The checked-in build does not enable an automatically downloaded
-WebAssembly optimizer; adding a native build tool requires an immutable source
-and verified checksum.
+Trunk is fixed at version 0.21.14 in configuration, in CI and in the release
+workflow, which writes the versions of Rust and Trunk that built each download
+into the notes of the draft release it makes. Review the dependency changes a
+release brings before publishing it. The checked-in build does not enable an
+automatically downloaded WebAssembly optimizer; adding a native build tool
+requires an immutable source and verified checksum. One tool does reach the
+build that way. Trunk 0.21.14 downloads the `wasm-bindgen` command-line tool,
+which writes the page's JavaScript and the final WebAssembly, prebuilt from
+its GitHub release, and checks nothing but the HTTP status, unless that
+version is already installed; CI's build and a contributor's take it so. The
+release workflow installs it from source on crates.io instead, at the version
+`Cargo.lock` names, which is the version Trunk asks for, and runs Trunk
+offline, so that no download goes unchecked in a build that is published.
 
 `cargo-deny`, which makes the two dependency checks described below, is fixed at
-version 0.22.2 in both workflows that run it. Nothing it produces goes into a
+version 0.22.2 in every workflow that runs it. Nothing it produces goes into a
 build, but a required check rests on it, so it is held to the same bar. Each
 workflow installs it with `cargo install cargo-deny --locked --version 0.22.2`,
 which builds it from source and downloads no prebuilt binary: crates.io never
@@ -219,6 +228,32 @@ recognise license texts differently, so the script refuses to compare with any
 version but the pinned one: regenerate the file in the pull request that
 changes the version, there and everywhere else it is named, and read what
 moved.
+
+The [release workflow](DISTRIBUTION.md#the-release-workflow),
+`.github/workflows/release.yml`, builds what is published, so what it runs is
+an input to every download. It runs on GitHub-hosted runners named by their
+images' versions, caches nothing, installs Rust and the tools above as CI
+does, with `wasm-bindgen` from source as the paragraph on Trunk says, and
+builds with the repository's own scripts. It fetches two prebuilt
+tools, each as one versioned file of its GitHub release, checked against a
+SHA-256 written in the workflow: actionlint, which reads the workflows on a
+pull request, and butler, the itch.io uploader. Neither file is signed, and
+butler's publisher gives no checksum either, so each digest is the one
+GitHub's API reported for the file on 2026-12-04, and the pin trusts the file
+as it was first read. Neither tool's output goes into a download. Of the
+workflow's jobs, only the one that makes the draft release may write the
+repository's contents, and only the one that makes the attestations may write
+them or ask for the identity token that signs them; the rest only read.
+
+The itch.io key would be the one secret a workflow here reads, beside the
+token GitHub gives every run. It reaches every game on the itch.io account and
+does not expire, so it is to be kept as a secret of an environment, `itch-io`,
+limited to version tags and with a required reviewer, read by one job and given
+only to the steps that push, where nothing runs but butler and GitHub's own
+artifact action. Until that
+environment exists the upload is switched off;
+[Uploading to itch.io](DISTRIBUTION.md#uploading-to-itchio) says why, and how
+to switch it on.
 
 **Rust dependency updates are not automated.** Dependabot's only configured
 ecosystem is `github-actions` (`.github/dependabot.yml`); crates.io
@@ -354,7 +389,8 @@ warning. All 586 crates in `Cargo.lock` came from crates.io on 2026-11-30.
 ### The advisory scan
 
 `cargo deny --locked check -D warnings advisories` runs from
-`.github/workflows/audit.yml`, with the same pinned `cargo-deny`, and reads the
+`.github/workflows/audit.yml`, and on a release's tag from
+`.github/workflows/release.yml`, with the same pinned `cargo-deny`, and reads the
 same six builds against the RustSec advisory database. It fails on any advisory
 that applies to one of their crates - a vulnerability, or one of RustSec's three
 informational classes: a notice, a crate listed as unmaintained, or one listed
@@ -384,12 +420,12 @@ version was yanked. An accepted finding that no longer applies fails the scan,
 and so does one that has since gained a fix the game could take: the list of
 what is accepted stays a list of what is still true.
 
-It runs **weekly, and on manual dispatch** - never on a push or a pull request,
-and it is not one of the required checks. A new advisory is not a statement
-about the change in front of a reviewer, so it should not block one, and the
-advisory database moves on its own timeline rather than with this repository's
-commits, so a weekly answer is as current as a per-push one in every way that
-matters. The Actions tab's *Run workflow* button is there for when it is not.
+It runs **weekly, on manual dispatch, and on a release's tag** - never on a pull
+request or on a push to a branch, and it is not one of the required checks. A
+new advisory is not a statement about the change in front of a reviewer, so it
+should not block one, and the advisory database moves on its own timeline
+rather than with this repository's commits, so a weekly answer is as current as
+a per-push one in every way that matters. The Actions tab's *Run workflow* button is there for when it is not.
 The command above, run on a contributor's own machine, answers for advisories,
 since the tool fetches the advisory database on every run. For yanked versions
 its answer is only as fresh as that machine's copy of the registry index, for
@@ -404,7 +440,7 @@ whole test suite exhausted the disk. `native` no longer builds debug
 information, and the room that saves is margin for its own growth, not space for
 an unrelated tool; see [CONTRIBUTING.md](../CONTRIBUTING.md#required-checks).
 That is also why the license check's install is a step of `web` and not of
-`native`. Both jobs that install the tool set `RUSTFLAGS` empty for it:
+`native`. Every job that installs the tool sets `RUSTFLAGS` empty for it:
 `-D warnings` is a rule about this repository's own code and has no business
 denying warnings in a third-party tool's dependency tree.
 
@@ -425,9 +461,10 @@ What a red run cannot do is reach someone who is not listening. GitHub notifies
 one person about a scheduled workflow, the one who created it or last changed
 its schedule, and only as their own notification settings allow; and it stops
 running scheduled workflows in a public repository that has seen no activity for
-60 days. So the [release checklist](DISTRIBUTION.md#release-testing-checklist)
-still asks for the scan's latest result to be read, whatever color the last run
-was.
+60 days. So the release workflow runs the scan again on the tagged commit, with
+an empty registry, and stops the release on a finding before anything is
+attested, and the [release checklist](DISTRIBUTION.md#release-testing-checklist)
+asks for that result to be read, whatever color the last weekly run was.
 
 What is accepted is in `deny.toml`, each entry with its reason, and accepting a
 finding is the project owner's decision. There are two entries (2026-11-30),
@@ -480,10 +517,16 @@ rather than posting it.
 
 ## Distribution status
 
-The project does not currently publish release artifacts. No binaries or web
-archives are currently signed, notarized, uploaded, or covered by published
-checksums. See [DISTRIBUTION.md](DISTRIBUTION.md) for the future release process.
-Do not infer authenticity from a filename alone.
+No release has been published yet: no download of the game, and no release's
+checksums or attestations. The
+[release workflow](DISTRIBUTION.md#the-release-workflow) builds every download
+on GitHub's runners from a version tag, checks it, and gives each file a
+SHA-256 and an attestation of build provenance, in a draft release that a
+person publishes. The downloads are not code-signed or notarized, so Windows
+and macOS warn before the game first runs; checking a download's sum and
+attestation, as [Checking a download](DISTRIBUTION.md#checking-a-download)
+says, is what tells a player that it is the file this repository built. Do not
+infer authenticity from a filename alone.
 
 A release build is made so that it carries no path of the machine that built
 it - a compiled program otherwise holds its builder's home folder, and so
