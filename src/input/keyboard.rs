@@ -16,7 +16,7 @@
 //! [`KeyboardKey`] is a deliberately small allow-list, and the three keys
 //! the interface reads for itself during live play are not on it: Escape,
 //! which cancels a capture and steps back from every screen; F1, which
-//! opens and closes the Help modal on the title screen and during a Match;
+//! opens and closes the Help modal on Home and during a Match;
 //! and F11, which switches the window to fullscreen and back on every
 //! screen of a desktop build. A browser keeps F11 for its own fullscreen,
 //! and the web page hands it to the browser before the game sees it. None

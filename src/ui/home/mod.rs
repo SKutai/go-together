@@ -1,10 +1,10 @@
-//! The title screen: the menu panel, the decorative backdrop, the marimba
+//! The Home screen: the menu panel, the decorative backdrop, the marimba
 //! Easter egg and the game's version.
 //!
-//! Entering Home resets the whole match state, so the title screen is always a
-//! clean slate: any abandoned match is discarded and its recorder dropped
-//! without being saved. Leaving Home despawns its entities and resets the
-//! marimba, which is why the Easter egg has to be re-earned on every visit.
+//! Entering Home resets the whole match state, so Home is always a clean
+//! slate: any abandoned match is discarded and its recorder dropped without
+//! being saved. Leaving Home despawns its entities and resets the marimba,
+//! which is why the Easter egg has to be re-earned on every visit.
 //!
 //! The panel is centred at its own size in a window of any size; the
 //! diamond behind it and the marimba answer to the window's size as
@@ -68,13 +68,16 @@ const HOME_ACTIONS: [(HudAction, &str); 4] = [
     (HudAction::OpenReplays, "Replays"),
 ];
 const HOME_SUBTITLE: &str = "Local two-player strategy | esv.org/ecclesiastes";
-/// The line that says which build is running: the package's version, read
-/// from Cargo when the game is compiled. `Cargo.toml` is the one place the
-/// number is written by hand - `Cargo.lock` records it from there - so
-/// changing it there changes this. It is the version alone: a release is a
-/// tag that matches it, and a source archive has no commit to ask for.
-/// Cargo accepts only a SemVer version, which is ASCII letters, digits and
-/// `.`, `-` and `+`, so the game's font can draw whatever this holds.
+/// The line that says which build is running: the package's version, which
+/// Cargo reads from `Cargo.toml` when the game is compiled, so changing it
+/// there changes this. The game's entry in `Cargo.lock` holds the same number
+/// and is changed with it (`cargo update --workspace`), since Cargo run with
+/// `--locked`, as the required checks run it, refuses until the two agree:
+/// `docs/DISTRIBUTION.md`, "Versioning and release inputs", says how. It is the
+/// version alone: a release is a tag that matches it, and a source archive has
+/// no commit to ask for. Cargo accepts only a SemVer version, which is ASCII
+/// letters, digits and `.`, `-` and `+`, so the game's font can draw whatever
+/// this holds.
 const VERSION_LINE: &str = concat!("Version ", env!("CARGO_PKG_VERSION"));
 
 /// Resets the Match state and the marimba. The HUD's modal state is not
