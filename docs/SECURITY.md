@@ -564,14 +564,26 @@ checksums or attestations. The
 [release workflow](DISTRIBUTION.md#the-release-workflow) is to build every
 download on GitHub's runners from a version tag, check it, and give each file a
 SHA-256 and an attestation of build provenance, in a draft release that a person
-publishes. Today it makes the browser, Windows and Linux downloads; its macOS
-job builds the executable only until the script that packages it is in place,
-so a tag's run stops before anything is attested or drafted. The downloads are
-not code-signed or notarized, so Windows and macOS warn before the game first
-runs; checking a download's sum and attestation, as
+publishes. Today it makes the browser, Windows, macOS and Linux downloads. No
+download is signed with a certificate that Windows or macOS recognises, and none
+is notarized, so Windows may warn before the game first runs, and macOS will not
+open it the first time until the player allows it, as the next paragraph says;
+checking a download's sum and attestation, as
 [Checking a download](DISTRIBUTION.md#checking-a-download) says, is what tells a
 player that it is the file this repository built. Do not infer authenticity from
 a filename alone.
+
+The macOS download is signed ad hoc, with no certificate. An ad-hoc signature
+names nobody: it holds the hashes of what the application bundle contains, so
+macOS can tell a copy changed after it was signed from an intact one, unless
+whoever changed it signed it again, which anyone can. It says nothing about who
+made it, so it is no evidence that a copy came from this project, and the first
+time a player opens a downloaded copy, macOS will not open it until they choose
+Open Anyway in System Settings > Privacy & Security; see
+[The macOS application](DISTRIBUTION.md#the-macos-application). What ties a
+download to the project is its line in the release's sums file and its
+attestation of build provenance, which
+[Checking a download](DISTRIBUTION.md#checking-a-download) says how to check.
 
 A release build is made so that it carries no path of the machine that built
 it - a compiled program otherwise holds its builder's home folder, and so

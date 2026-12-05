@@ -1873,13 +1873,31 @@ subtraction reads what one capture draws, at one size, so it stands beside the
 layout tests and not in place of them: it cannot see a node that is hidden, as
 Home's marimba is, or a size that was not captured.
 
-For a packaged-native smoke test, move the executable alone to an empty
-directory unrelated to the checkout, start it from another working directory,
-and confirm that it reaches Home and plays its sounds, which are compiled into
-it. On the machine that built it,
+For a packaged-native smoke test, move the executable alone (on macOS, the
+`.app`) to an empty directory unrelated to the checkout, start it from another
+working directory, and confirm that it reaches Home and plays its sounds, which
+are compiled into it. On the machine that built it,
 `python3 scripts/machine_paths.py check <bundle or archive>` should also pass:
 what is published holds no path of that machine and no name of its user (see
 [Checking what is published](DISTRIBUTION.md#checking-what-is-published)).
+
+Start the macOS application as a player does, from the Finder or with
+`open "Go Together.app"`, rather than by running the executable inside it from a
+shell, where it keeps the shell's working folder: started with `open`, it runs
+in `/`. `open --arch x86_64` starts the Intel half under Rosetta, and
+`open --env HOME=<folder>` keeps a test's settings and Replays out of your own.
+To meet what a player meets with a downloaded copy without publishing one, give
+a copy of the zip the attribute a browser gives a download, and open it in the
+Finder:
+
+```sh
+xattr -w com.apple.quarantine \
+  "0081;$(printf %x "$(date +%s)");Safari;$(uuidgen)" \
+  go-together-vMAJOR.MINOR.PATCH-macos.zip
+```
+
+[The macOS application](DISTRIBUTION.md#the-macos-application) says what that
+copy should meet, and what a copy whose signature is broken meets instead.
 
 For the web build:
 

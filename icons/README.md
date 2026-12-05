@@ -22,12 +22,13 @@ with the rest of the project under the repository's
 | `window/go-together-<size>.rgba` | The same pictures up to 128 pixels as raw pixels: four bytes each, red, green, blue and alpha, rows from the top | Compiled into the game, which sets its window's icon from them on Windows and under X11 (`src/platform/window_icon.rs`) |
 | `../web/favicon.ico` | 16, 32 and 48 pixels | The browser page, `index.html` |
 | `go-together.ico` | 16, 20, 24, 32, 40, 48, 64 and 256 pixels | Nothing yet: it is for the Windows executable |
-| `go-together.icns` | A Mac's shape at 16, 32, 64, 128, 256, 512 and 1024 pixels, from renders of its own that are kept in no other file | Nothing yet: it is for the macOS application bundle |
+| `go-together.icns` | A Mac's shape at 16, 32, 64, 128, 256, 512 and 1024 pixels, from renders of its own that are kept in no other file | The macOS application bundle, which `scripts/package_macos.py` makes |
 | `manifest.json` | The SHA-256 of the SVG and of every rendered file | `tools/render_icons.py --check` |
 
 The [distribution guide](../docs/DISTRIBUTION.md#icons) says what is still
-to do before the `.ico` and the `.icns` are used, and how the PNGs go into
-the Linux archive and are installed with its desktop entry.
+to do before the `.ico` is used, how the PNGs go into the Linux archive and
+are installed with its desktop entry, and what macOS made of the `.icns` in
+the bundle.
 
 "The full square" means that the artwork reaches all four edges, where a
 Mac's shape stands inside a margin. Its corners are still rounded, by about
