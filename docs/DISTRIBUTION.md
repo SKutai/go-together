@@ -14,8 +14,8 @@ A release is a `vMAJOR.MINOR.PATCH` Git tag on `main` whose version is the
 package version in `Cargo.toml`. Pushing it starts the release workflow, which
 refuses a tag that does not match that version or is not on `main`, builds
 from the tagged commit with the locked dependency graph, and writes into the
-draft release's notes the versions of the tools each download was built with
-and each file's SHA-256.
+draft release's notes the versions of the tools and the runner image each
+download was built with, and each file's SHA-256.
 
 The first public version is 1.0.0, which the owner decided on 2026-11-30. It is
 a 1.0, and not the 0.1.0 a new Cargo package begins at, for two reasons. On a
@@ -105,14 +105,14 @@ way, so a panic in the game's code reads the same in every build.
 A Linux build measured the same way the next day, in an arm64 container with
 Rust 1.98.1 whose Cargo home is `/usr/local/cargo`, held 1,631 paths of that
 machine in a plain executable and none in a scripted one, and none in a web
-distribution built there as CI builds it. The first Windows build made with
-these scripts, by the [release workflow](#the-release-workflow) on GitHub's
-`windows-2025` runner on 2026-12-04, held none of that machine's paths
-either, and neither did the zip made from it. It was also the first run of
-the parts of the check that exist for Windows - either slash, either case, a
-drive letter - which plant their own cases on every run, Windows paths among
-them (see [Checking what is published](#checking-what-is-published)), so it
-tested both: the build by the check, and the check by its cases.
+distribution built there as CI builds it. A Windows build made with these
+scripts by the [release workflow](#the-release-workflow), on GitHub's
+`windows-2025` runner on 2026-12-04, held none of that machine's paths either,
+and neither did the zip made from it. There the check ran on Windows itself,
+where it gathers the machine's locations as Windows gives them and looks for
+each with either slash and in either case. The cases it plants for Windows
+paths, with a drive letter, either slash and either case, run on every platform
+(see [Checking what is published](#checking-what-is-published)).
 
 The stand-ins are modelled on those of Cargo's `trim-paths` profile setting,
 which would do all of this from `Cargo.toml`, with no script. It is not stable
@@ -642,15 +642,15 @@ everything in the executable that the first does not cover; see
 [Third-party notices](#third-party-notices).
 
 Copy `assets/` into the package folder instead of linking it, and archive the
-folder so that the archive itself names nobody. A zip made with `zip -r`
-records no owner. A tar records the name and group of whoever made it, on
-every member, unless it is told not to:
+folder so that the archive itself names nobody. A zip made with `zip -r` records
+no owner's name, and the macOS download is a zip, as the Windows one is. A tar
+records the name and group of whoever made it, on every member, unless it is
+told not to, so the Linux download's tar is told:
 
 ```sh
-# macOS (bsdtar). --no-mac-metadata also leaves out the `._` members that
-# would carry each file's extended attributes.
-tar --no-mac-metadata --uname '' --gname '' --uid 0 --gid 0 \
-  -czf go-together-vMAJOR.MINOR.PATCH-macos.tar.gz "Go Together"
+# macOS. -X also leaves out the owner and group that zip otherwise stores,
+# as numbers, for each file.
+zip -r -X go-together-vMAJOR.MINOR.PATCH-macos.zip "Go Together"
 
 # Linux (GNU tar)
 tar --owner=0 --group=0 --numeric-owner \
@@ -662,21 +662,24 @@ Then check the archive, not only the folder it was made from:
 reads into it and fails on an owner's name as it does on a path. See
 [Checking what is published](#checking-what-is-published).
 
-Platform finishing remains future work:
+Platform finishing remains future work. The downloads are not to be signed,
+so the signing named below is work for if that is ever taken up:
 
 - **macOS:** package an `.app` with `icons/go-together.icns` as its icon (see
-  [Icons](#icons)), sign its nested code and bundle with a Developer
-  ID certificate, submit it to Apple notarization, staple the ticket, and test
-  Gatekeeper on a clean machine. Asset resolution looks for `assets/` only in
-  the directory holding the executable (`src/platform/native.rs`), so an `.app`
-  must ship `assets/` inside `Contents/MacOS/` beside the binary rather than
-  under the conventional `Contents/Resources/`, unless that resolution is first
-  taught about bundle layouts. A universal build requires both macOS targets
-  and a tested universal executable.
+  [Icons](#icons)), and test Gatekeeper on a clean machine. Signing its nested
+  code and bundle with a Developer ID certificate, submitting it to Apple
+  notarization and stapling the ticket would come only with signing. Asset
+  resolution looks for `assets/` only in the directory holding the executable
+  (`src/platform/native.rs`), so an `.app` must ship `assets/` inside
+  `Contents/MacOS/` beside the binary rather than under the conventional
+  `Contents/Resources/`, unless that resolution is first taught about bundle
+  layouts. A universal build requires both macOS targets and a tested universal
+  executable.
 - **Windows:** give the executable `icons/go-together.ico` as its icon (see
-  [Icons](#icons)), then sign the executable and final installer/archive with an
-  Authenticode certificate and timestamp the signature. Test SmartScreen and
-  launch from a standard user account.
+  [Icons](#icons)), and test SmartScreen and a launch from a standard user
+  account. Signing the executable and final installer/archive with an
+  Authenticode certificate, and timestamping the signature, would come only
+  with signing.
 - **Linux:** preserve the executable bit (`chmod 755 go-together`), state the
   supported distribution/runtime assumptions, and test the archive after
   extraction. A desktop entry and the icons it names (see [Icons](#icons)),
@@ -800,8 +803,8 @@ web/
 
 All runtime paths are relative so this layout works at itch.io's generated game
 URL. It has no CDN dependency, analytics, PWA manifest, or service worker. The
-[release workflow](#the-release-workflow) archives it straight after the
-build, and checks the archive:
+[release workflow](#the-release-workflow) archives it straight after the build,
+and checks the archive:
 
 ```sh
 (cd dist && zip -r -X -9 ../go-together-vMAJOR.MINOR.PATCH-html5.zip .)
@@ -965,12 +968,13 @@ Revisiting it is reasonable future work.
 
 ## The release workflow
 
-The downloads are built by `.github/workflows/release.yml`, on GitHub's
-runners. The owner decided on 2026-12-04 that releases are built there and
-nowhere else: a build on a maintainer's own machine is for testing, and for
-checking what the workflow made. Each download is built on a runner of its
-own platform by the repository's scripts, and packaged and checked on the
-runner that built it:
+The downloads are built by `.github/workflows/release.yml`, on GitHub's runners.
+The owner decided on 2026-12-04 that releases are built there and nowhere else:
+a build on a maintainer's own machine is for testing, and for checking what the
+workflow made. Each download is to be built on a runner of its own platform by
+the repository's scripts, and packaged and checked on the runner that built it.
+The browser and Windows downloads are made that way now, and the macOS and Linux
+ones not yet:
 
 | Download | Runner | Built and packaged by |
 | --- | --- | --- |
@@ -979,58 +983,65 @@ runner that built it:
 | `go-together-vMAJOR.MINOR.PATCH-macos.zip` | `macos-26` | not yet: the job builds the executable only |
 | `go-together-vMAJOR.MINOR.PATCH-linux.tar.gz` | `ubuntu-26.04` | not yet: the job builds the executable only |
 
-The macOS and Linux packages are each to be made by a script of their own,
-which those jobs will run once it exists. Until then each of the two builds
-the bare executable with `scripts/build_native.py`, so that a pull request
-still learns whether the game builds there, and uploads nothing. An
-executable built on the Linux runner itself would not do as a download in any
-case: it needs the C library of the system it was built on or a newer one,
-and that runner's is newer than most players'.
+The macOS and Linux packages are each to be made by a script of their own, which
+those jobs will run once it exists. Until then each of the two builds the bare
+executable with `scripts/build_native.py`, so that a pull request still learns
+whether the game builds there, and uploads nothing, and a tag's run stops at the
+sums job, before anything is attested or drafted. An executable built on the
+Linux runner itself would not do as a download in any case: it needs the C
+library of the system it was built on or a newer one, and that runner's is newer
+than most players'.
 
 Every archive is checked with `scripts/machine_paths.py check` on the runner
 that built it, after the last change to it (see
 [Checking what is published](#checking-what-is-published)). A last job then
 gathers the archives, checks that each carries `LICENSE` and
 `THIRD-PARTY-NOTICES.txt` exactly as the commit has them, and writes their
-SHA-256 into `go-together-vMAJOR.MINOR.PATCH-SHA256SUMS.txt`, which it checks
-in the same way. The run's summary page lists each file with its size and
-its sum.
+SHA-256 into `go-together-vMAJOR.MINOR.PATCH-SHA256SUMS.txt`, which it checks in
+the same way. The run's summary page lists each file with its size and its sum.
 
-Nothing is cached. Every run builds from the crates and tools that
-`Cargo.lock` and the workflow's pinned versions name, as a release must, so a
-pull request's run tries the very build a tag's would. Each runner is named
-by its image's version rather than by a `-latest` label, so that a release is
-built on the image its pull requests were built on; moving to a newer image
-is a change to the workflow like any other. Every action is pinned to a
-commit, and the two tools fetched from outside GitHub, actionlint and butler,
-are checked against a SHA-256 written in the workflow. The browser build's
-`wasm-bindgen`, the tool that writes the page's JavaScript and the
-WebAssembly beside it, is built from source at the version `Cargo.lock`
-names, and Trunk runs offline so that it can fetch nothing: left to itself,
-as in CI or a local `scripts/build-web.sh`, Trunk downloads that tool
-prebuilt and checks it against nothing (see
+Nothing is cached, so every run follows one recipe, as a release must: the
+crates `Cargo.lock` names, every action pinned to a commit, Trunk,
+`wasm-bindgen` and `cargo-deny` at fixed versions, and the two tools fetched as
+prebuilt files from other projects' GitHub releases, actionlint and butler,
+checked against a SHA-256 written in the workflow. The rest moves by itself.
+Rust is the current stable release, which rustup installs as
+`rust-toolchain.toml` asks. Each runner is named by its operating system's
+version rather than by a `-latest` label, so a release is built on the same
+system as its pull requests, but GitHub rebuilds the image under a label,
+usually every week, with newer tools in it; moving to a newer system is a change
+to the workflow like any other. A tag's run can therefore meet a newer compiler
+or image than its pull requests did, and with them a new warning, which fails
+the build here as it would in CI. The draft's notes record the toolchain and the
+runner image that built each download. The browser build's `wasm-bindgen`, the
+tool that writes the page's JavaScript and the WebAssembly beside it, is built
+from source at the version `Cargo.lock` names, and Trunk runs offline so that it
+can fetch nothing: left to itself, as in CI or a local `scripts/build-web.sh`,
+Trunk downloads that tool prebuilt and checks it against nothing (see
 [SECURITY.md](SECURITY.md#dependencies-and-automation)).
 
 ### On a pull request
 
-Every pull request runs the workflow as far as the sums, and keeps the
-archives and the sums file as the run's artifacts for 14 days, to be
-downloaded from the run's page and tried. (`gh run download` unpacks a zip on
-the way; `gh api repos/SKutai/go-together/actions/artifacts/ID/zip > FILE`,
-with the ID from the run's page, fetches a file as it was uploaded.) Nothing
-is attested, released or uploaded. None of its jobs is a required check, so a
-pull request can merge without them, but they are the only thing that
-compiles the game's Windows-only code and the only place the packaging runs:
-read their result before merging a change to the build, its scripts or the
-packaging. A run started from the Actions tab's *Run workflow* button, on any
-branch, does the same.
+Every pull request runs the workflow as far as the sums, and keeps the archives
+and the sums file as the run's artifacts for 14 days, to be downloaded from the
+run's page and tried. (`gh run download` unpacks a zip on the way;
+`gh api repos/SKutai/go-together/actions/artifacts/ID/zip > FILE`, with the ID
+from the run's page, fetches a file as it was uploaded.) Nothing is attested or
+released, and nothing is sent to itch.io: the files stay the run's artifacts,
+which anyone signed in to GitHub can download while they are kept, so one from a
+pull request, a fork's included, is a build to try and never a release. None of
+its jobs is a required check, so a pull request can merge without them, but they
+are the only thing that compiles the game's Windows-only code and the only place
+the packaging runs: read their result before merging a change to the build, its
+scripts or the packaging. A run started from the Actions tab's *Run workflow*
+button, on any branch, does the same.
 
-Two jobs run only then, for mistakes that would otherwise first show on a
-tag. `actionlint` reads every workflow, the jobs that run only on a tag among
-them, for what GitHub finds only when a job runs, and runs `shellcheck` on
-each script. `butler` fetches butler exactly as the
-[itch.io upload](#uploading-to-itchio) does and runs it without a key, so that
-a pull request learns if that file has gone or changed.
+Two jobs run only then, for mistakes that would otherwise first show on a tag.
+`actionlint` reads every workflow, the jobs that run only on a tag among them,
+for what GitHub finds only when a job runs, and runs `shellcheck` on each
+script. `butler` fetches butler exactly as the
+[itch.io upload](#uploading-to-itchio) does and runs it without a key, so that a
+pull request learns if that file has gone or changed.
 
 ### On a tag
 
@@ -1047,22 +1058,23 @@ only a tag has:
 2. The [advisory scan](SECURITY.md#the-advisory-scan), as `audit.yml` runs it
    every week, on the tagged commit and with an empty registry. A finding that
    `deny.toml` does not list stops the release; settle it, and tag again.
-3. The sums job stops the release if any of the four downloads is missing.
-4. An attestation of build provenance, naming each archive and the sums file
-   by its SHA-256. It is made only here, once the scan and the sums have
-   passed, because an attestation is public and permanent from the moment it
-   is made, whether or not the release is ever published.
-   [Checksums and attestations](#checksums-and-attestations) says what it
-   states and how a download is checked against it.
-5. A draft release for the tag, holding the four archives and the sums file.
-   Its notes name the commit and the run, give each file's SHA-256 and the
-   command that checks its attestation, and name the versions of the tools
-   that built each download. It is marked a pre-release when the version has
-   one. Only people who can push to the repository see a draft, and it holds
-   every file from the start, as a repository whose releases are immutable
-   requires: publishing locks a release's files, so nothing could be added
-   after. The job stops if the tag already has a release or a draft, and never
-   creates a tag: `gh release create` is given `--verify-tag`.
+3. The sums job stops the release if any of the four downloads is missing,
+   as it does until the macOS and Linux packages are made.
+4. An attestation of build provenance, naming each archive and the sums file by
+   its SHA-256. It is made only here, once the scan and the sums have passed,
+   because an attestation is public and permanent from the moment it is made,
+   whether or not the release is ever published.
+   [Checksums and attestations](#checksums-and-attestations) says what it states
+   and how a download is checked against it.
+5. A draft release for the tag, holding the four archives and the sums file. Its
+   notes name the commit and the run, give each file's SHA-256 and the command
+   that checks its attestation, and name the toolchain and the runner image that
+   built each download. It is marked a pre-release when the version has one.
+   Only people who can push to the repository see a draft, and it holds every
+   file from the start, as a repository whose releases are immutable requires:
+   publishing locks a release's files, so nothing could be added after. The job
+   stops if the tag already has a release or a draft, and never creates a tag:
+   `gh release create` is given `--verify-tag`.
 
 Publishing the draft is a person's step, once it has been checked. No tag has
 been pushed yet, so the jobs that only a tag runs have not run.
@@ -1071,13 +1083,12 @@ been pushed yet, so the jobs that only a tag runs have not run.
 
 1. Change the version in a pull request, as
    [Versioning and release inputs](#versioning-and-release-inputs) says, and
-   merge it once its required checks and its release jobs have passed. Then
-   run the [advisory scan](SECURITY.md#the-advisory-scan) on `main`, with
+   merge it once its required checks and its release jobs have passed. Then run
+   the [advisory scan](SECURITY.md#the-advisory-scan) on `main`, with
    `audit.yml`'s *Run workflow* button on the Actions tab. It starts from an
-   empty registry, as the tag's run will, where a scan on a machine that
-   already has the crates can miss a version yanked since that machine last
-   read the registry's index. A finding met then is settled before any tag
-   exists.
+   empty registry, as the tag's run will, where a scan on a machine that already
+   has the crates can miss a version yanked since that machine last read the
+   registry's index. A finding met then is settled before any tag exists.
 2. Tag `main`'s newest commit, and push the tag. `-s` signs the tag with the
    key Git signs your commits with, so that GitHub can show it as verified:
 
@@ -1087,40 +1098,40 @@ been pushed yet, so the jobs that only a tag runs have not run.
    git push origin vMAJOR.MINOR.PATCH
    ```
 
-   The repository's rules let nobody create a tag. Lift that rule for the
-   push, and put it back the same day. Merge no change to a workflow until the
-   run is done, or the draft release cannot be made, for the reason step 1 of
+   The repository's rules let nobody create a tag. Lift that rule for the push,
+   and put it back the same day. Merge no change to a workflow until the run is
+   done, or the draft release cannot be made, for the reason step 1 of
    [On a tag](#on-a-tag) gives.
 3. When the run has finished, check the draft against the
    [release testing checklist](#release-testing-checklist), then publish it.
 
-If a job fails for a reason outside the commit, such as a runner or a
-network fault, re-run it from the run's page. A fault in the commit needs a
-new commit on `main` and a new tag. A pre-release is the way to rehearse all
-of this: `1.0.0-rc.1` is tagged, built, attested and drafted as `1.0.0` would
-be, and its draft and its tag can be deleted afterwards. Its attestations
-stay, as every attestation does.
+If a job fails for a reason outside the commit, such as a runner or a network
+fault, re-run it from the run's page. A fault in the commit needs a new commit
+on `main` and a new tag. A pre-release is the way to rehearse all of this:
+`1.0.0-rc.1` is tagged, built, attested and drafted as `1.0.0` would be, and its
+draft and its tag can be deleted afterwards. Its attestations stay, as every
+attestation does.
 
 ## Uploading to itch.io
 
-The upload to itch.io is written and switched off.
-`.github/workflows/itch.yml` pushes a release's four downloads with
-[butler](https://itch.io/docs/butler/), into the channels `windows`, `mac`,
-`linux` and `html5`, each with `--userversion` set to the release's version.
-It is a reusable workflow, and no job calls it yet.
+The upload to itch.io is written and switched off. `.github/workflows/itch.yml`
+pushes a release's four downloads with [butler](https://itch.io/docs/butler/),
+into the channels `windows`, `mac`, `linux` and `html5`, each with
+`--userversion` set to the release's version. It is a reusable workflow, and
+nothing in this repository calls it yet.
 
 It is off because of where its key is kept. The key is a secret of an
-environment called `itch-io`, and a run whose job names an environment that
-does not exist makes GitHub create one of that name, with no protection and
-no secret. GitHub's documentation does not say whether a job that its `if:`
-skips counts, so nothing may name the environment before it exists. To
-switch the upload on, once the game's itch.io page exists:
+environment called `itch-io`, and a run whose job names an environment that does
+not exist makes GitHub create one of that name, with no protection and no
+secret. GitHub's documentation does not say whether a job that its `if:` skips
+counts, so nothing may name the environment before it exists. To switch the
+upload on, once the game's itch.io page exists:
 
-1. In the repository's settings, create the environment `itch-io`. Limit it
-   to tags matching `v*.*.*`, make yourself its required reviewer, so that the
-   upload waits until you have checked the draft release, and give it the
-   secret `BUTLER_API_KEY`: the API key that `butler login` makes, which the
-   itch.io account's API keys page lists with the source `wharf`.
+1. In the repository's settings, create the environment `itch-io`. Limit it to
+   tags matching `v*.*.*`, make yourself its required reviewer, so that the
+   upload waits until you have checked the draft release, and give it the secret
+   `BUTLER_API_KEY`: the API key that `butler login` makes, which the itch.io
+   account's API keys page lists with the source `wharf`.
 2. In a pull request, add the job written out at the end of `release.yml`,
    with the page's address in place of `<user>/<game>`.
 
@@ -1131,28 +1142,28 @@ so that what it pushes is what the release holds. butler pushes what a zip
 holds, so each zip is pushed as it is; any other file it would push as that
 one file, so the Linux tarball is unpacked first.
 
-The key acts for the whole itch.io account, every game on it, and lasts until
-it is revoked on that API keys page, which is the thing to do at once if it
-ever leaks. So it is read in that job only, and given only to the steps that
-push. Nothing else runs in that job but butler and GitHub's own artifact
-action, pinned to a commit. butler is fetched as version 15.32.0, from its
-GitHub release, and checked against a SHA-256 written in the workflow. Its
-publisher gives no checksum or signature to check it by, so that digest is the
-one GitHub's API reported for the file on 2026-12-04: the pin trusts the file
-as it was first read, and fails if it is ever replaced. The `butler` job of
-every pull request fetches the same file the same way. To move to a newer
-butler, read the new file's digest from GitHub's API in the same way, and
-change both.
+The key acts for the whole itch.io account, every game on it, and lasts until it
+is revoked on that API keys page, which is the thing to do at once if it ever
+leaks. So it is read in that job only, and given only to the steps that push.
+Nothing from outside GitHub and the runner image runs in that job but butler,
+and GitHub's own artifact action is pinned to a commit. butler is fetched as
+version 15.32.0, from its GitHub release, and checked against a SHA-256 written
+in the workflow. Its publisher gives no checksum or signature to check it by, so
+that digest is the one GitHub's API reported for the file on 2026-12-04: the pin
+trusts the file as it was first read, and fails if it is ever replaced. The
+`butler` job of every pull request fetches the same file the same way. To move
+to a newer butler, read the new file's digest from GitHub's API in the same way,
+and change both.
 
 Nothing is uploaded by hand: a build from a maintainer's machine is not a
 download, and an upload from one would pass by every check above.
 
 ## Checksums and attestations
 
-A release carries `go-together-vMAJOR.MINOR.PATCH-SHA256SUMS.txt`, which
-lists each download's SHA-256 in the form `sha256sum` writes and reads, and
-its notes give the same sums. They are made on a runner from the archives as
-built, after the last change to them, and nothing changes a file after that.
+A release carries `go-together-vMAJOR.MINOR.PATCH-SHA256SUMS.txt`, which lists
+each download's SHA-256 in the form `sha256sum` writes and reads, and its notes
+give the same sums. They are made on a runner from the archives as built, after
+the last change to them, and nothing changes a file after that.
 
 The downloads and the sums file also have an attestation of build provenance,
 which `actions/attest` makes in the tag's run: a statement that the files with
@@ -1165,8 +1176,8 @@ the repository's attestations.
 
 ### Checking a download
 
-A matching SHA-256 says that a file is the one the release lists. Put the
-sums file in the folder that holds the download, and run, on macOS:
+A matching SHA-256 says that a file is the one the release lists. Put the sums
+file in the folder that holds the download, and run, on macOS:
 
 ```sh
 shasum -a 256 -c --ignore-missing go-together-vMAJOR.MINOR.PATCH-SHA256SUMS.txt
@@ -1193,30 +1204,32 @@ exactly these bytes. With the [GitHub CLI](https://cli.github.com/):
 gh attestation verify go-together-vMAJOR.MINOR.PATCH-windows.zip \
   --repo SKutai/go-together \
   --signer-workflow SKutai/go-together/.github/workflows/release.yml \
-  --source-ref refs/tags/vMAJOR.MINOR.PATCH
+  --source-ref refs/tags/vMAJOR.MINOR.PATCH \
+  --deny-self-hosted-runners
 ```
 
-`--repo` alone accepts an attestation that any workflow of the repository
-made; the other two hold it to the release workflow and to that version's
-tag.
+`--repo` alone accepts an attestation that any workflow of the repository made,
+on any runner. `--signer-workflow` and `--source-ref` hold it to the release
+workflow and to that version's tag, and `--deny-self-hosted-runners` to GitHub's
+own runners, which is otherwise not checked.
 
-Neither check says more than that. The sums are only as good as the page
-they were read from, since whoever could replace a release's files could
-replace its sums file too, which is what the attestation is for. Neither
-says that the code at the commit is safe, only what the file was built from
-and where. Neither is a code signature: Windows and macOS know nothing of
-either, and warn before an unsigned game first runs all the same. And both
-are about the files of the GitHub release. itch.io compresses each build it
-is given into a download of its own, so a file downloaded from the itch.io
-page has other bytes, and neither check applies to it.
+Neither check says more than that. The sums are only as good as the page they
+were read from, since whoever could replace a release's files could replace its
+sums file too, which is what the attestation is for. Neither says that the code
+at the commit is safe, only what the file was built from and where. Neither is a
+code signature: Windows and macOS know nothing of either, and warn before an
+unsigned game first runs all the same. And both are about the files of the
+GitHub release. itch.io compresses each build it is given into a download of its
+own, so a file downloaded from the itch.io page has other bytes, and neither
+check applies to it.
 
 ## Release testing checklist
 
 Before publishing a draft release:
 
-- [ ] The tag is `v` followed by the version in `Cargo.toml`, on `main`'s
-      newest commit, and every job of the release workflow's run for it
-      passed. The draft's notes link that run.
+- [ ] The tag is `v` followed by the version in `Cargo.toml`, on `main`'s newest
+      commit, and every job of the release workflow's run for it passed. The
+      draft's notes link that run.
 - [ ] Each build's Home screen shows that version in its bottom-left corner.
 - [ ] Both CI jobs pass on the tagged commit: `native` (documentation links,
       formatting, Clippy with warnings denied and tests for both the default and
@@ -1226,20 +1239,19 @@ Before publishing a draft release:
       WASM Clippy, WASM private-item rustdoc, and `scripts/build-web.sh`). CI
       runs on a push to `main` and on a pull request; where the commit has no
       run, start one by hand from the Actions tab's *Run workflow* button.
-- [ ] The advisory scan of the tagged commit passed in that run, and each
-      entry `deny.toml` lists as accepted has been read, since each is
-      something the release ships with; see
-      [SECURITY.md](SECURITY.md#the-advisory-scan).
+- [ ] The advisory scan of the tagged commit passed in that run, and each entry
+      `deny.toml` lists as accepted has been read, since each is something the
+      release ships with; see [SECURITY.md](SECURITY.md#the-advisory-scan).
 - [ ] Every file in the draft was made by that run, which builds each native
       executable with `scripts/build_native.py` and `dist/` with
       `scripts/build-web.sh`; none was added by hand.
 - [ ] The run's log shows `scripts/machine_paths.py check` passing on every
-      archive, on the runner that built it, and on the sums file. Its
-      last line counts the archives it opened and names nothing it could not
-      look for, or each thing named has been judged. For a file it refuses or
-      does not open, such as a disk image or an installer, the folder the
-      file was made from passed immediately before it was made, and the
-      release notes say that the file itself was not read (see
+      archive, on the runner that built it, and on the sums file. Its last line
+      counts the archives it opened and names nothing it could not look for, or
+      each thing named has been judged. For a file it refuses or does not open,
+      such as a disk image or an installer, the folder the file was made from
+      passed immediately before it was made, and the release notes say that the
+      file itself was not read (see
       [Checking what is published](#checking-what-is-published)).
 - [ ] Every package holds `THIRD-PARTY-NOTICES.txt` beside `LICENSE`, and it is
       the tagged commit's file byte for byte, which the run's sums job checks.
@@ -1262,8 +1274,9 @@ Before publishing a draft release:
       [Starting in a browser](#starting-in-a-browser)).
 - [ ] Final native artifacts have the intended permissions and signatures.
 - [ ] Each file in the draft matches its line in the sums file, and
-      `gh attestation verify` passes on each, held to the release workflow and
-      the tag, as [Checking a download](#checking-a-download) shows.
+      `gh attestation verify` passes on each, held to the release workflow, the
+      tag and GitHub's own runners, as
+      [Checking a download](#checking-a-download) shows.
 - [ ] A clean machine/browser can download, verify, extract, start, and remove the release.
 
 After publishing it:

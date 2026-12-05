@@ -36,9 +36,8 @@ not part of a release build in any case.
   comment for the ownership policy.
 - **The distribution is trusted code and content.** JavaScript, WebAssembly,
   executables, and bundled `assets/` execute or influence the game. Obtain them
-  from the repository, or from one of its releases once there is one, and
-  check a download as
-  [Checking a download](DISTRIBUTION.md#checking-a-download) says.
+  from the repository, or from one of its releases once there is one, and check
+  a download as [Checking a download](DISTRIBUTION.md#checking-a-download) says.
 - **Input devices and UI events are not authenticated.** Keyboard and gamepad
   events are appropriate for a local game, not for proving player identity or
   protecting competitive results.
@@ -190,21 +189,21 @@ code changes rather than merging them solely because a bot opened them.
 
 Trunk is fixed at version 0.21.14 in configuration, in CI and in the release
 workflow, which writes the versions of the tools that built each download into
-the notes of the draft release it makes. Review the dependency changes a
-release brings before publishing it. The checked-in build does not enable an
+the notes of the draft release it makes. Review the dependency changes a release
+brings before publishing it. The checked-in build does not enable an
 automatically downloaded WebAssembly optimizer; adding a native build tool
 requires an immutable source and verified checksum. One tool does reach the
 build that way. Trunk 0.21.14 downloads the `wasm-bindgen` command-line tool,
-which writes the page's JavaScript and the final WebAssembly, prebuilt from
-its GitHub release, and checks nothing but the HTTP status, unless that
-version is already installed; CI's build and a contributor's take it so. The
-release workflow installs it from source on crates.io instead, at the version
-`Cargo.lock` names, which is the version Trunk asks for, and runs Trunk
-offline, so that no download goes unchecked in a build that is published.
-Built both ways from the same sources on 2026-12-04, the browser build came
-out the same apart from the WebAssembly's `producers` section, which records
-the tool's version (the prebuilt one adds its commit), and the integrity hash
-that `index.html` gives for that file.
+which writes the page's JavaScript and the final WebAssembly, prebuilt from its
+GitHub release, and checks nothing but the HTTP status, unless that version is
+already installed; CI's build and a contributor's take it so. The release
+workflow installs it from source on crates.io instead, at the version
+`Cargo.lock` names, which is the version Trunk asks for, and runs Trunk offline,
+so that no download goes unchecked in a build that is published. Built both ways
+from the same sources on 2026-12-04, the browser build came out the same apart
+from the WebAssembly's `producers` section, which records the tool's version
+(the prebuilt one adds its commit), and the integrity hash that `index.html`
+gives for that file.
 
 `cargo-deny`, which makes the two dependency checks described below, is fixed at
 version 0.22.2 in every workflow that runs it. Nothing it produces goes into a
@@ -234,30 +233,38 @@ changes the version, there and everywhere else it is named, and read what
 moved.
 
 The [release workflow](DISTRIBUTION.md#the-release-workflow),
-`.github/workflows/release.yml`, builds what is published, so what it runs is
-an input to every download. It runs on GitHub-hosted runners named by their
-images' versions, caches nothing, installs Rust and the tools above as CI does,
-with `wasm-bindgen` from source as the paragraph on Trunk says, and builds with
-the repository's own scripts. It fetches two prebuilt tools, each as one
-versioned file of its GitHub release, checked against a SHA-256 written in the
-workflow: actionlint, which reads the workflows on a pull request, and butler,
-the itch.io uploader. Neither file is signed, and butler's publisher gives no
-checksum either, so each digest is the one GitHub's API reported for the file
-on 2026-12-04, and the pin trusts the file as it was first read. Neither tool's
-output goes into a download. Of the workflow's jobs, only the one that makes
-the draft release may write the repository's contents, and only the one that
-makes the attestations may write them or ask for the identity token that signs
-them; the rest only read.
+`.github/workflows/release.yml`, builds what is published, so what it runs is an
+input to every download. It runs on GitHub-hosted runners, caches nothing,
+installs Rust and the tools above as CI does, with `wasm-bindgen` from source as
+the paragraph on Trunk says, and builds with the repository's own scripts. Two
+of those inputs move by themselves: Rust is the current stable release, and each
+runner is the current image of its label, which names an operating system's
+version rather than `-latest` but which GitHub rebuilds, usually every week. The
+draft release's notes record the toolchain and the image that built each
+download. Besides the Rust toolchain, which rustup fetches prebuilt from the
+Rust project's own servers, the workflow fetches two prebuilt tools, each as one
+versioned file of another project's GitHub release, checked against a SHA-256
+written in the workflow: actionlint, which reads the workflows on a pull
+request, and butler, the itch.io uploader. Neither file is signed, and butler's
+publisher gives no checksum either, so each digest is the one GitHub's API
+reported for the file on 2026-12-04, and the pin trusts the file as it was first
+read. Neither tool goes into a file of the GitHub release, but butler is what
+carries each build to itch.io: what it pushes is what the itch.io page serves,
+and it holds the account's key while it does, which is why it is pinned by its
+digest. Of the workflow's jobs, only the one that makes the draft release may
+write the repository's contents, and only the one that makes the attestations
+may write them or ask for the identity token that signs them; the rest only
+read.
 
 The itch.io key would be the one secret a workflow here reads, beside the token
-GitHub gives every run. It acts for the whole itch.io account, every game on
-it, and lasts until it is revoked, so it is to be kept as a secret of an
+GitHub gives every run. It acts for the whole itch.io account, every game on it,
+and lasts until it is revoked, so it is to be kept as a secret of an
 environment, `itch-io`, limited to version tags and with a required reviewer,
-read by one job and given only to the steps that push, where nothing runs but
-butler and GitHub's own artifact action. Until that environment exists the
-upload is switched off;
-[Uploading to itch.io](DISTRIBUTION.md#uploading-to-itchio) says why, and how
-to switch it on.
+read by one job and given only to the steps that push. Nothing from outside
+GitHub and the runner image runs in that job but butler. Until that environment
+exists the upload is switched off;
+[Uploading to itch.io](DISTRIBUTION.md#uploading-to-itchio) says why, and how to
+switch it on.
 
 **Rust dependency updates are not automated.** Dependabot's only configured
 ecosystem is `github-actions` (`.github/dependabot.yml`); crates.io
@@ -394,13 +401,13 @@ warning. All 586 crates in `Cargo.lock` came from crates.io on 2026-11-30.
 
 `cargo deny --locked check -D warnings advisories` runs from
 `.github/workflows/audit.yml`, and on a release's tag from
-`.github/workflows/release.yml`, with the same pinned `cargo-deny`, and reads the
-same six builds against the RustSec advisory database. It fails on any advisory
-that applies to one of their crates - a vulnerability, or one of RustSec's three
-informational classes: a notice, a crate listed as unmaintained, or one listed
-as unsound - and on a version that has been yanked from crates.io, unless
-`deny.toml` lists that finding as accepted with the reason for accepting it. The
-tool reports a notice for the whole graph whatever it is told, and the
+`.github/workflows/release.yml`, with the same pinned `cargo-deny`, and reads
+the same six builds against the RustSec advisory database. It fails on any
+advisory that applies to one of their crates - a vulnerability, or one of
+RustSec's three informational classes: a notice, a crate listed as unmaintained,
+or one listed as unsound - and on a version that has been yanked from crates.io,
+unless `deny.toml` lists that finding as accepted with the reason for accepting
+it. The tool reports a notice for the whole graph whatever it is told, and the
 unmaintained and unsound classes for direct dependencies only unless told
 otherwise; `deny.toml` asks for the whole graph, because a download contains the
 transitive crates as surely as the direct ones.
@@ -427,14 +434,15 @@ what is accepted stays a list of what is still true.
 It runs **weekly, on manual dispatch, and on a release's tag** - never on a pull
 request or on a push to a branch, and it is not one of the required checks. A
 new advisory is not a statement about the change in front of a reviewer, so it
-should not block one, and the advisory database moves on its own timeline
-rather than with this repository's commits, so a weekly answer is as current as
-a per-push one in every way that matters. The Actions tab's *Run workflow* button is there for when it is not.
-The command above, run on a contributor's own machine, answers for advisories,
-since the tool fetches the advisory database on every run. For yanked versions
-its answer is only as fresh as that machine's copy of the registry index, for
-the reason the paragraph on the workflow's cache gives below; run with
-`CARGO_HOME` set to an empty folder, it answers as the workflow does.
+should not block one, and the advisory database moves on its own timeline rather
+than with this repository's commits, so a weekly answer is as current as a
+per-push one in every way that matters. The Actions tab's *Run workflow* button
+is there for when it is not. The command above, run on a contributor's own
+machine, answers for advisories, since the tool fetches the advisory database on
+every run. For yanked versions its answer is only as fresh as that machine's
+copy of the registry index, for the reason the paragraph on the workflow's cache
+gives below; run with `CARGO_HOME` set to an empty folder, it answers as the
+workflow does.
 
 It also runs on a runner of its own. A scheduled scan has no commit's job to
 ride on in any case; and in September 2026, when the scan was `cargo audit` and
@@ -523,14 +531,17 @@ rather than posting it.
 
 No release has been published yet: no download of the game, and no release's
 checksums or attestations. The
-[release workflow](DISTRIBUTION.md#the-release-workflow) builds every download
-on GitHub's runners from a version tag, checks it, and gives each file a
-SHA-256 and an attestation of build provenance, in a draft release that a
-person publishes. The downloads are not code-signed or notarized, so Windows
-and macOS warn before the game first runs; checking a download's sum and
-attestation, as [Checking a download](DISTRIBUTION.md#checking-a-download)
-says, is what tells a player that it is the file this repository built. Do not
-infer authenticity from a filename alone.
+[release workflow](DISTRIBUTION.md#the-release-workflow) is to build every
+download on GitHub's runners from a version tag, check it, and give each file a
+SHA-256 and an attestation of build provenance, in a draft release that a person
+publishes. Today it makes the browser and Windows downloads; its macOS and Linux
+jobs build the executable only until the scripts that package those two are in
+place, so a tag's run stops before anything is attested or drafted. The
+downloads are not code-signed or notarized, so Windows and macOS warn before the
+game first runs; checking a download's sum and attestation, as
+[Checking a download](DISTRIBUTION.md#checking-a-download) says, is what tells a
+player that it is the file this repository built. Do not infer authenticity from
+a filename alone.
 
 A release build is made so that it carries no path of the machine that built
 it - a compiled program otherwise holds its builder's home folder, and so

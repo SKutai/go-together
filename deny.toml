@@ -18,9 +18,9 @@
 #     version withdrawn from crates.io, that is not listed below as known.
 #
 # Both deny warnings, so nothing either check reports is passed over. The tool
-# is pinned: every workflow installs the same version, and so should you
-# (CONTRIBUTING.md, "Required checks"). docs/SECURITY.md, "Dependencies and
-# automation", has the reasoning behind all of it.
+# is pinned: every workflow that runs it installs the same version, and so
+# should you (CONTRIBUTING.md, "Required checks"). docs/SECURITY.md,
+# "Dependencies and automation", has the reasoning behind all of it.
 #
 # `cargo-deny` has a fourth check, `bans`, which neither command runs and this
 # file does not configure. Its main use is refusing two versions of one crate,

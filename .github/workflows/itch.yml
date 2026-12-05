@@ -2,10 +2,11 @@ name: Upload to itch.io
 
 # Pushes a release's four downloads to an itch.io page with butler, into the
 # channels `windows`, `mac`, `linux` and `html5`, each with the release's
-# version. It is a reusable workflow and nothing calls it yet: it runs only as a
-# job of `release.yml`'s tag run, which that file says how to add once the
-# itch.io page and the environment below exist. docs/DISTRIBUTION.md,
-# "Uploading to itch.io", has the rest.
+# version. It is a reusable workflow, and nothing in this repository calls it
+# yet. Once it is switched on, the repository runs it only as a job of
+# `release.yml`'s tag run, which that file says how to add once the itch.io
+# page and the environment below exist. docs/DISTRIBUTION.md, "Uploading to
+# itch.io", has the rest.
 #
 # It works from the archives the calling run uploaded, after checking them
 # against the sums the release carries, so what reaches itch.io is what the
@@ -14,13 +15,13 @@ name: Upload to itch.io
 # Any other file butler pushes as that one file, so the Linux tarball, which is
 # what keeps the executable bit, is unpacked first and its folder pushed.
 #
-# The key is the account's butler key, which acts for every game on the
-# account until it is revoked. It is a secret of the environment `itch-io`,
-# which is limited to version tags; it is read in this job only, and set only
-# on the steps that push. The job runs no code from outside GitHub and its
-# runner image but butler itself, fetched as one release and checked against
-# the SHA-256 written below, and its one action is GitHub's own, pinned like
-# every action here.
+# The key is the account's butler key, which acts for every game on the account
+# until it is revoked. It is a secret of the environment `itch-io`, which is
+# limited to version tags; it is read in this job only, and set only on the
+# steps that push. The job runs no code from outside GitHub and its runner image
+# but butler itself, fetched as one release and checked against the SHA-256
+# written below, and its one action is GitHub's own, pinned like every action
+# here.
 
 on:
   workflow_call:

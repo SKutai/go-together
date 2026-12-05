@@ -1,28 +1,36 @@
 name: Release
 
-# Builds the game's four downloads - the browser build and the Windows, macOS
-# and Linux ones - each on a GitHub-hosted runner of its own platform, with the
-# repository's build scripts, and packages and checks each where it was built.
-# docs/DISTRIBUTION.md, "The release workflow", says what it does and what is
-# left to a person.
+# Builds the game's downloads, each on a GitHub-hosted runner of its own
+# platform with the repository's build scripts, and packages and checks each
+# where it was built. The browser and Windows downloads are made that way; the
+# macOS and Linux jobs build the executable only, until the scripts that package
+# them are in place, so a tag's run stops at the sums, before anything is
+# attested or drafted. docs/DISTRIBUTION.md, "The release workflow", says what
+# it does and what is left to a person.
 #
-# On a pull request, or a run started by hand from the Actions tab, that is
-# all: the packages are uploaded as the run's artifacts, to be downloaded and
-# tried. None of these jobs is a required check, but they are the only thing
-# that compiles the game's Windows-only code, and the only place the packaging
-# runs, before a tag exists.
+# On a pull request, or a run started by hand from the Actions tab, the packages
+# and their SHA-256 sums are uploaded as the run's artifacts, to be downloaded
+# and tried, and that is all. None of these jobs is a required check, but they
+# are the only thing that compiles the game's Windows-only code, and the only
+# place the packaging runs, before a tag exists.
 #
 # On a pushed `vMAJOR.MINOR.PATCH` tag the same jobs run, and then the jobs that
-# only a tag run has: the advisory scan, the SHA-256 sums, an attestation of
-# every file, and a draft release holding them. The draft is published by hand,
-# and nothing here ever creates a tag.
+# only a tag run has: the advisory scan, an attestation of every file, and a
+# draft release holding them. The draft is published by hand, and nothing here
+# ever creates a tag.
 #
-# Every runner is named by its image's version, not by a `-latest` label, so
-# that a release is built where its pull requests were. Nothing is cached:
-# every run builds from the crates and tools that `Cargo.lock` and the pinned
-# versions name, as a tag run must, so a pull request's run tries the same
-# build. (A tag run could restore only caches made on `main` or by its own tag
-# in any case.)
+# Nothing is cached, so every run follows one recipe: the crates `Cargo.lock`
+# names, the actions pinned to commits, Trunk, wasm-bindgen and cargo-deny at
+# fixed versions, and actionlint and butler checked against a SHA-256. (A tag
+# run could restore only caches made on `main` or by its own tag in any case.)
+# The rest moves by itself. Rust is the current stable release, as
+# `rust-toolchain.toml` asks; each runner is the current image of its label,
+# which names an operating system's version rather than `-latest` but which
+# GitHub rebuilds, usually every week, with newer tools in it; and the Linux
+# job's system packages are its distribution's current ones. A tag's run can
+# therefore meet a newer compiler or image than its pull requests did, and a new
+# warning with them. The draft's notes record the toolchain and the runner image
+# that built each download.
 #
 # A job's time limit is there only to stop one that hangs. The build jobs
 # usually take ten to twenty minutes and are given two hours, since on
@@ -149,10 +157,10 @@ jobs:
   # The tag-only jobs below never run on a pull request, so a mistake in one
   # would otherwise first show itself on the tag. actionlint reads every
   # workflow for what GitHub only finds when a job runs - an expression, a
-  # context used where it is not available, a `needs` or an output that does
-  # not exist - and runs shellcheck, which the runner image has, on each
-  # `run:` script. It is downloaded as one pinned release and checked against
-  # the SHA-256 written here, which is the digest GitHub's API reported for that
+  # context used where it is not available, a `needs` or an output that does not
+  # exist - and runs shellcheck, which the runner image has, on each `run:`
+  # script. It is downloaded as one pinned release and checked against the
+  # SHA-256 written here, which is the digest GitHub's API reported for that
   # file on 2026-12-04 and the one the release's own checksum file gives: the
   # pin trusts the file as it was first read.
   lint:
@@ -294,7 +302,9 @@ jobs:
           rustc --version --verbose
           trunk --version
           wasm-bindgen --version
-          echo "toolchain=$(rustc --version), $(trunk --version), $(wasm-bindgen --version)" >> "$GITHUB_OUTPUT"
+          image="runner image ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+          echo "$image"
+          echo "toolchain=$(rustc --version), $(trunk --version), $(wasm-bindgen --version); $image" >> "$GITHUB_OUTPUT"
 
       # Offline, Trunk downloads no tool, so it fails rather than fetch one if
       # the wasm-bindgen above is not the version it needs, and it skips its
@@ -338,9 +348,9 @@ jobs:
     outputs:
       toolchain: ${{ steps.toolchain.outputs.toolchain }}
     steps:
-      # Git on this image converts line endings when it checks out, which
-      # would give the package's `LICENSE` Windows line endings and make the
-      # build from bytes other than the commit's.
+      # Git on this image converts line endings when it checks out, which would
+      # give the package's `LICENSE` Windows line endings and make the build
+      # from bytes other than the commit's.
       - name: Keep the repository's line endings
         run: git config --global core.autocrlf false
 
@@ -358,7 +368,9 @@ jobs:
         id: toolchain
         run: |
           rustc --version --verbose
-          echo "toolchain=$(rustc --version)" >> "$GITHUB_OUTPUT"
+          image="runner image ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+          echo "$image"
+          echo "toolchain=$(rustc --version); $image" >> "$GITHUB_OUTPUT"
 
       - name: Build the executable
         run: python scripts/build_native.py --target "$TARGET"
@@ -438,18 +450,19 @@ jobs:
         id: toolchain
         run: |
           rustc --version --verbose
-          echo "toolchain=$(rustc --version)" >> "$GITHUB_OUTPUT"
+          image="runner image ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+          echo "$image"
+          echo "toolchain=$(rustc --version); $image" >> "$GITHUB_OUTPUT"
 
       - name: Build the executable
         run: python3 scripts/build_native.py
 
-  # No Linux package is made yet: the release's Linux build is made in an
-  # older distribution's container, by a recipe of its own, which this job will
-  # run once it exists. Until then it builds the executable on the runner
-  # itself, with the system packages CI installs, so that a pull request still
-  # learns whether the game builds there, and uploads nothing: an executable
-  # built against this image's C library would not start on most systems a
-  # player has.
+  # No Linux package is made yet: the release's Linux build is made in an older
+  # distribution's container, by a recipe of its own, which this job will run
+  # once it exists. Until then it builds the executable on the runner itself,
+  # with the system packages CI installs, so that a pull request still learns
+  # whether the game builds there, and uploads nothing: an executable built
+  # against this image's C library would not start on most systems a player has.
   linux:
     name: Linux build (no package yet)
     needs: plan
@@ -482,7 +495,9 @@ jobs:
         id: toolchain
         run: |
           rustc --version --verbose
-          echo "toolchain=$(rustc --version)" >> "$GITHUB_OUTPUT"
+          image="runner image ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+          echo "$image"
+          echo "toolchain=$(rustc --version); $image" >> "$GITHUB_OUTPUT"
 
       - name: Build the executable
         run: python3 scripts/build_native.py
@@ -599,13 +614,13 @@ jobs:
   # One attestation of build provenance naming each archive and the sums by
   # digest: it says that the files with those digests were made by this
   # workflow, from this tag and commit, on GitHub's runners. For a public
-  # repository it is signed through Sigstore's public-good instance and
-  # recorded in its public transparency log at this step, permanently, whether
-  # or not the release is ever published, so it is made only on a tag, once
-  # the downloads and the advisory scan have passed. The permissions are those
-  # of the action's own provenance example (`artifact-metadata` is only for a
-  # storage record, which needs a push to a registry). docs/DISTRIBUTION.md,
-  # "Checking a download", gives the command that checks one.
+  # repository it is signed through Sigstore's public-good instance and recorded
+  # in its public transparency log at this step, permanently, whether or not the
+  # release is ever published, so it is made only on a tag, once the downloads
+  # and the advisory scan have passed. The permissions are those of the action's
+  # own provenance example (`artifact-metadata` is only for a storage record,
+  # which needs a push to a registry). docs/DISTRIBUTION.md, "Checking a
+  # download", gives the command that checks one.
   attest:
     name: Attest the downloads
     needs: [plan, advisories, sums]
@@ -700,7 +715,8 @@ jobs:
             echo "gh attestation verify go-together-v$VERSION-windows.zip \\"
             echo "  --repo $GH_REPO \\"
             echo "  --signer-workflow $GH_REPO/.github/workflows/release.yml \\"
-            echo "  --source-ref refs/tags/$TAG"
+            echo "  --source-ref refs/tags/$TAG \\"
+            echo "  --deny-self-hosted-runners"
             echo '```'
             echo
             echo "The Windows and macOS downloads are not signed with a certificate either system recognises, so each warns before the game first runs. [Checking a download]($SERVER/$GH_REPO/blob/$TAG/docs/DISTRIBUTION.md#checking-a-download) says how to check a file, and what a check does and does not tell you."
