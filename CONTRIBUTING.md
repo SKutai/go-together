@@ -107,12 +107,22 @@ client, the headless core (`--no-default-features`), and the `wasm32` build
 each get one Clippy run with warnings denied. Clippy is a rustc wrapper and
 reports the same compiler warnings, so there is no separate `cargo check`
 beside any of them; `client` is the only feature, which makes `--all-features`
-and the default feature set the same set. It is also the whole of what CI runs
-on a commit: the advisory scan described further down this section lives in a
+and the default feature set the same set. It is also the whole of what CI's
+two jobs run: the advisory scan described further down this section lives in a
 weekly workflow of its own, beside a comparison of the Rust standard library's
 crates with the list the third-party notices were written against, and that
 workflow touches no push or pull request. So the list above is the whole of
-what a green run asserts.
+what a green CI run asserts.
+
+A pull request also runs the
+[release workflow](docs/DISTRIBUTION.md#the-release-workflow), which builds the
+game on Windows, macOS and Linux runners with the scripts the release uses, and
+packages and checks the browser and Windows downloads; until the scripts that
+package the other two are in place, the macOS and Linux jobs build the
+executable only. Its jobs are not required checks, and nothing in the list above
+stands in for them: they are the only thing that compiles the game's
+Windows-only code. Read their result before merging a change to the build, its
+scripts, the packaging, or code that only one platform compiles.
 
 CI denies compiler warnings beyond Clippy as well: its workflow sets
 `RUSTFLAGS: -D warnings`, so a warning fails `cargo test`, `cargo build` and
