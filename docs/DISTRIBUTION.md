@@ -1230,6 +1230,15 @@ Command Prompt, `2>` kept its log in a file. The
 [release checklist](#release-testing-checklist) has these looked at again for
 each release.
 
+In that machine the game draws with WARP, the software renderer that Windows
+provides for Direct3D 12, and not with the machine's own display adapter. On
+2026-12-05, with the executable of run 47508881329, Home drew whole under it,
+and a Match drew its interface and its board's intersections and star points,
+but neither the board's wood nor its grid lines. Nothing about it was logged,
+even with `RUST_LOG` letting wgpu's warnings through. On the board, what did not
+draw is drawn with sprites, and what did with meshes; Home's diamond, two
+sprites on a screen with no meshes, drew.
+
 ## The Linux archive
 
 The Linux download, `go-together-vMAJOR.MINOR.PATCH-linux-x86_64.tar.gz`, is
