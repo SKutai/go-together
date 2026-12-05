@@ -1178,9 +1178,18 @@ subsystem. Microsoft's linker took the build script's object: the executable's
 resource section, which the build of the day before did not have, came to
 0x1C000 bytes, the 0x1B618 bytes of the object's directory and data rounded up
 to a page. The path check found nothing of the runner in the executable or in
-the zip made from it. Nothing on the runner shows what Windows makes of the
-resources, so the [release checklist](#release-testing-checklist) has the icon
-in Explorer and the Details tab looked at on Windows.
+the zip made from it.
+
+Nothing on the runner shows what Windows makes of the resources. A later run of
+the workflow that day, 47508881329, built commit 48a9b39 and showed the same,
+and its zip was extracted the same day in the virtual machine above by Windows'
+own zip folder, as Explorer's Extract All does. Started from Explorer, the
+executable reached Home, and no console came with it: its process had no child
+process, and no console window appeared. Explorer showed its icon on the file
+and on a shortcut to it, and the Details tab the version information above. From
+Command Prompt, `2>` kept its log in a file. The
+[release checklist](#release-testing-checklist) has these looked at again for
+each release.
 
 ## The Linux archive
 
@@ -1548,9 +1557,10 @@ resource, which is not the window's icon, is the one Explorer shows for the
 file and for a shortcut to it. The build stores `icons/go-together.ico`
 there, all eight of its images, from which Windows picks the one for the
 size it draws (see [The Windows executable](#the-windows-executable)). Both
-were seen on 2026-12-04, in the virtual machine above. The Start menu and a
-button pinned to the taskbar, which show a shortcut's icon, were not looked
-at.
+were seen in the virtual machine above, on 2026-12-04 in a build made with
+MinGW-w64's tools and on 2026-12-05 in one made with Microsoft's. The Start menu
+and a button pinned to the taskbar, which show a shortcut's icon, were not
+looked at.
 
 ## HTML5 build for itch.io
 
