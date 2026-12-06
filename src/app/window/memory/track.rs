@@ -2591,10 +2591,10 @@ mod tests {
 
     /// Under X11 and Wayland the opening asks for a remembered state as the
     /// window appears, without reading the ordinary window beneath it.
-    /// Where that state is still awaited when the tracker is armed - it
-    /// comes late, or never, as on a tiling desktop that maximises nothing
-    /// - the window the desktop shows is the desktop's too: nothing is
-    /// written where the state never comes, and where it comes and the
+    /// Where that state is still awaited when the tracker is armed, since
+    /// it comes late, or never, as on a tiling desktop that maximises
+    /// nothing, the window the desktop shows is the desktop's too: nothing
+    /// is written where the state never comes, and where it comes and the
     /// player leaves it, the flag alone, over the window remembered. The
     /// control is an opening that had read the window, whose later window
     /// is the player's.
