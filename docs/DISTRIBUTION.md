@@ -42,11 +42,11 @@ in 1.0.1, and the middle one when something is added, as in 1.1.0. The first
 moves only if Settings or Replays that players already have could no longer be
 read, which is what a 2.0.0 would mean, and nothing plans one.
 
-The promise covers what a player would lose with it: the Settings they chose
-and the Replays of what they played. It does not cover the one other file a
-desktop build keeps, `window.json`, in which the game remembers how its window
-was left. A later version may change that file's format with no migration, and
-a window that then opens once as on a first run is all it costs:
+The promise covers what a player chose and would have to redo: their Settings,
+and with them the Replays of what they played. It does not cover
+`window.json`, in which a desktop build remembers how its window was left. A
+later version may change that file's format with no migration, and a window
+that then opens once as on a first run is all it costs:
 [Persistence boundaries](ARCHITECTURE.md#persistence-boundaries) has the
 reasons.
 
@@ -2501,9 +2501,8 @@ Before publishing a draft release:
       no `com.apple.quarantine`, macOS has not treated it as a download: give a
       copy of the zip that attribute, with the `xattr -w` command in
       [TESTING.md](TESTING.md#manual-smoke-checks)'s manual smoke checks,
-      which stands just above
-      [Filming a start from outside](TESTING.md#filming-a-start-from-outside),
-      and open that copy in the Finder. A copy marked by hand stands in for a
+      which stands before their list for the web build, and open that copy
+      in the Finder. A copy marked by hand stands in for a
       browser's download, and the first opening is confirmed after publishing,
       below.
 - [ ] `plutil -p` on the application's `Contents/Info.plist` gives the tag's

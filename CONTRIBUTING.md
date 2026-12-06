@@ -460,15 +460,15 @@ When a format must change:
 Moving a Rust type does not change JSON by itself, but changing serde names,
 defaults, validation, board cell count, or event timing does.
 
-What a desktop build remembers of its window, `window.json`, is the one saved
-file outside that contract, by the owner's decision of 2026-12-05. It carries
-a version of its own, a build reads only the version it writes, and a file of
-any other version is treated as no file, so the window opens as on a first
-run. A change to its shape therefore takes a new version number and no
-migration. Three things still hold for it: never reinterpret an existing
-version, refuse whole any document that cannot be used, and keep its writes
-atomic and off the main thread. Why it is a file of its own, and why nothing
-is promised of it, is in
+What a desktop build remembers of its window, `window.json`, is outside that
+contract, by the owner's decision of 2026-12-05. It carries a version of its
+own, a build reads only the version it writes, and a file of any other
+version is treated as no file, so the window opens as on a first run. A
+change to its shape therefore takes a new version number and no migration.
+Three things still hold for it: never reinterpret an existing version, refuse
+whole any document that cannot be used, and keep its writes atomic and off
+the main thread. Why it is a file of its own, and why nothing is promised of
+it, is in
 [Persistence boundaries](docs/ARCHITECTURE.md#persistence-boundaries).
 
 One kind of exception to rules 1 and 2 has been taken, twice, and it is the
@@ -651,12 +651,11 @@ a cooperative game.
 Check text at the smallest window, 1040x600, at the 1040x900 window the game
 first opens at, and at a large one such as 1920x1080: every screen is laid
 out for any window from the smallest up, and changes arrangement between
-those sizes.
-The real-layout tests already run at the sizes `NAMED_WINDOW_SIZES` names,
-and the capture probe in `docs/TESTING.md` shows a screen at any size. Keep
-labels readable, centered, and within their panels. Markdown documentation is
-not constrained by the in-game font, but plain text remains the most portable
-choice.
+those sizes. The real-layout tests already run at the sizes
+`NAMED_WINDOW_SIZES` names, and the capture probe in `docs/TESTING.md` shows
+a screen at any size. Keep labels readable, centered, and within their
+panels. Markdown documentation is not constrained by the in-game font, but
+plain text remains the most portable choice.
 
 No text in the game is smaller than **14px**. That is a floor, not a default:
 secondary copy - a description, a unit, a Match ID, a validation error - is

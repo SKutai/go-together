@@ -576,109 +576,231 @@ otherwise shown at 1040x900 where the platform puts it. That is Wayland, which
 names no primary monitor but lists its outputs, and lets a window be maximised
 though not positioned, nor hidden, so there the first frames are drawn at
 1040x900 until the maximised size arrives. Under Wayland the game has been run
-in sway and in labwc, both without a screen and on an output with room for the
-window (2026-12-04, for its application ID, which
-[Where it has been tried](DISTRIBUTION.md#where-it-has-been-tried) records, and
-2026-12-05): each put the window where it chose, sway as a tile unless told to
-float it, and where it was not tiled it stood at 1040x900. GNOME's and KDE's
-compositors have not been tried, nor a first run maximised under Wayland. An X
-server whose RandR lists no monitor, and a Mac whose display is asleep as the
-game starts, when macOS lists no active display (seen 2026-11-28; macOS then
-centres the window itself), list none. On Windows the maximise itself puts the
-hidden window on screen for a moment, which is how winit maximises a hidden
-window; the table below has what was seen of it.
+in two compositors, each started with no screen attached and drawing to an
+output of 1920x1080 that exists only in memory, which has room for the window:
+in sway on 2026-12-04, for its application ID
+([Where it has been tried](DISTRIBUTION.md#where-it-has-been-tried)), and in
+sway and labwc on 2026-12-05. Each put the window where it chose, sway as a
+tile unless told to float it, and where it was not tiled it stood at 1040x900.
+GNOME's and KDE's compositors have not been tried, nor a first run maximised
+under Wayland. An X server whose RandR lists no monitor, and a Mac whose
+display is asleep as the game starts, when macOS lists no active display (seen
+2026-11-28; macOS then centres the window itself), list none. On Windows the
+maximise itself puts the hidden window on screen for a moment, which is how
+winit maximises a hidden window: for 24 to 49 ms by the window's own visibility
+flag on the first runs timed, and what was seen of that moment on the screen is
+under the table below.
 
 **What is remembered of it** (`app::window::memory`). A desktop window opens
 as it was when the game last closed. The game keeps its last ordinary size -
 ordinary meaning neither maximised, fullscreen nor minimised - on a Mac and
 on Windows its place as well, whether it was maximised and whether it was
-fullscreen, and the size and scale of the screen it stood on, as whole
-numbers in `window.json` beside the settings
-([Persistence boundaries](#persistence-boundaries) says why that is a file of
-its own and what is promised of it). A minimised window is never remembered
-as one, and the browser build remembers nothing. A start with no such file,
-or with one the game cannot read or use, is a first run, exactly as above,
-and deleting the file is how a player makes the window forget: the game has
-no control for it.
+fullscreen, the size and scale of the screen it stood on and, while it is
+maximised or fullscreen on a Mac or on Windows, the size, scale and position
+of the screen it is in that state on, as whole numbers and two flags in
+`window.json` beside the settings
+([Persistence boundaries](#persistence-boundaries) says why that is a file
+of its own and what is promised of it). A screen here is a monitor, not one
+of the game's screens. The one an ordinary window stands on is the one that
+holds most of it, in the file as in the rule below, and the one a maximised
+or fullscreen window is on is the one the system names for it. A minimised
+window is never remembered as one, and the browser build remembers nothing.
+A start with no such file, or with one the game cannot read or use, is a
+first run, exactly as above
+([Trust boundaries](SECURITY.md#trust-boundaries) says what makes a file
+unusable), and deleting the file is how a player makes the game forget its
+window: the game has no control for it.
 
 How a remembered window opens is a rule over numbers alone (`memory::fit`):
 
 - **On its own screen, as it was.** Where the screen that now holds most of
   where the window was has the size and scale that were kept, and the
   window's title bar can be reached where it was, the window opens exactly
-  as saved, and nothing else is tested.
+  as saved. Nothing else is tested, and only the third rule below, for a
+  state kept on another screen, ever moves it.
 - **On another screen, as a first run would.** Otherwise the place is
   dropped. The window opens on the screen that holds most of where it was,
   or on the primary screen where none holds any of it: centred, at the saved
   size cut down to that screen less the 160 px allowance and never under the
-  minimum, and maximised as well where a first run is maximised there.
-- **Maximised and fullscreen return over that ordinary window**, each on the
-  screen the window was in that state on where a screen of that size and
-  scale still lies there, so that leaving the state returns to the
-  remembered ordinary window.
+  minimum, and maximised as well where a first run is maximised there. That
+  screen is a borrowed one in what follows: the window is on it only until
+  its own screen is back.
+- **Maximised and fullscreen are flags over that ordinary window**, and each
+  returns on the screen the window was in that state on. That is the screen
+  the first two rules chose, unless the window was in the state on another -
+  a window dragged to the top edge of a second screen is maximised there
+  without ever resting on it as an ordinary window - and a screen of that
+  size and scale still lies where that one lay. Then the ordinary window is
+  put on the state's screen as the second rule puts one, centred and cut to
+  fit, and the state is entered there. The player chose that screen for the
+  window, so the ordinary window they find on leaving the state there is
+  theirs: its size, its place and that screen are written once it has
+  settled. Where the state's screen is gone, the state returns on the screen
+  the first two rules chose, and leaving it returns to that ordinary window.
+  This is a Mac's rule and Windows'. On Linux no screen is kept for a state,
+  so under X11 a window left fullscreen on a second screen returns on the
+  primary one.
 - **What the game changed for itself is not written back** (`memory::track`).
   A window cut to fit a borrowed screen leaves the file as it was, so the
   saved window is there again when its own screen is. Only a change the
   player makes after the window has opened is recorded, a field at a time,
   and a window the system moved because the list of screens changed is the
-  system's and not the player's. Nor is the maximise the game makes for
-  itself on a Mac, on the way into a remembered fullscreen, ever the
-  player's: it is taken back when that fullscreen is first left, and the
-  file never says maximised for it.
-- **On Linux no place is kept**, since the desktop places every window. Under
-  X11 the window goes where a first run's goes, the centre of the primary
-  screen, at its saved size where that screen is the one kept and cut as
-  above where it is not; under Wayland the game asks for the saved size and
-  states and tests nothing, having been told nothing of where its window is.
+  system's and not the player's. The system is given one second after the
+  list changes: a move it makes within that second is not written, and one
+  seen later is taken as the player's. On 2026-12-05 macOS 26.6.2 moved the
+  window in the same reading as the change in the list, and Windows 11 30 to
+  340 ms after it. While the window
+  is maximised or fullscreen there is no ordinary window to see moving, so
+  the next one is taken as the system's instead, but only where the change
+  touched the window: where the screen the state stands on, or the screen of
+  the last known ordinary window, is no longer listed as it was. A screen
+  that has nothing to do with the window can come or go without costing the
+  player their next ordinary window. On Linux, where no screen is kept for a
+  state, any change in the list while the window is in one makes the next
+  ordinary window the system's. Nor is the maximise the game makes for itself
+  on a Mac, on the way into a remembered fullscreen (a Mac's fullscreen,
+  below), ever the player's: it is taken back when that fullscreen is first
+  left, and the file never says maximised for it.
+- **On Linux no place is kept.** Under Wayland a program cannot ask for a
+  place and is told nothing of where its window is, so there the game asks
+  for the saved size and states, tests nothing and leaves the fitting to the
+  compositor. Under X11 it can ask, and a window manager may put the window
+  elsewhere all the same, so the game asks for what a first run asks for, the
+  centre of the primary screen, with the window at its saved size where that
+  screen is the one it was saved on and cut as above where it is not.
 
 What each system gives back, in the order `memory::restore` asks for it:
 
 | System | Size | Place | Maximised | Fullscreen |
 | --- | --- | --- | --- | --- |
-| macOS | yes | yes | yes, while the window is hidden | yes, entered hidden from a maximised window and shown by the game as soon as it is fullscreen: an empty window that fills the screen stood for 3 to 4 frames of a 60-a-second film before Home. Where no maximise is remembered the game maximises the hidden window for itself and asks for that back beneath the fullscreen, so the first time such a fullscreen is left the window goes to the maximised frame and from there to the remembered one, 0.85 to 0.93 s in all against the half second of every later way out. winit offers no way into fullscreen without macOS's own animation, which from a maximised window has nowhere to go; where the maximise does not arrive within half a second the fullscreen is entered from the ordinary window after all, and that animation plays once, from the remembered window |
+| macOS | yes | yes | yes, while the window is hidden | yes, while the window is hidden, from a maximised window (a Mac's fullscreen, below) |
 | Windows | yes | yes | yes, before the game shows the window, though winit's maximise of a hidden window (`SW_MAXIMIZE`, then `SW_HIDE`) has the maximised window on screen for a moment first | yes, while the window is hidden |
 | Linux, X11 | yes | no | yes, with one change as the window appears: a window manager ignores a maximise asked of a window not yet mapped | yes, likewise, where the game's own F11 entered it |
-| Linux, Wayland | yes | no | yes, asked before the window's first buffer, so in its one appearance | yes, likewise |
+| Linux, Wayland | yes | no | yes, asked before the window's first buffer, so in its one appearance (seen under labwc; sway does not maximise) | yes, likewise; under sway the first picture was drawn at the ordinary size and stretched over the screen, for three frames of a 60-a-second film |
 
-That table is what was seen on 2026-12-05, each start filmed from outside the
-game ([Filming a start from outside](TESTING.md#filming-a-start-from-outside)
-says how, and what such a film can show): on macOS 26 with one screen and
-its Dock hidden; on Windows 11 in a virtual machine that draws in software,
-where the maximised window stood for 28 to 43 ms before it was hidden again
-and a film of the screen had only its title bar; and on Linux in a
-container, under Xvfb with openbox, xfwm4 and i3, and under sway and labwc
-run without a screen, all drawn by Mesa's software driver. Not seen: a second
-screen on any system, so the rules about screens stand on their tests alone;
-a Mac with its Dock showing, where the maximised frame stops short of the
-Dock and the fullscreen one does not, so that a fullscreen start may show a
-step of that height; a macOS before 26; a real PC, where the Windows moment
-may or may not be visible; GNOME's and KDE's own desktops.
+That table is what was seen on 2026-12-05 in debug builds, each start filmed
+from outside the game
+([Filming a start from outside](TESTING.md#filming-a-start-from-outside) says
+how, and what such a film can show):
 
-On macOS 26 the system took the game's own maximise back by itself every
-time such a fullscreen was left, as winit asks it to when fullscreen ends.
-That rests on AppKit calling a fullscreen window zoomed. So where the window
-is still maximised two seconds after that fullscreen was left, the game
-un-maximises it itself (`memory::track`): a step held by its tests alone,
-since the Mac it was tried on never needed it.
+- **macOS 26.6.2**, on a laptop's screen, which has a camera housing, with
+  the Dock hidden, and on a monitor without one; on both the menu bar was
+  hidden on the desktop. On the laptop's screen a fullscreen start showed
+  the desktop, then an empty window that fills the screen for four frames
+  of a 60-a-second film, then Home, and the game's window was on screen 23
+  to 65 ms after it reached its fullscreen frame. On the monitor, filmed at
+  120 frames a second, it showed a dark rectangle of the ordinary window's
+  size at its place for four frames (33 ms), a dark screen for two, then
+  Home: the rectangle is drawn by macOS's own transition while the game's
+  window is still hidden.
+- **Windows 11**, in a virtual machine on an Arm host, which ran the x86-64
+  build under emulation and drew it in software at about four frames a
+  second, on one screen at 200%. By the window's own visibility flag, the
+  moment in the table lasted 43 ms on a maximised start and 28 ms on a start
+  both maximised and fullscreen. On the screen it lasted longer: a film of
+  about 19 frames a second had the window's title bar, the only part of it
+  drawn, along the top edge in that moment and fading for some 0.15 s more,
+  as Windows fades a window out when it is hidden. Nothing was seen at the
+  ordinary size or at another place.
+- **Linux**, in a container where Mesa's software driver drew everything:
+  under Xvfb at 1920x1080 with openbox 3.6.1, xfwm4 4.18 and i3 4.23, and
+  under sway 1.9 and labwc 0.7.1 with no screen attached, where winit listed
+  two monitors for the one output each had. i3 and sway maximise nothing, so
+  a maximised start, and one both maximised and fullscreen, were seen under
+  openbox, xfwm4 and labwc only, and a fullscreen start under all five. Under
+  X11 fullscreen was entered by F11. Under Wayland it was entered through the
+  compositor every time, which winit reports there.
 
-Four limits are known:
+Not seen:
+
+- A second screen, on any system. The rule for a screen that is not the one
+  kept was run on macOS and on Windows from files written by hand: a window
+  saved on a screen of another size, a place off every screen and a title bar
+  above the top edge each opened as the second rule says, with the file left
+  alone. Two screens at once were not to be had, so a state returning on its
+  own screen, a window carried from one screen to another, a screen unplugged
+  while the game runs and two scales side by side stand on their tests alone.
+- A Mac with its Dock showing, where the maximised frame stops short of the
+  Dock and the fullscreen one does not, so that a fullscreen start may show a
+  step of the Dock's thickness; a Mac whose menu bar shows on the desktop, as
+  it does unless set otherwise, where on a screen without a camera housing
+  the maximised frame begins below the menu bar and the fullscreen one does
+  not; a Mac whose own screen has no camera housing; a macOS before 26.
+- A real PC. Whether the Windows moment is visible there is not known, nor
+  what a graphics card draws in the first frames on Windows or on Linux:
+  drawn in software, the inside of a shown window stayed empty for a time on
+  every start, a first run's too.
+- A minimised window on Windows. The game ended when its window was minimised
+  in that virtual machine, as it did there before it remembered anything, so
+  on Windows the rule that a minimised window is never remembered as one
+  rests on its tests alone.
+- F11 itself under Wayland. The tool that sends keys there brings a keymap of
+  its own and the game reads physical keys, so the key never arrived as F11.
+- GNOME's and KDE's own desktops, and weston.
+
+**A Mac's fullscreen.** The fullscreen the green button and
+Control-Command-F use is entered only through AppKit's `toggleFullScreen:`,
+which plays macOS's own animation from the frame the window has; winit's
+other fullscreen on a Mac, `set_simple_fullscreen`, is not that one, and Bevy
+asks for no other. So the game enters a remembered fullscreen from a
+maximised window, hidden, and shows the window itself as soon as it is
+fullscreen. Where no maximise is remembered it maximises the hidden window
+for itself first, and asks for that maximise back while the window is
+fullscreen, which winit carries out as the fullscreen is first left. On the
+Mac above the maximised frame was a point from the fullscreen one on the
+laptop's screen, where both stop below the camera housing, and the whole
+screen on the monitor, so the animation had next to nothing to show. The
+first way out of such a fullscreen then goes in two steps, to the maximised
+frame as macOS leaves any fullscreen and from there to the remembered
+window: 0.86 to 0.93 s in all on five tries, against 0.53 to 0.55 s for
+every later way out. Where the game's maximise does not arrive within half a
+second, the fullscreen is entered from the ordinary window after all, and
+macOS's animation plays once, from the remembered window: that is read from
+the code, and is how an earlier build, which always went in that way, was
+filmed.
+
+winit carries out an un-maximise asked while the window is fullscreen only
+where AppKit calls a fullscreen window zoomed, as macOS 26 does, and there
+the maximise was gone at the end of every first way out. Where the window is
+still maximised two seconds after that fullscreen was left, the game
+un-maximises it itself (`memory::track`), a step held by its tests alone. The
+price, on any Mac, is that a maximise the player makes within those two
+seconds is taken back too, once.
+
+Seven limits are known, each given with how it is known:
 
 - Under X11 winit reports only the fullscreen the game asked for, so F11 is
-  remembered and a fullscreen entered by a window manager's own key is not.
+  remembered and a fullscreen entered by a window manager's own key is not
+  (seen under openbox).
 - A window manager may place the window as it likes whatever the game asks:
-  xfwm4 put it in the top-left corner, on a first run too.
+  xfwm4 put it in the top-left corner, on a first run too (seen).
 - The size a desktop gives the window as it opens is not the player's and is
   not written: a tiling desktop's tile, or the window a compositor gives on
-  the way out of a state the game opened in. labwc 0.7.1 gave 640x480 there
-  in place of the remembered size, which the file kept. A size the desktop
+  the way out of a state the game opened in. Neither Wayland compositor that
+  floats a window gave the remembered size back there: sway 1.9 gave
+  1192x706 for a remembered 1196x733 and labwc 0.7.1 gave 640x480, and the
+  file kept the remembered size both times (seen). A size the desktop
   changes later for reasons of its own is written like the player's: the
   game cannot tell the two apart.
-- A screen that is connected but switched off, or showing another input, is
-  still listed by the system at its size and scale, so a window remembered
-  on it opens on it, unseen. Deleting `window.json` is the way back.
+- A move or a resize made less than a second before the window is maximised
+  or made fullscreen is lost if the game is then closed in that state: the
+  window had not come to rest when the state took it (read from the code,
+  not tried).
+- On a Mac, a quit made while macOS is still animating the way out of a
+  fullscreen left by the green button can leave fullscreen in the file, since
+  the system goes on reporting fullscreen until that animation ends. Seen
+  once, on a quit 0.3 s after leaving; the ordinary size and place were
+  untouched.
+- A window snapped to a half or a quarter of a Windows screen comes back as
+  an ordinary window of that size at that place, and not snapped (read from
+  the code, not tried).
+- A screen that is connected but switched off, or showing another input, can
+  still be listed by the system at its size and scale, and a window
+  remembered on it then opens on it, unseen (not seen: no trial had a second
+  screen). Deleting `window.json` is the way back.
 
-A remembered window that is both maximised and fullscreen is asked for the
-two straight through winit on Linux, maximised first: Bevy sends a frame's
+For a remembered window that is both maximised and fullscreen the game asks
+winit itself for the two on Linux, maximised first: Bevy sends a frame's
 fullscreen before its maximise, and openbox and labwc then took no maximise
 of the fullscreen window, so that leaving fullscreen did not return to the
 maximised one.
@@ -698,13 +820,16 @@ two, and on none of six with them. It knows nothing else about the icon. The
 function itself is `platform::window_icon`'s: the images, rendered ahead of
 time from `icons/go-together.svg` and compiled in as raw pixels so that nothing
 decodes one, the choice of an image for a size, and the call into winit, which
-is the one place the game names winit's own types and so the one use its code
-makes of the `winit` dependency in `Cargo.toml`. That line also switches on
-winit's `wayland-dlopen` feature for the Linux build, which Bevy leaves off
-(the comment beside it says why), and it adds no crate to the graph: it is
-the winit Bevy already builds, at Bevy's version, and if the two ever differ
-the icon's type stops matching and the build fails. [`docs/DISTRIBUTION.md`](DISTRIBUTION.md#icons) says which icons
-each platform shows and from where.
+is one of the two places the game names winit's own types: the other is
+`platform::window_memory`, which reads the window through winit's window,
+monitor and fullscreen types. Those two are the uses its code makes of the
+`winit` dependency in `Cargo.toml`. That line also switches on winit's
+`wayland-dlopen` feature for the Linux build, which Bevy leaves off (the
+comment beside it says why), and it adds no crate to the graph: it is the winit
+Bevy already builds, at Bevy's version, and if the two ever differ the icon's
+type and the window's stop matching and the build fails.
+[`docs/DISTRIBUTION.md`](DISTRIBUTION.md#icons) says which icons each platform
+shows and from where.
 
 **Fullscreen.** F11 switches a desktop window to borderless fullscreen on the
 monitor it is on, and back, on every screen and whatever holds the keys. The way
@@ -736,10 +861,12 @@ On 2026-11-28 a second switch 0.51 s after the first was lost, and switches 0.7
 s and 1.1 s apart were not, so on a Mac a press of either key within a second of
 the system's last change, made by a key or by the green button, waits for that
 second to pass and is acted on then (`app::window::FULLSCREEN_HOLD`); presses
-while one waits replace it, and the latest wins. A Mac whose animation runs past
-a second could still lose a switch, and its green button would still bring the
-two back into step. A browser keeps F11, and on a Mac Control-Command-F, for its
-own fullscreen: `web/shell.js` stops either key at the page's window, before
+while one waits replace it, and the latest wins. The animation ran past that
+second on most tries while the screen was being filmed, 1.52 to 1.55 s against
+0.53 to 0.55 s otherwise (2026-12-05), and a press acted on in the rest of it
+could still be lost (not tried); the green button would still bring the two back
+into step. A browser keeps F11, and on a Mac Control-Command-F, for its own
+fullscreen: `web/shell.js` stops either key at the page's window, before
 winit's handler on the canvas, which cancels every key's default action, can
 cancel it, and the game reads nothing of it there. As in the desktop game, the
 chord's F stays the chord's, repeats and release too, until it is let go.
@@ -2680,23 +2807,25 @@ And it stands **outside the promise that saved settings and Replays keep
 loading**. It carries a version of its own, a build reads only the version it
 writes, and a later version of the game may change the format with no
 migration: a file of another version is treated as no file, and the window
-opens as on a first run. The promise protects what a player would lose with
-it: the Settings they chose and the Replays of what they played. A lost window
-costs one drag, and promising it would owe a migration for every later change
-of its shape.
+opens as on a first run. The promise protects what a player chose and would
+have to redo: their Settings, and with them the Replays of what they played. A
+lost window costs one drag, and promising it would owe a migration for every
+later change of its shape.
 
 The native adapter for it (`platform::window_memory`) reads it as the Replay
 catalog cache is read - anything that is not a regular file is refused, and so
-is a file over 4 KiB, before a byte of it is read - and writes it by the same
-atomic replace. It differs from that cache in three ways. It cannot be rebuilt
-from anything else. Nothing about it is ever shown to the player: a file that
-cannot be read or used is no file, with one line in the log, and a write that
-fails is a line in the log. And it is written while the game runs, a Match
-included, where the cache is written once before the game has a window; so
-its writes are handed to a thread of their own and never wait on the disk
-from a frame ([Replay-save timing](#replay-save-timing) has what one costs),
-and the game's end is the one moment the main thread waits for one, for up to
-two seconds.
+is a file over its limit, here 4 KiB, before a byte of it is read - and writes
+it by the same atomic replace. It differs from that cache in three ways. It
+cannot be rebuilt from anything else. Nothing about it is ever shown to the
+player: a file that cannot be read or used is no file, with one line in the
+log, and a write that fails is a line in the log, once a run, whether it
+failed while the game ran or as its window was closed. A write that fails at a
+quit that runs no frame, as Command-Q is on a Mac, is not logged. And it is
+written while the game runs, a Match included, where the cache is written once
+before the game has a window; so its writes are handed to a thread of their
+own and never wait on the disk from a frame
+([Replay-save timing](#replay-save-timing) has what one costs), and the game's
+end is the one moment the main thread waits for one, for up to two seconds.
 
 In a browser the window's file has no counterpart, and the other two records
 live in two same-origin `localStorage` items:
@@ -3121,8 +3250,8 @@ only the native adapter implements it, and it adds no cycle: what the document
 holds, and every rule about it, is `app::window::memory`'s, which names
 `platform`, and `platform` names nothing of `app`. Beside it `platform` gives
 the one reading of the system's own state of the window that the rule works
-from (`WindowMemoryHost`), in plain numbers, so that the rule itself is tested
-without a window.
+from (`HostWindow`, read through `WindowMemoryHost`), in plain numbers, so
+that the rule itself is tested without a window.
 
 The native adapter keeps `controls.json`, `window.json` and individual Replay
 files under the application-data root. Its replacement writes are atomic.
@@ -3374,21 +3503,21 @@ Two policies this boundary is meant to keep separate:
   [Configuration ownership](#configuration-ownership).
 
 **None of the game's own startup steps fails hard.** Settings and Replay catalog
-loading degrade to defaults or a warning, and a window state that cannot be
-read or used to a first run's window, never an `Err` the caller has to
-propagate. Nor does anything at startup need to know where the executable is:
-the game's sounds are compiled into it, and [`app`](../src/app/mod.rs) gives
-Bevy's asset server an empty source in place of the `assets` folder it would
-otherwise open. That folder could fail hard: Bevy looks for it as the app is
-built, beside the executable unless `BEVY_ASSET_ROOT` or `CARGO_MANIFEST_DIR`
-names another place, and Bevy 0.20 stops the program there if
-`std::env::current_exe` fails. The game's own search for `assets/`, while it had
-one, fell back to a relative path in that case, which kept its own code from
-panicking but not Bevy's. The empty source does stop the program if it is added
-after `AssetPlugin`, too late to take effect, but that is the code's own order,
-which a test holds, and nothing on a player's machine can bring it about. Bevy
-itself still stops the program on what no game runs without: a GPU adapter to
-render with, and a window to open.
+loading degrade to defaults or a warning, and a remembered window that cannot be
+read or used degrades to a first run's window: none of the three is an `Err` the
+caller has to propagate. Nor does anything at startup need to know where the
+executable is: the game's sounds are compiled into it, and
+[`app`](../src/app/mod.rs) gives Bevy's asset server an empty source in place of
+the `assets` folder it would otherwise open. That folder could fail hard: Bevy
+looks for it as the app is built, beside the executable unless `BEVY_ASSET_ROOT`
+or `CARGO_MANIFEST_DIR` names another place, and Bevy 0.20 stops the program
+there if `std::env::current_exe` fails. The game's own search for `assets/`,
+while it had one, fell back to a relative path in that case, which kept its own
+code from panicking but not Bevy's. The empty source does stop the program if it
+is added after `AssetPlugin`, too late to take effect, but that is the code's
+own order, which a test holds, and nothing on a player's machine can bring it
+about. Bevy itself still stops the program on what no game runs without: a GPU
+adapter to render with, and a window to open.
 
 [`crate::diagnostics`]: ../src/diagnostics.rs
 [`Diagnostics`]: ../src/diagnostics.rs
@@ -3764,6 +3893,11 @@ field on `GamePreferences` in `settings::config` (plus a version-gated
 rule on `MatchSettings` in `src/match_settings.rs`, which is a Replay schema
 change as well. Nothing else in `settings` should need editing, which is the
 point of that cut.
+
+That recipe is for Settings and Replays. What a desktop build remembers of
+its window, `window.json`, is outside it: a change to that file's shape takes
+a new version number and no migration, as
+[Changing persisted data](../CONTRIBUTING.md#changing-persisted-data) says.
 
 ### Change the icon
 
