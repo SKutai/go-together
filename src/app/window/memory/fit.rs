@@ -310,7 +310,6 @@ pub(crate) fn plan(
             screen: Some(kept),
             as_saved,
             own: Some(index),
-            ..unplaced
         };
     }
     // No connected screen is arranged: the primary one, from the
@@ -654,7 +653,13 @@ mod tests {
     fn a_title_bar_that_cannot_be_reached_drops_the_place() {
         let hd = [screen((0, 0), (1920, 1080), 1.0)];
         let as_saved = |x, y| {
-            let saved = one(ScreenKind::Placed, &hd[0], (1200, 800), Some((x, y)), (false, false));
+            let saved = one(
+                ScreenKind::Placed,
+                &hd[0],
+                (1200, 800),
+                Some((x, y)),
+                (false, false),
+            );
             plan(&saved, WINDOWS, &hd, Some(0)).as_saved
         };
         // Up: eight above the top is reached, nine is not.
@@ -674,7 +679,13 @@ mod tests {
         // 150%, 200 logical is 300 pixels.
         let scaled = [screen((0, 0), (2880, 1620), 1.5)];
         let as_saved = |x, y| {
-            let saved = one(ScreenKind::Placed, &scaled[0], (1200, 800), Some((x, y)), (false, false));
+            let saved = one(
+                ScreenKind::Placed,
+                &scaled[0],
+                (1200, 800),
+                Some((x, y)),
+                (false, false),
+            );
             plan(&saved, WINDOWS, &scaled, Some(0)).as_saved
         };
         assert!(as_saved(2880 - 300, 100));
@@ -689,7 +700,13 @@ mod tests {
         // 200, 8 and 80 as on a screen of scale 1.
         let laptop = [screen((0, 0), (2880, 1800), 2.0)];
         let as_saved = |x, y| {
-            let saved = one(ScreenKind::Placed, &laptop[0], (1200, 800), Some((x, y)), (false, false));
+            let saved = one(
+                ScreenKind::Placed,
+                &laptop[0],
+                (1200, 800),
+                Some((x, y)),
+                (false, false),
+            );
             plan(&saved, MAC, &laptop, Some(0)).as_saved
         };
         assert!(as_saved(100, -REACH_ABOVE));
@@ -712,7 +729,13 @@ mod tests {
             screen((0, 0), (1920, 1080), 1.0),
             screen((-320, -1440), (2560, 1440), 1.0),
         ];
-        let across = one(ScreenKind::Placed, &stacked[0], (1200, 1000), Some((100, -300)), (false, false));
+        let across = one(
+            ScreenKind::Placed,
+            &stacked[0],
+            (1200, 1000),
+            Some((100, -300)),
+            (false, false),
+        );
         assert!(plan(&across, WINDOWS, &stacked, Some(0)).as_saved);
         // The control: without the upper screen the same place is 300
         // above the only screen's top, and is dropped.
@@ -724,7 +747,13 @@ mod tests {
     #[test]
     fn with_no_screen_listed_the_saved_size_opens_and_no_state_is_asked() {
         let one_screen = screen((0, 0), (1920, 1080), 1.0);
-        let flagged = one(ScreenKind::Placed, &one_screen, (1200, 800), Some((100, 100)), (true, true));
+        let flagged = one(
+            ScreenKind::Placed,
+            &one_screen,
+            (1200, 800),
+            Some((100, 100)),
+            (true, true),
+        );
         for kind in [MAC, WINDOWS, HostKind::Centred] {
             let planned = plan(&flagged, kind, &[], None);
             assert_eq!(outcome(planned), (true, (1200, 800), Placing::Left, false));
@@ -796,7 +825,13 @@ mod tests {
             screen((5760, 0), (1920, 1080), 1.0),
         ];
         // Under X11, on the primary screen whichever that is.
-        let large = one(ScreenKind::X11, &dense[0], (8192, 8192), None, (false, false));
+        let large = one(
+            ScreenKind::X11,
+            &dense[0],
+            (8192, 8192),
+            None,
+            (false, false),
+        );
         let on_the_dense = plan(&large, HostKind::Centred, &dense, Some(0));
         assert!(on_the_dense.as_saved);
         assert_eq!(pixels_of(&on_the_dense, 1.0, &dense), UVec2::splat(24_576));
@@ -913,7 +948,10 @@ mod arranged_tests {
         // The laptop's own, with the monitor away.
         let planned = plan(&arrangements, MAC, &[laptop], Some(0));
         assert_eq!(planned.placing, Placing::At(IVec2::new(100, 80)));
-        assert_eq!((planned.size, planned.maximised), (UVec2::new(1200, 700), false));
+        assert_eq!(
+            (planned.size, planned.maximised),
+            (UVec2::new(1200, 700), false)
+        );
     }
 
     /// Of several screens alike, the window opens on the one in the same

@@ -22,10 +22,13 @@
 //! - **An ordinary window changes at rest on the same screen**: that
 //!   screen's arrangement becomes it.
 //! - **The next rest is the system's** after a change in the list of
-//!   screens ([`Rests::systems_next`]; which changes, the tracker says): it
-//!   becomes the starting point there, and nothing is written. Where that
-//!   rest is in a state, the ordinary window the player first comes to on
-//!   leaving it is the system's too.
+//!   screens ([`Rests::systems_next`]): it becomes the starting point
+//!   there, and nothing is written. Where that rest is in a state the
+//!   system put the window in - carried from a screen that left, or onto
+//!   one that joined ([`Rests::systems_put_it`]; which, the tracker says) -
+//!   the ordinary window the player first comes to on leaving it is the
+//!   system's too. After any other change, what the window does after that
+//!   rest is the player's.
 //!
 //! What the opening put on a screen is the starting point there, and is
 //! never written. The states written are those the game holds: what the
@@ -95,6 +98,10 @@ pub(crate) struct Rests {
     beneath_not_theirs: bool,
     /// Whether the next rest is the system's.
     systems_next: bool,
+    /// Whether the system put the window where it is with the change that
+    /// made the next rest its own: where that rest is in a state, the
+    /// ordinary window beneath it is the system's too.
+    systems_put_it: bool,
 }
 
 impl Rests {
@@ -117,6 +124,7 @@ impl Rests {
             read: window.map(|window| window.size),
             beneath_not_theirs: beneath_not_theirs && states.any(),
             systems_next: false,
+            systems_put_it: false,
         }
     }
 
@@ -137,6 +145,14 @@ impl Rests {
     /// The next rest is the system's: see the module docs.
     pub(crate) fn systems_next(&mut self) {
         self.systems_next = true;
+        self.systems_put_it = false;
+    }
+
+    /// The system put the window where it is, with the change that made
+    /// the next rest its own: it carried the window from a screen that
+    /// left, or onto one that joined. See the module docs.
+    pub(crate) fn systems_put_it(&mut self) {
+        self.systems_put_it = true;
     }
 
     /// The screen the window last came to rest on.
@@ -188,7 +204,9 @@ impl Rests {
             place: window.place,
         };
         match self.rested {
-            _ if std::mem::take(&mut self.systems_next) => {}
+            _ if std::mem::take(&mut self.systems_next) => {
+                self.systems_put_it = false;
+            }
             // The first rest where the opening knew neither the window nor
             // its screen is the starting point.
             None => {}
@@ -211,11 +229,10 @@ impl Rests {
                     document.use_screen(on, states, connected, false);
                 }
             }
-            Some(_) => {
-                if known.is_some_and(|known| known != window) {
-                    document.use_screen(on, write, connected, false);
-                }
+            Some(_) if known.is_some_and(|known| known != window) => {
+                document.use_screen(on, write, connected, false);
             }
+            Some(_) => {}
         }
         self.know(on, window);
         self.rested = Some(on);
@@ -238,8 +255,11 @@ impl Rests {
             filling: self.filling(on),
         };
         if std::mem::take(&mut self.systems_next) {
-            // Carried by the system: the window beneath is the system's.
-            self.beneath_not_theirs = true;
+            // Put in this state where it is by the system: the window
+            // beneath is the system's.
+            if std::mem::take(&mut self.systems_put_it) {
+                self.beneath_not_theirs = true;
+            }
         } else {
             match self.rested {
                 Some(rested) if !same(rested, on) => {
@@ -285,6 +305,10 @@ impl Rests {
 
 #[cfg(test)]
 mod tests {
+    /// An arrangement written before a story: its screen's name, its size,
+    /// its place, and whether it was maximised and fullscreen.
+    type Preset = (char, (u32, u32), Option<(i32, i32)>, bool, bool);
+
     use super::super::fit::{self, HostKind, Placing};
     use super::super::remembered::ScreenKind;
     use super::*;
@@ -365,11 +389,7 @@ mod tests {
 
         /// Arrangements written before the story, in their order of use,
         /// and the choices between screens.
-        fn preset(
-            &mut self,
-            arranged: &[(char, (u32, u32), Option<(i32, i32)>, bool, bool)],
-            over: &[(char, char)],
-        ) {
+        fn preset(&mut self, arranged: &[Preset], over: &[(char, char)]) {
             for &(name, (width, height), place, maximised, fullscreen) in arranged {
                 let window = Write::Window {
                     size: UVec2::new(width, height),
@@ -522,6 +542,7 @@ mod tests {
             states: (bool, bool),
         ) {
             self.rests.systems_next();
+            self.rests.systems_put_it();
             self.held = States {
                 maximised: states.0,
                 fullscreen: states.1,
@@ -985,7 +1006,11 @@ mod tests {
             story.file(),
             "{'A': 1920x1040 no place, fullscreen, 'B': 1040x900 no place, maximised}"
         );
-        story.opens("A", 'A', "A 1920x1040 centred, fullscreen (its own, fitted)");
+        story.opens(
+            "A",
+            'A',
+            "A 1920x1040 centred, fullscreen (its own, fitted)",
+        );
 
         // A Mac: zoomed on M, the cable pulled and put back, the system
         // zooms it again, and the player un-zooms on M.

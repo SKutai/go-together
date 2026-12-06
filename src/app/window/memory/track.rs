@@ -143,10 +143,15 @@
 //! starting point on its screen, and nothing is written. The settling
 //! counts afresh from the change, so for a window nobody moves that rest
 //! comes a second after it; for one the system has put on no listed
-//! screen, whenever it stands on one again. Where that rest is in a state,
-//! the ordinary window the player first comes to on leaving it is the
-//! system's too, since it is the window the system put beneath the state.
-//! The game never brings an arrangement back while it runs, so a screen
+//! screen, whenever it stands on one again. What the window does after
+//! that rest is the player's, but for one thing. Where the change put the
+//! window in its state where it rests - the window's own screen left, and
+//! the system carried it in its state to another, or a screen joined and
+//! the window was first read on it within [`SETTLE`], as when the system
+//! enters a state again on a screen that came back - the ordinary window
+//! the player first comes to on leaving that state is the system's too,
+//! since it is the window the system put beneath the state. The game
+//! never brings an arrangement back while it runs, so a screen
 //! unplugged while the game is open takes the window to another unwritten,
 //! and the arrangement of the screen that went is there when it comes back
 //! at the next start. The list is read while the window is minimised too,
@@ -356,6 +361,10 @@ struct Tracker {
     /// The screens the system last listed and which of them was primary,
     /// once a reading has listed them.
     screens: Option<(Vec<HostScreen>, Option<usize>)>,
+    /// The screens that joined at the last change in the list, and when:
+    /// a window first read on one of them within [`SETTLE`] was put there
+    /// by the system.
+    joined: Option<(Vec<ScreenMark>, Duration)>,
     /// The screen the last reading showed the window on, and the ordinary
     /// window it showed, if it was of one: what the game's end goes by
     /// where it has no frame to read in.
@@ -595,7 +604,11 @@ impl WindowMemory {
         let on = opened
             .ordinary
             .and_then(|ordinary| ordinary.on)
-            .or_else(|| reading.and_then(|reading| self.on(reading)).map(|(on, _)| on));
+            .or_else(|| {
+                reading
+                    .and_then(|reading| self.on(reading))
+                    .map(|(on, _)| on)
+            });
         let window = opened.ordinary.map(|ordinary| ordinary.window);
         self.tracker = Some(Tracker {
             next_sample: now,
@@ -613,6 +626,7 @@ impl WindowMemory {
             settling: None,
             standing: None,
             screens: reading.map(|reading| (reading.screens.clone(), reading.primary)),
+            joined: None,
             last_on: on,
             last_ordinary: None,
             borrowed: if opened.borrowed_maximise {
@@ -651,7 +665,7 @@ impl WindowMemory {
         };
         tracker.next_sample = now + SAMPLE_EVERY;
         tracker.last_sample = now;
-        self.take_the_screens(reading);
+        self.take_the_screens(now, reading);
         if reading.minimised == Some(true) {
             // What was settling as the window was minimised is taken now,
             // as at the game's end: there may be no later reading of it.
@@ -679,9 +693,17 @@ impl WindowMemory {
             return;
         };
         tracker.last_on = on;
+        let on_a_joined_screen = tracker.joined.as_ref().is_some_and(|(joined, at)| {
+            now.saturating_sub(*at) <= SETTLE
+                && on.is_some_and(|on| on.mark.is_some_and(|mark| joined.contains(&mark)))
+        });
+        if on_a_joined_screen {
+            tracker.rests.systems_put_it();
+        }
         let ordinary = ordinary.filter(|_| !tracker.holding_the_mark(now));
         tracker.last_ordinary = ordinary;
-        let settled = |from: Option<Duration>| from.is_none_or(|from| now.saturating_sub(from) >= SETTLE);
+        let settled =
+            |from: Option<Duration>| from.is_none_or(|from| now.saturating_sub(from) >= SETTLE);
         if let Some(ordinary) = ordinary {
             tracker.standing = None;
             let since = match tracker.settling {
@@ -708,7 +730,9 @@ impl WindowMemory {
         if let Some(on) = on
             && settled(Some(since))
         {
-            tracker.rests.in_state(on, seen, &mut self.record, &connected);
+            tracker
+                .rests
+                .in_state(on, seen, &mut self.record, &connected);
             self.keep();
         }
     }
@@ -734,10 +758,10 @@ impl WindowMemory {
         self.keep();
     }
 
-    /// Reads the list of screens from `reading`. What the system does to
-    /// the window as a screen leaves or joins is its doing, not the
-    /// player's: see the module docs.
-    fn take_the_screens(&mut self, reading: &HostWindow) {
+    /// Reads the list of screens from `reading`, made `now`. What the
+    /// system does to the window as a screen leaves or joins is its doing,
+    /// not the player's: see the module docs.
+    fn take_the_screens(&mut self, now: Duration, reading: &HostWindow) {
         let Some(tracker) = self.tracker.as_mut() else {
             return;
         };
@@ -762,6 +786,14 @@ impl WindowMemory {
                     .count()
             };
             let fewer = |mark| count(&reading.screens, mark) < count(before, mark);
+            let more = |mark: &ScreenMark| count(&reading.screens, *mark) > count(before, *mark);
+            tracker.joined = Some((
+                fit::marks_of(&reading.screens)
+                    .into_iter()
+                    .filter(more)
+                    .collect(),
+                now,
+            ));
             let primary_mark = |screens: &[HostScreen], primary: Option<usize>| {
                 primary
                     .and_then(|index| screens.get(index))
@@ -783,6 +815,7 @@ impl WindowMemory {
             };
             if left {
                 tracker.awaited = States::default();
+                tracker.rests.systems_put_it();
             }
         }
         tracker.screens = Some((reading.screens.clone(), reading.primary));
@@ -870,9 +903,12 @@ impl WindowMemory {
                 }
             }
             Some(reading) => {
-                self.take_the_screens(reading);
+                self.take_the_screens(now, reading);
                 self.take_the_flags(now, reading);
-                let (on, ordinary) = (self.on(reading).map(|(on, _)| on), self.ordinary_in(reading));
+                let (on, ordinary) = (
+                    self.on(reading).map(|(on, _)| on),
+                    self.ordinary_in(reading),
+                );
                 if let Some(tracker) = self.tracker.as_mut() {
                     tracker.last_on = on;
                     tracker.last_ordinary = ordinary;
@@ -2330,7 +2366,8 @@ mod tests {
     /// control is the same from an opening that had read the window.
     #[test]
     fn the_window_a_desktop_gives_beneath_an_unread_opening_is_not_written() {
-        let fullscreen_saved = SAVED_UNDER_X11.replace(r#""fullscreen":false"#, r#""fullscreen":true"#);
+        let fullscreen_saved =
+            SAVED_UNDER_X11.replace(r#""fullscreen":false"#, r#""fullscreen":true"#);
         let asked = Ordinary {
             window: rest::Window {
                 size: UVec2::new(1200, 800),
@@ -2817,7 +2854,10 @@ mod tests {
         let kept = Kept::holding(ON_THE_MONITOR);
         let (mut memory, now) = start(&kept);
         let lower = fullscreen_at((0, -1030));
-        assert_eq!(memory.as_kept(&lower).on.and_then(|on| on.mark), the_laptops);
+        assert_eq!(
+            memory.as_kept(&lower).on.and_then(|on| on.mark),
+            the_laptops
+        );
         stand(&mut memory, &lower, now, secs(5.0));
         assert_eq!(
             kept.saved(),
@@ -2831,14 +2871,17 @@ mod tests {
         );
     }
 
-    /// While the window is maximised or fullscreen there is no ordinary
-    /// window to see the system move, so after any change in the list of
-    /// screens the window's next rest is the system's; where that rest is
-    /// in a state, the ordinary window beneath it is the system's too. The
-    /// window the player then leaves the state for is not written, and the
-    /// flag is, over the window the screen keeps. So on every host, for a
-    /// screen the window was never on as for the one it stands on. The
-    /// control is the same with no change in the list.
+    /// After any change in the list of screens the window's next rest is
+    /// the system's. Where the change did not touch the window - a screen
+    /// it was never on came and went - what the player does after that rest
+    /// is theirs, the window they leave a state for included: the control
+    /// is the same with no change in the list. Under X11, where the
+    /// document knows the window only by the primary screen, any screen
+    /// leaving is taken as the window's own. Where the system carried the
+    /// window in its state from a screen that went, or put it on a screen
+    /// that came, the ordinary window beneath that state is the system's:
+    /// the window the player then leaves the state for is not written, and
+    /// the flag is, over the window the screen keeps.
     #[test]
     fn any_change_in_the_list_of_screens_makes_the_next_rest_the_systems() {
         let resting = window_at((300, 200), (1200, 800));
@@ -2892,13 +2935,19 @@ mod tests {
             stand(&mut memory, &dropped, now, secs(3.0));
             kept.saved().last().copied().unwrap()
         };
-        for place in [WINDOWS, None] {
-            let last = run(place, true);
+        for (place, comes_and_goes, size) in [
+            (WINDOWS, true, (1100, 700)),
+            (WINDOWS, false, (1100, 700)),
+            (None, true, (1200, 800)),
+            (None, false, (1100, 700)),
+        ] {
+            let last = run(place, comes_and_goes);
             assert!(!last.maximised);
-            assert_eq!(last.size, UVec2::new(1200, 800), "the system's, {place:?}");
-            let last = run(place, false);
-            assert!(!last.maximised);
-            assert_eq!(last.size, UVec2::new(1100, 700), "the player's, {place:?}");
+            assert_eq!(
+                last.size,
+                UVec2::new(size.0, size.1),
+                "{place:?}, the television came and went: {comes_and_goes}"
+            );
         }
 
         // The screen the state stands on goes. The system carries the
@@ -2926,6 +2975,45 @@ mod tests {
         stand(&mut memory, &dropped, now, secs(3.0));
         assert_eq!(kept.saved().len(), 2, "the flag, which the player changed");
         assert_eq!(kept.saved()[1], UsedLast::of_json(SAVED));
+
+        // The television comes back, and the system puts the window,
+        // maximised, on it straight away, as Windows did when a display
+        // came back. Leaving that maximise shows the system's window.
+        drop(memory);
+        let kept = Kept::holding(SAVED);
+        let mut memory = self::memory(&kept);
+        memory.arm(
+            Duration::ZERO,
+            Opened {
+                ordinary: Some(saved_ordinary()),
+                ..default()
+            },
+            Some(&resting),
+        );
+        let now = stand(&mut memory, &resting, Duration::ZERO, secs(3.0));
+        let now = stand(&mut memory, &maximised, now, secs(3.0));
+        assert_eq!(kept.saved().len(), 1, "the player's maximise");
+        let now = stand(&mut memory, &with_both(maximised.clone()), now, secs(0.25));
+        let now = stand(&mut memory, &with_both(there.clone()), now, secs(3.0));
+        assert_eq!(kept.saved().len(), 1, "put there by the system");
+        let left_there = on_the_television(window_at((3000, 400), (1100, 700)));
+        stand(&mut memory, &left_there, now, secs(3.0));
+        // The flag, which the player changed, over the size last settled,
+        // since the television has no window of its own: the size of the
+        // window the system showed, 733 by 467 read back at the minimum,
+        // and no place, since that window is the system's.
+        let saved = kept.saved();
+        assert_eq!(saved.len(), 2);
+        assert_eq!(
+            saved[1],
+            UsedLast {
+                size: UVec2::new(1040, 600),
+                place: None,
+                maximised: false,
+                fullscreen: false,
+                screen: the_televisions(),
+            }
+        );
     }
 
     /// A move still settling when the window is minimised is taken with

@@ -907,10 +907,7 @@ mod arrangements_tests {
                     let name = |index: Option<usize>| {
                         index.map(|index| {
                             let mark = arrangements.screen(index).mark.unwrap();
-                            NAMES
-                                .chars()
-                                .find(|&name| named(name) == mark)
-                                .unwrap()
+                            NAMES.chars().find(|&name| named(name) == mark).unwrap()
                         })
                     };
                     let target = wanted[1..].chars().next().filter(|&name| name != '-');
@@ -1259,11 +1256,8 @@ mod arrangements_tests {
         }
 
         let size = |width: u32, height: u32| {
-            let read = Arrangements::from_json(&with(
-                "[1280,800]",
-                &format!("[{width},{height}]"),
-            ))
-            .unwrap();
+            let read = Arrangements::from_json(&with("[1280,800]", &format!("[{width},{height}]")))
+                .unwrap();
             let arranged = read.screen(0).arrangement.unwrap();
             assert_eq!(arranged.place, Some(IVec2::new(215, -153)));
             assert!(arranged.fullscreen && !arranged.maximised);
@@ -1315,7 +1309,8 @@ mod arrangements_tests {
             let reason = Arrangements::from_json(listed).unwrap_err();
             assert!(reason.contains("object"), "{listed}: {reason}");
         }
-        let earlier = r#"{"version":1,"width":1200,"height":800,"maximised":false,"fullscreen":false}"#;
+        let earlier =
+            r#"{"version":1,"width":1200,"height":800,"maximised":false,"fullscreen":false}"#;
         let reason = Arrangements::from_json(earlier).unwrap_err();
         assert!(!reason.contains("version is"), "{reason}");
         assert!(reason.contains("does not parse"), "{reason}");

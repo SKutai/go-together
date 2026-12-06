@@ -421,7 +421,12 @@ pub(crate) fn open_the_remembered_window(
                 ))
             );
             memory.forget_the_document();
-            plan = fit::plan(&Arrangements::default(), kind, &reading.screens, reading.primary);
+            plan = fit::plan(
+                &Arrangements::default(),
+                kind,
+                &reading.screens,
+                reading.primary,
+            );
         }
         if window.size() != plan.size.as_vec2() {
             window
@@ -1576,7 +1581,11 @@ mod tests {
             fullscreen: false,
             screen: Some(ScreenMark::of(laptop.pixels, 1.0)),
         };
-        assert_eq!(kept.saved(), [cut], "the cut size, with the flag the player changed");
+        assert_eq!(
+            kept.saved(),
+            [cut],
+            "the cut size, with the flag the player changed"
+        );
         let first = Some(ScreenMark::of(UVec2::new(2560, 1440), 1.0));
         let kept_for = |document: &Arrangements| {
             document
@@ -1839,7 +1848,10 @@ mod tests {
         );
         assert_eq!(
             saved_screen(&kept.documents()[0], ScreenKind::X11),
-            saved_screen(&Arrangements::from_json(SAVED_UNDER_X11).unwrap(), ScreenKind::X11)
+            saved_screen(
+                &Arrangements::from_json(SAVED_UNDER_X11).unwrap(),
+                ScreenKind::X11
+            )
         );
 
         // A Mac, fullscreen remembered: the same screen at a scale of 2.
