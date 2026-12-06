@@ -494,9 +494,11 @@ impl WindowMemory {
         self.tracker.is_some()
     }
 
-    /// One reading of the window `entity` names, from the host.
+    /// One reading of the window `entity` names, from the host, with the
+    /// screens outside the document's bounds left out
+    /// ([`fit::within_bounds`]).
     pub(crate) fn read(&self, entity: Entity) -> Option<HostWindow> {
-        (self.host.read)(entity)
+        (self.host.read)(entity).map(fit::within_bounds)
     }
 
     /// The screen `reading` shows the window on, as the document knows

@@ -97,7 +97,7 @@ use bevy::math::{DVec2, IVec2, UVec2, Vec2};
 use super::remembered::{Arrangements, Opens, ScreenKind, ScreenMark};
 use crate::app::visuals::{MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, WINDOW_HEIGHT, WINDOW_WIDTH};
 use crate::app::window::{OPENING_ALLOWANCE, Opening, opening_for, opening_on};
-use crate::platform::{DesktopUnit, HostScreen};
+use crate::platform::{DesktopUnit, HostScreen, HostWindow};
 
 /// How much of a title bar's width a screen must hold for it to count as
 /// reached, in logical pixels: 200, room for the pointer clear of the
@@ -180,6 +180,27 @@ pub(crate) struct OpeningPlan {
     /// The index in the document of the screen whose own arrangement
     /// opens, where one does.
     pub(crate) own: Option<usize>,
+}
+
+/// `reading` with every screen whose size or scale is outside the
+/// document's bounds left out, once, as the window is read: such a screen,
+/// were it known, would make the document unreadable, and one of 0 by 0
+/// pixels can hold no window. The primary screen stays the same screen in
+/// the list that is left, and is none where it was left out; a list left
+/// empty is no screen listed.
+pub(crate) fn within_bounds(reading: HostWindow) -> HostWindow {
+    let kept = |screen: &HostScreen| mark(screen).within_bounds();
+    let primary = reading.primary.and_then(|index| {
+        let primary = reading.screens.get(index)?;
+        kept(primary).then(|| reading.screens[..index].iter().filter(|s| kept(s)).count())
+    });
+    let screens = reading.screens.iter().copied().filter(kept).collect();
+    HostWindow {
+        screen: reading.screen.filter(kept),
+        screens,
+        primary,
+        ..reading
+    }
 }
 
 /// The marks of `screens`, each once, in the order listed, leaving out a

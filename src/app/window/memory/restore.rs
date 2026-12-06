@@ -2483,6 +2483,45 @@ mod tests {
         assert_eq!(laptops.size, UVec2::new(1040, 900));
     }
 
+    /// A screen listed outside the document's bounds, here one of 0 by 0
+    /// pixels listed as the primary one beside a real screen, is left out
+    /// of the list as the window is read: it can be neither known nor
+    /// opened on. The window opens on the real screen, as it would where
+    /// that was the only one listed and the system named no primary one.
+    #[test]
+    fn a_screen_listed_outside_the_bounds_is_never_opened_on() {
+        let saved = r#"{"version":1,"screens":[{"kind":"placed","width":1920,"height":1080,"scale":1000,"turn":0,"used":1,"size":[1200,800],"place":[100,100],"maximised":false,"fullscreen":false}]}"#;
+        let kept = Kept::holding(saved);
+        let nothing = crate::platform::HostScreen {
+            origin: IVec2::new(5000, 5000),
+            pixels: UVec2::ZERO,
+            scale: 1.0,
+        };
+        let real = crate::platform::HostScreen {
+            origin: IVec2::ZERO,
+            pixels: UVec2::new(2560, 1440),
+            scale: 1.0,
+        };
+        system_shows(Some(HostWindow {
+            screen: Some(real),
+            screens: vec![nothing, real],
+            primary: Some(0),
+            ..window_at((40, 40), (1040, 900))
+        }));
+        let mut app = memory_app(host(WINDOWS, StateReturn::BeforeShown), &kept);
+        app.update();
+        let only_the_real = fit::plan(
+            &Arrangements::from_json(saved).unwrap(),
+            HostKind::Placed(DesktopUnit::Pixels),
+            &[real],
+            None,
+        );
+        let Placing::At(corner) = only_the_real.placing else {
+            panic!("{only_the_real:?}");
+        };
+        assert_eq!(window(&mut app).position, WindowPosition::At(corner));
+    }
+
     /// The system that shows a hidden window itself as its way into
     /// fullscreen ends may never do so. The opening waits
     /// [`FULLSCREEN_PATIENCE`] for it and then shows the window itself, so
