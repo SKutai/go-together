@@ -814,14 +814,17 @@ impl Arrangements {
         if let Some(reason) = mark.and_then(ScreenMark::out_of_bounds) {
             return Err(reason);
         }
+        // Each field where its kind writes it, and nowhere else: a place
+        // alone may be missing, from an arrangement written without one.
         let arranged = known.size.is_some();
         let placed = kind == ScreenKind::Placed;
         let shaped = known.used.is_some() == arranged
-            && (arranged || kind == ScreenKind::Placed)
-            && (known.turn.is_none() || (arranged && placed))
+            && (arranged || placed)
+            && known.maximised.is_some() == arranged
+            && known.fullscreen.is_some() == arranged
+            && known.turn.is_some() == (arranged && placed)
             && (known.place.is_none() || (arranged && placed))
-            && (known.on_its_screen.is_none() || kind == ScreenKind::X11)
-            && (arranged || (known.maximised.is_none() && known.fullscreen.is_none()));
+            && known.on_its_screen.is_some() == (arranged && kind == ScreenKind::X11);
         if !shaped {
             return Err("a screen's fields do not belong together".into());
         }
@@ -1365,6 +1368,8 @@ mod arrangements_tests {
 
         let wayland =
             r#"{"kind":"wayland","used":2,"size":[1100,600],"maximised":false,"fullscreen":false}"#;
+        let x11 = r#"{"kind":"x11","width":2560,"height":1440,"scale":1000,"used":1,"size":[1200,800],"maximised":false,"fullscreen":false,"on_its_screen":true}"#;
+        assert!(Arrangements::from_json(&document(&[x11, wayland], "")).is_ok());
         let seventeen: Vec<String> = (1..=MAX_SCREENS + 1)
             .map(|count| {
                 ONE.replace("1920", &(1000 + count).to_string()).replace(
@@ -1392,6 +1397,11 @@ mod arrangements_tests {
             document(&[&ONE.replace(r#""scale":1000"#, r#""scale":100"#)], ""),
             document(&[&ONE.replace(r#""width":1920,"#, "")], ""),
             document(&[&ONE.replace(r#""used":1,"#, "")], ""),
+            // An arranged screen lacking a field its kind writes.
+            document(&[&ONE.replace(r#""maximised":false,"#, "")], ""),
+            document(&[&ONE.replace(r#","fullscreen":false"#, "")], ""),
+            document(&[&ONE.replace(r#""turn":0,"#, "")], ""),
+            document(&[&x11.replace(r#","on_its_screen":true"#, "")], ""),
             document(&[&KNOWN.replace("}", r#","maximised":true}"#)], ""),
             document(&[&ONE.replace(r#""kind":"placed""#, r#""kind":"wayland""#)], ""),
             document(&[&ONE.replace(r#""kind":"placed""#, r#""kind":"x11""#)], ""),
