@@ -1,75 +1,87 @@
-//! How a remembered window opens on the screens the game finds: the rule,
+//! How the remembered window opens on the screens the game finds: the rule,
 //! as functions of numbers alone.
 //!
-//! [`plan`] takes what was kept ([`RememberedWindow`]) and the screens the
-//! system lists now, and answers an [`OpeningPlan`]. Nothing here touches a
-//! window; `super::restore` carries the plan out.
+//! [`plan`] takes what was kept ([`Arrangements`]) and the screens the
+//! system lists now, and answers an [`OpeningPlan`]. Which arrangement
+//! opens is the document's to say (`super::remembered`, "Which arrangement
+//! opens"); how it opens is this module's. Nothing here touches a window;
+//! `super::restore` carries the plan out.
 //!
 //! # The rule
 //!
 //! Where the host keeps a place ([`HostKind::Placed`], a Mac and Windows):
 //!
-//! 1. **The same screen.** With the place, the game kept the size and scale
-//!    of the screen the window stood on. If the screen that now holds most
-//!    of where the window was is that size at that scale, and the window's
-//!    title bar can be reached where it was, the window opens exactly as
-//!    saved, and nothing else is tested: a window the player made taller
-//!    than a first run would dare is theirs to keep.
-//! 2. **Another screen.** Otherwise the place is dropped and the window
-//!    opens as a first run would, on the screen holding most of where it
-//!    was, or on the primary screen where none holds any of it: centred as
-//!    a first run is centred, at the saved size cut down to that screen
-//!    less [`OPENING_ALLOWANCE`] and never under the window's minimum, and
-//!    maximised as well where a first run is maximised there
-//!    ([`opening_for`]).
-//! 3. **Maximised and fullscreen** are flags over that ordinary window, and
-//!    each returns on the screen the window was in that state on. That is
-//!    the screen 1 or 2 chose, unless the game kept another for the state
-//!    (`super::remembered::ScreenPlace`) and a screen of that size and
-//!    scale lies there still: a window dragged to the top edge of a second
-//!    screen is maximised there without ever resting on it as an ordinary
-//!    window, and that is the screen a player expects it back on. Then the
-//!    ordinary window is put on the state's screen as 2 puts one, and the
-//!    state is entered there. The player chose that screen for the window,
-//!    so the window they come to on leaving the state there is kept as
-//!    theirs (`super::track`). Where the state's screen is gone, the state
-//!    returns on the screen 1 or 2 chose.
+//! 1. **A screen's own arrangement** opens on that screen as it was: the
+//!    same size, the same place measured from the screen's corner wherever
+//!    the screen now lies on the desktop, and maximised or fullscreen if it
+//!    was. Of several connected screens alike in size and scale, it opens on
+//!    the one standing in the same turn among them, counted from the left
+//!    and then from the top, as the screen it was written on stood; where
+//!    fewer are connected now, on the last of them. Two things are tested:
+//!    that the window's title bar can be reached where it would stand, and
+//!    that the window is no larger than its screen, the inside's size
+//!    against the screen's whole size. Nothing stricter is asked, since that
+//!    would cut a window the player sized on that very screen.
+//! 2. **Fitted.** Where either test fails, or the arrangement has no place,
+//!    the window opens on that screen centred as a first run is centred, at
+//!    its size cut down to that screen less [`OPENING_ALLOWANCE`] and never
+//!    under the window's minimum, with the arrangement's own states. It is
+//!    not maximised merely because a first run would be there, since the
+//!    screen has states of its own.
+//! 3. **No connected screen arranged.** The window opens on the primary
+//!    screen, or the first listed where the system names none, as a first
+//!    run would open there ([`opening_for`]): centred, at the size of the
+//!    arrangement used last cut down as in 2, maximised where a first run
+//!    is maximised there, and maximised or fullscreen if that arrangement
+//!    was. With nothing kept, this is a first run.
 //!
-//! "Holds most" and not "holds the corner": a window snapped to the left
-//! edge of a Windows screen has its frame's corner seven pixels onto the
-//! screen beside it (read, not tried). "Most" is of
-//! the rectangle the game can make again at the next start, the frame's
-//! corner and the inside's size, and the screen kept with a place is found
-//! by this same test as the window is read ([`screen_to_keep`]). The
-//! system's own word for the screen a window is on would not do: Windows
-//! judges by the whole frame, which is wider and taller than the inside,
-//! so that for a window lying half and half across two unlike screens the
-//! two would name different screens, and a window nobody moved would lose
-//! its place. And the title bar counts as reached
-//! ([`title_bar_reached`]) when some screen holds at least
-//! [`REACH_ACROSS`] of its width, with its top edge no more than
-//! [`REACH_ABOVE`] above that screen's top and at least [`REACH_BELOW`]
-//! above its bottom: enough to take hold of, clear of a bar along the
-//! bottom edge. That screen need not be the one holding most of the window,
-//! since a window across two screens, one above the other, has its title
-//! bar on the upper one.
+//! What the opening does is not written: the window it opens is the
+//! starting point the player's doing is told from (`super::track`). Only
+//! the order of use changes, where a screen's own arrangement opens
+//! (`super::remembered`, "Which arrangement opens").
 //!
-//! Where no place is kept and the game can still read where its window is
-//! ([`HostKind::Centred`], X11) there is no place to test. The game asks
-//! for the centre of the primary screen, as a first run does, and the
-//! window manager has the last word on where the window goes. So the saved
-//! screen is held against the primary one: the same size and scale, and
-//! the window opens at its saved size; another, and the size is cut as in
-//! 2. A saved state with no place in it opens the same way on a host that
-//! keeps one.
+//! The title bar counts as reached ([`title_bar_reached`]) when some screen
+//! holds at least [`REACH_ACROSS`] of its width, with its top edge no more
+//! than [`REACH_ABOVE`] above that screen's top and at least
+//! [`REACH_BELOW`] above its bottom: enough to take hold of, clear of a bar
+//! along the bottom edge. That screen need not be the window's own, since a
+//! window across two screens, one above the other, has its title bar on the
+//! upper one. A title bar whose top lies in the lowest 80 of the upper
+//! screen, and more than 8 above the lower one, is reached on neither.
 //!
-//! Where the game is told nothing of where its window is
-//! ([`HostKind::Unplaced`], Wayland) it asks for the saved size and the
-//! saved flags and tests nothing.
+//! Under X11 ([`HostKind::Centred`]) the game can read where its window is
+//! but keeps no place. It asks for the centre of the primary screen, as a
+//! first run does, and the window manager has the last word on where the
+//! window goes. An arrangement there belongs to the screen that was primary
+//! when it was written, and the one of the screen primary now opens: at
+//! its size where it was written while the window stood on a screen alike
+//! the primary one; else cut down as in 2, and maximised where a first run
+//! is maximised there as well as in its own states. Where that screen has
+//! none, as 3.
+//!
+//! Under Wayland ([`HostKind::Unplaced`]) the game is told nothing of where
+//! its window is. It asks for the size and the states of the arrangement
+//! used last and tests nothing.
 //!
 //! With no screen listed at all - a Mac whose display is asleep as the game
-//! starts - the window opens at its saved size where the platform puts it,
-//! and neither flag is asked for.
+//! starts - the window opens at the size of the arrangement used last
+//! where the platform puts it, and neither state is asked for.
+//!
+//! # The screen a window is on
+//!
+//! [`screen_to_keep`] says which screen a reading of the window is on, for
+//! `super::track`: the listed screen holding most of the window's
+//! rectangle, the first listed of equals. "Holds most" and not "holds the
+//! corner": a window snapped to the left edge of a Windows screen has its
+//! frame's corner seven pixels onto the screen beside it (read, not tried).
+//! The rectangle is the frame's corner with the inside's size, the one a
+//! start makes again. The system's own word for the screen a window is on
+//! would not do. Windows judges by the whole frame, which is wider and
+//! taller than the inside, so that for a window lying half and half across
+//! two unlike screens the two would name different screens. And winit's
+//! answer is under X11 the screen the pointer was on as the window was
+//! made, kept from then on, and on a Mac the screen the pointer let the
+//! window go on (read in winit's source and not tried).
 //!
 //! # Units
 //!
@@ -146,23 +158,23 @@ pub(crate) struct OpeningPlan {
     pub(crate) size: UVec2,
     /// Where the ordinary window goes.
     pub(crate) placing: Placing,
-    /// Whether the window was saved maximised.
+    /// Whether the arrangement that opens was maximised.
     pub(crate) maximised: bool,
     /// Whether the window is maximised because a first run would be on
-    /// the screen it opens on, which rule 2 or 3 chose: another screen
-    /// than the saved one, or the saved one where only the title bar could
-    /// not be reached.
+    /// the screen it opens on: where no connected screen is arranged, and
+    /// under X11 where the size is cut. See the module docs.
     pub(crate) first_run_maximised: bool,
-    /// Whether the window was saved fullscreen.
+    /// Whether the arrangement that opens was fullscreen.
     pub(crate) fullscreen: bool,
     /// The screen the ordinary window is planned for, where one was
-    /// chosen.
+    /// chosen: the arrangement's own, or the primary one.
     pub(crate) screen: Option<ScreenMark>,
-    /// Whether the ordinary window opens at its saved size, with nothing
-    /// cut and no first run's maximising added: rule 1, a host or a
-    /// document with no place whose screen is the saved one, and wherever
-    /// nothing is tested - under Wayland, and with no screen listed, where
-    /// the flags are dropped all the same.
+    /// Whether the ordinary window opens as its arrangement has it, with
+    /// nothing cut and no first run's maximising added: a screen's own
+    /// arrangement that passes its tests, under X11 one written on a screen
+    /// alike the primary one, and wherever nothing is tested - under
+    /// Wayland, and with no screen listed, where the states are dropped all
+    /// the same.
     pub(crate) as_saved: bool,
     /// The index in the document of the screen whose own arrangement
     /// opens, where one does.
@@ -286,7 +298,7 @@ pub(crate) fn plan(
             cut_to(own.size, target)
         };
         // Under X11 a window cut to a small primary screen is maximised
-        // where a first run is, as rule 2 has it.
+        // where a first run would be.
         let first_run_maximised =
             unit.is_none() && !as_saved && opening_for(logical(target)) == Opening::Maximised;
         return OpeningPlan {
@@ -321,16 +333,9 @@ pub(crate) fn plan(
 /// Which of `screens` to keep as the screen of a window whose frame's
 /// corner is at `corner`, in `unit`, and whose inside is `size` logical
 /// pixels, read at a scale of `scale`: the one holding most of that frame,
-/// by the test [`plan`] puts the same place and size to at the next start,
-/// so that a window nobody moved is found on its own screen. `None` where
-/// no screen holds any of the window.
-///
-/// [`plan`] makes the frame at the kept screen's scale, so the two agree
-/// wherever a window has its screen's scale. A window the system still
-/// draws at the scale of a screen it is leaving is kept with the screen
-/// holding most of it as it is drawn now, and the next start, which makes
-/// the frame at that screen's scale, may find another under it and drop
-/// the place.
+/// the first listed of equals, or `None` where no screen holds any of the
+/// window. See the module docs. A window the system still draws at the
+/// scale of a screen it is leaving is measured as it is drawn now.
 pub(crate) fn screen_to_keep(
     unit: DesktopUnit,
     corner: IVec2,

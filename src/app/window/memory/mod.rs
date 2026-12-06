@@ -1,23 +1,33 @@
 //! The window remembered from one run to the next, on a desktop.
 //!
-//! A desktop window opens as it was when the game last closed: at its last
-//! ordinary size, on a Mac and on Windows at its last place too, and
-//! maximised or fullscreen if it was. Linux gets the size and the two
-//! states and no place, since there the desktop places every window. A
-//! minimised window is never remembered as one, and a browser build
-//! remembers nothing: this module is not part of it.
+//! The game keeps one arrangement of its window for each screen it has
+//! been used on: the ordinary window's size, on a Mac and on Windows its
+//! place on that screen too, and whether it was maximised or fullscreen
+//! there. A desktop window opens as the player last left it on the screen
+//! it opens on: with several screens connected, the one the player last
+//! chose among them, and where none of them has an arrangement, the
+//! primary screen, as a first run would open there at the size used last.
+//! Linux keeps no place, since there the desktop places every window:
+//! under X11 an arrangement belongs to the screen that is primary, and
+//! under Wayland, which tells a program nothing of its screens, one
+//! arrangement serves them all. A minimised window is never remembered as
+//! one, and a browser build remembers nothing: this module is not part of
+//! it.
 //!
 //! The parts:
 //!
-//! - [`remembered`]: what is kept, and the document it is kept in,
-//!   `window.json` beside the settings.
-//! - [`fit`]: how a remembered window opens on the screens found now, as
-//!   functions of numbers - on its own screen as it was, on another as a
-//!   first run would open at the saved size cut to fit.
+//! - [`remembered`]: the arrangements kept, the choices between screens,
+//!   and the document they are kept in, `window.json` beside the settings.
+//! - [`fit`]: how the arrangement that opens is put on the screens found
+//!   now, as functions of numbers - on its own screen as it was, centred
+//!   and cut to fit where it cannot stand there, and on the primary screen
+//!   as a first run would open there where no connected screen has one -
+//!   and which screen a window is on.
 //! - [`restore`]: the opening itself, in the order each host needs.
-//! - [`track`]: reading the window while the game runs, and writing the
-//!   document when the player has changed something; and on a Mac, taking
-//!   back a maximise the opening made for itself where the system left it.
+//! - [`track`]: reading the window while the game runs, saying when it has
+//!   come to rest and whose doing that was; and on a Mac, taking back a
+//!   maximise the opening made for itself where the system left it.
+//! - [`rest`]: what each rest writes, and for which screen.
 //!
 //! # What a player can do about it
 //!
@@ -29,6 +39,15 @@
 //!
 //! # What does not come back
 //!
+//! - **An arrangement, while the game runs.** One is brought back only as
+//!   the game starts. A window the player drags to another screen while the
+//!   game runs becomes that screen's arrangement at the size it has, in
+//!   place of the one it had: after docking with the game open, and the
+//!   first time two screens that each have an arrangement are connected
+//!   together, where the game opens on the one used last. The same the
+//!   other way: when the window's screen goes while the game runs, the
+//!   system brings the window to another, and nothing is kept there until
+//!   the player moves, resizes or changes it.
 //! - **A place, on Linux.** The desktop places every window there. Under
 //!   X11 the game asks for the centre of the primary screen, as a first run
 //!   does, and a window manager may put the window elsewhere all the same:
@@ -42,16 +61,65 @@
 //!   system's own way in is reported and remembered like the game's.
 //! - **A window the desktop sized as it opened.** A tiling desktop's tile,
 //!   and the window a compositor gives on the way out of a state the game
-//!   opened in, are the desktop's and are not written; nor is a window the
-//!   system moved because a screen was unplugged (`track`). A size the
-//!   desktop changes later for reasons of its own is written like the
-//!   player's: the game cannot tell the two apart.
+//!   opened in, are the desktop's and are not written; nor is where the
+//!   system puts the window when the list of screens changes (`track`). A
+//!   size the desktop changes later for reasons of its own is written like
+//!   the player's: the game cannot tell the two apart.
 //!
-//! One case the rule for a changed screen ([`fit`]) cannot catch: a screen
-//! that is connected but switched off, or showing another input. The
-//! system still lists it, at its size and scale, so a window remembered on
-//! it opens on it, where nobody sees it. Deleting `window.json` is the way
-//! back from that as well.
+//! # Limits
+//!
+//! - A window that rests a second on a screen, in passing or in the middle
+//!   of a drag, becomes that screen's arrangement, in place of the one it
+//!   had, and that screen is chosen over the one the drag began on.
+//! - The first screen the player uses while two are connected stays chosen
+//!   over the other until they carry the window from one to the other,
+//!   however much they use the other with both connected: a first run kept
+//!   on a laptop's screen at a desk keeps later starts there, and the first
+//!   drag to the monitor then replaces the monitor's arrangement once.
+//! - Screens alike in size and scale share one arrangement. For a laptop's
+//!   panel and a monitor alike, docked and undocked bring back the same
+//!   window, and after an undocked use the docked start is on the first of
+//!   the two from the left. Of three or more alike, with one to the left of
+//!   the window's own away, the game opens on the next one to the right.
+//! - A screen the game has an arrangement for that the system lists and
+//!   that shows nothing - a monitor switched off that stays listed, a
+//!   television on another input - takes the start where it is the one
+//!   chosen, and the window opens where nobody sees it. Deleting
+//!   `window.json` is the way back from that as well.
+//! - A changed resolution or scale makes a monitor another screen: with
+//!   another arranged screen connected the game opens there, and one drag
+//!   gives the changed monitor an arrangement at the size dragged.
+//! - A game that is killed has what was written before, which lacks at
+//!   most what the player changed in its last moments: about a second and
+//!   a quarter, and about three and a quarter seconds after the key where
+//!   a Mac leaves a fullscreen the game opened in (`track`). A quit is not
+//!   a kill.
+//! - A window dragged out of a state to another screen, with the game
+//!   closed before it has rested there, opens next as before the drag. A
+//!   state left within a second of its screen being unplugged stays kept
+//!   for that screen.
+//! - On a Mac a window left lying across two screens opens wholly on the
+//!   one that held most of it, which is the Mac's own doing; and a title
+//!   bar low on the upper of two screens may be reached on neither
+//!   (`fit`), so the window opens centred there.
+//! - Under X11 an arrangement belongs to the primary screen, so where
+//!   docking does not change which screen is primary, docked and undocked
+//!   share one, and a state left on a second monitor comes back on the
+//!   primary one. Where docking makes the monitor primary while the game
+//!   runs, what the player then does to the window on the laptop's screen
+//!   is written to the monitor's arrangement, in place of the one it had.
+//!   Asking for the centre of another screen could be tried and has not
+//!   been.
+//! - Sixteen screens: a screen goes when sixteen others have been used
+//!   after it.
+//! - Not seen on a machine: a cable pulled from a Windows 11 machine
+//!   (Microsoft says such a window is minimised until asked for; a virtual
+//!   machine's display switch moved it within a third of a second and never
+//!   minimised it); Windows' displays side by side; sleep and wake with a
+//!   monitor connected, and mirroring; a Mac with "Displays have separate
+//!   Spaces" off; how a Mac carries a zoomed or fullscreen window between
+//!   screens, and what it un-zooms to after a zoom it entered again on a
+//!   screen that came back; X11 with two outputs.
 //!
 //! # A first run stays a first run
 //!
@@ -89,8 +157,9 @@ pub(crate) fn load(app: &mut App) -> Option<String> {
     warning
 }
 
-/// The size the window was remembered at, in logical pixels, where `app`
-/// holds a remembered window: the size the window is made at.
+/// The size of the arrangement used last, in logical pixels, where `app`
+/// holds a remembered window: the size the window is made at, before the
+/// game knows which arrangement opens.
 pub(crate) fn saved_size(app: &App) -> Option<UVec2> {
     let saved = app.world().get_resource::<WindowMemory>()?.saved()?;
     Some(saved.last_arrangement()?.size)

@@ -592,82 +592,80 @@ flag on the first runs timed, and what was seen of that moment on the screen is
 under the table below.
 
 **What is remembered of it** (`app::window::memory`). A desktop window opens
-as it was when the game last closed. The game keeps its last ordinary size -
-ordinary meaning neither maximised, fullscreen nor minimised - on a Mac and
-on Windows its place as well, whether it was maximised and whether it was
-fullscreen, the size and scale of the screen it stood on and, while it is
-maximised or fullscreen on a Mac or on Windows, the size, scale and position
-of the screen it is in that state on, as whole numbers and two flags in
+as the player last left it on the screen it opens on. A screen here is a
+monitor, not one of the game's screens, and it is known by its size in its own
+pixels and its scale alone: two monitors alike in both are one screen to the
+game, and a monitor whose resolution or scale is changed is another from then
+on. For each screen it has been used on the game keeps an arrangement of its
+window: the ordinary window's size - ordinary meaning neither maximised,
+fullscreen nor minimised - on a Mac and on Windows its place measured from
+that screen's corner as well, and whether the window was maximised and
+whether it was fullscreen there. With them it keeps the order in which they
+were last used and, for each two screens, which of them the player chose while
+both were connected: at most sixteen screens, as whole numbers and flags in
 `window.json` beside the settings
 ([Persistence boundaries](#persistence-boundaries) says why that is a file
-of its own and what is promised of it). A screen here is a monitor, not one
-of the game's screens. The one an ordinary window stands on is the one that
-holds most of it, in the file as in the rule below, and the one a maximised
-or fullscreen window is on is the one the system names for it. A minimised
-window is never remembered as one, and the browser build remembers nothing.
-A start with no such file, or with one the game cannot read or use, is a
-first run, exactly as above
-([Trust boundaries](SECURITY.md#trust-boundaries) says what makes a file
-unusable), and deleting the file is how a player makes the game forget its
-window: the game has no control for it.
+of its own and what is promised of it). A minimised window is never
+remembered as one, and the browser build remembers nothing. A start with no
+such file, or with one the game cannot read or use, is a first run, exactly
+as above ([Trust boundaries](SECURITY.md#trust-boundaries) says what makes a
+file unusable), and deleting the file is how a player makes the game forget
+its window: the game has no control for it.
 
-How a remembered window opens is a rule over numbers alone (`memory::fit`):
+Which arrangement opens, and how, is a rule over numbers alone
+(`memory::remembered`, `memory::fit`):
 
-- **On its own screen, as it was.** Where the screen that now holds most of
-  where the window was has the size and scale that were kept, and the
-  window's title bar can be reached where it was, the window opens exactly
-  as saved. Nothing else is tested, and only the third rule below, for a
-  state kept on another screen, ever moves it.
-- **On another screen, as a first run would.** Otherwise the place is
-  dropped. The window opens on the screen that holds most of where it was,
-  or on the primary screen where none holds any of it: centred, at the saved
-  size cut down to that screen less the 160 px allowance and never under the
-  minimum, and maximised as well where a first run is maximised there. That
-  screen is a borrowed one in what follows: the window is on it only until
-  its own screen is back.
-- **Maximised and fullscreen are flags over that ordinary window**, and each
-  returns on the screen the window was in that state on. That is the screen
-  the first two rules chose, unless the window was in the state on another -
-  a window dragged to the top edge of a second screen is maximised there
-  without ever resting on it as an ordinary window - and a screen of that
-  size and scale still lies where that one lay. Then the ordinary window is
-  put on the state's screen as the second rule puts one, centred and cut to
-  fit, and the state is entered there. The player chose that screen for the
-  window, so the ordinary window they find on leaving the state there is
-  theirs: its size, its place and that screen are written once it has
-  settled. Where the state's screen is gone, the state returns on the screen
-  the first two rules chose, and leaving it returns to that ordinary window.
-  This is a Mac's rule and Windows'. On Linux no screen is kept for a state,
-  so under X11 a window left fullscreen on a second screen returns on the
-  primary one.
-- **What the game changed for itself is not written back** (`memory::track`).
-  A window cut to fit a borrowed screen leaves the file as it was, so the
-  saved window is there again when its own screen is. Only a change the
-  player makes after the window has opened is recorded, a field at a time,
-  and a window the system moved because the list of screens changed is the
-  system's and not the player's. The system is given one second after the
-  list changes: a move it makes within that second is not written, and one
-  seen later is taken as the player's. On 2026-12-05 macOS 26.6.2 moved the
+- **On the screen the player last chose.** With several screens connected
+  the window opens on the one the player last chose among them. Carrying the
+  window from one screen to another chooses the second over every screen
+  connected at that moment; any other use of a screen chooses it only over
+  the connected screens it has no choice with yet. So between two screens
+  the player never used together, the one used last opens, and a screen
+  with an arrangement always opens before one without.
+- **There, as it was.** That screen's arrangement opens: the same size, the
+  same place from the screen's corner wherever the screen now lies, and
+  maximised or fullscreen if it was. Two things are tested, that the title
+  bar can be reached and that the window is no larger than its screen, and
+  nothing else: a window the player made taller than a first run would dare
+  is theirs to keep. Where a test fails, or the arrangement has no place,
+  the window opens centred on that screen at its size cut down to the
+  screen less the 160 px allowance, in its own states.
+- **Where no connected screen has an arrangement**, the primary screen, as
+  a first run would open there: centred, at the size of the arrangement
+  used last cut down likewise, maximised where a first run is maximised
+  there, and maximised or fullscreen if that arrangement was.
+- **Only what the player does is written** (`memory::track`, `memory::rest`),
+  and only once the window has come to rest: an ordinary window that has
+  stood for a second, or the window in a state for as long. A rest is
+  written to the arrangement of the screen it is on, the screen holding most
+  of the window. An ordinary window becomes that screen's arrangement; a
+  state entered or left writes that screen's two states, over its own
+  ordinary window. What the opening did for itself is not written, so a
+  window fitted to its screen or opened from another screen's arrangement
+  leaves the file as it was, but for the order of use. Nor is what the
+  system does when the list of screens changes: any change in it makes the
+  window's next rest the system's. On 2026-12-05 macOS 26.6.2 moved the
   window in the same reading as the change in the list, and Windows 11 30 to
-  340 ms after it. While the window
-  is maximised or fullscreen there is no ordinary window to see moving, so
-  the next one is taken as the system's instead, but only where the change
-  touched the window: where the screen the state stands on, or the screen of
-  the last known ordinary window, is no longer listed as it was. A screen
-  that has nothing to do with the window can come or go without costing the
-  player their next ordinary window. On Linux, where no screen is kept for a
-  state, any change in the list while the window is in one makes the next
-  ordinary window the system's. Nor is the maximise the game makes for itself
-  on a Mac, on the way into a remembered fullscreen (a Mac's fullscreen,
-  below), ever the player's: it is taken back when that fullscreen is first
-  left, and the file never says maximised for it.
-- **On Linux no place is kept.** Under Wayland a program cannot ask for a
-  place and is told nothing of where its window is, so there the game asks
-  for the saved size and states, tests nothing and leaves the fitting to the
-  compositor. Under X11 it can ask, and a window manager may put the window
-  elsewhere all the same, so the game asks for what a first run asks for, the
-  centre of the primary screen, with the window at its saved size where that
-  screen is the one it was saved on and cut as above where it is not.
+  340 ms after it. The game never brings an arrangement back while it runs,
+  so a window carried to a screen while the game runs becomes that screen's
+  arrangement at the size it has. Nor is the maximise the game makes for
+  itself on a Mac, on the way into a remembered fullscreen (a Mac's
+  fullscreen, below), ever the player's: it is taken back when that
+  fullscreen is first left, and the file never says maximised for it.
+- **On Linux no place is kept.** Under X11 the game can ask for a place, and
+  a window manager may put the window elsewhere all the same, so the game
+  asks for what a first run asks for, the centre of the primary screen; an
+  arrangement belongs to the screen that is primary, and opens at its size
+  where it was written on a screen alike the primary one and cut as above
+  where not. Under Wayland a program cannot ask for a place and is told
+  nothing of its screens, so one arrangement serves them all: the game asks
+  for its size and states, tests nothing and leaves the fitting to the
+  compositor.
+
+What that costs a player - a window resting a second on a screen in the
+middle of a drag becomes that screen's arrangement, a screen listed and
+showing nothing can take the start, and the rest - is listed with the code,
+in the module docs of `app::window::memory`.
 
 What each system gives back, in the order `memory::restore` asks for it:
 
@@ -713,13 +711,15 @@ how, and what such a film can show):
 
 Not seen:
 
-- A second screen, on any system. The rule for a screen that is not the one
-  kept was run on macOS and on Windows from files written by hand: a window
-  saved on a screen of another size, a place off every screen and a title bar
-  above the top edge each opened as the second rule says, with the file left
-  alone. Two screens at once were not to be had, so a state returning on its
-  own screen, a window carried from one screen to another, a screen unplugged
-  while the game runs and two scales side by side stand on their tests alone.
+- The rules for each screen, on a machine. A second screen was tried on
+  2026-12-05, a monitor above a Mac's own screen and a second display in the
+  Windows virtual machine, with a build that kept one window for every
+  screen: what the systems did then is told in `memory::restore` and
+  `memory::track`. The rules this build keeps for each screen stand on their
+  tests. Windows' displays side by side, sleep and wake with a monitor
+  connected, mirroring, a Mac with "Displays have separate Spaces" off, how a
+  Mac carries a zoomed or fullscreen window between screens, and X11 with two
+  outputs were not tried at all.
 - A Mac with its Dock showing, where the maximised frame stops short of the
   Dock and the fullscreen one does not, so that a fullscreen start may show a
   step of the Dock's thickness; a Mac whose menu bar shows on the desktop, as
@@ -795,9 +795,9 @@ Seven limits are known, each given with how it is known:
   an ordinary window of that size at that place, and not snapped (read from
   the code, not tried).
 - A screen that is connected but switched off, or showing another input, can
-  still be listed by the system at its size and scale, and a window
-  remembered on it then opens on it, unseen (not seen: no trial had a second
-  screen). Deleting `window.json` is the way back.
+  still be listed by the system at its size and scale, and where it is the
+  screen the player last chose the window opens on it, unseen (not seen).
+  Deleting `window.json` is the way back.
 
 For a remembered window that is both maximised and fullscreen the game asks
 winit itself for the two on Linux, maximised first: Bevy sends a frame's
@@ -2814,15 +2814,17 @@ later change of its shape.
 
 The native adapter for it (`platform::window_memory`) reads it as the Replay
 catalog cache is read - anything that is not a regular file is refused, and so
-is a file over its limit, here 4 KiB, before a byte of it is read - and writes
+is a file over its limit, here 4 KiB where the longest the game writes is
+3,445 bytes, before a byte of it is read - and writes
 it by the same atomic replace. It differs from that cache in three ways. It
 cannot be rebuilt from anything else. Nothing about it is ever shown to the
 player: a file that cannot be read or used is no file, with one line in the
 log, and a write that fails is a line in the log, once a run, whether it
 failed while the game ran or as its window was closed. A write that fails at a
 quit that runs no frame, as Command-Q is on a Mac, is not logged. And it is
-written while the game runs, a Match included, where the cache is written once
-before the game has a window; so its writes are handed to a thread of their
+written while the game runs, whenever the window comes to rest after a change,
+a Match included, where the cache is written once before the game has a
+window; so its writes are handed to a thread of their
 own and never wait on the disk from a frame
 ([Replay-save timing](#replay-save-timing) has what one costs), and the game's
 end is the one moment the main thread waits for one, for up to two seconds.

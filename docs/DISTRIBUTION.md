@@ -2473,7 +2473,7 @@ Before publishing a draft release:
 - [ ] Home, Settings, Match, Replay Library, and Replay Viewer work on each OS.
 - [ ] Keyboard and two-controller behavior are tested where supported.
 - [ ] Native settings and Replays survive restart; corrupt data fails safely.
-- [ ] A desktop window opens as it was when the game last closed, as step 10
+- [ ] A desktop window opens as it was left on its screen, as step 10
       of [TESTING.md](TESTING.md#manual-smoke-checks)'s manual smoke checks
       sets out for each system: its size, maximised or fullscreen if it was,
       and on macOS and Windows its place. With `window.json` deleted, or

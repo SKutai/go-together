@@ -972,10 +972,14 @@ asset changes:
 11. close the window normally.
 
 Step 10 is where a second screen is worth plugging in, since no automated
-test has one: a window left on it comes back to it, a window left on it and
-started with the screen unplugged opens centred on the screen that is there,
-cut to fit, and the old place returns when the screen does, as long as the
-window was not moved meanwhile. On a Mac three more rounds of it are worth
+test has one. Leave the window a size and a place of its own on each screen,
+fullscreen on one of them if you like, carrying it from one to the other, and
+confirm that a start opens it on the screen it was last carried to, as it was
+left there. Unplug that screen and start again: the window opens on the other
+as it was left there, or, where it was never used there, centred on the main
+screen at the size used last; plug the screen back in and the next start is on
+it again, as it was, as long as the window was not carried meanwhile. On a Mac
+three more rounds of it are worth
 making, since none was seen when the remembered window was tried on
 2026-12-05. One with the Dock showing: a maximised window then stops short of
 the Dock, and a fullscreen start may show a step of the Dock's thickness. One
@@ -2038,8 +2042,10 @@ that the file the game remembers its window in is the trial's and not yours:
 `XDG_CONFIG_HOME=<folder>` on Linux, set for the game's process only and
 never for `cargo run`, as "The probe runs with your real Settings" above
 explains. A `window.json` written by hand tries a start that would otherwise
-take a second screen: one that names a screen of another size, or a place
-off every screen. It goes in the game's own folder beneath the one the
+take a second screen: one that keeps an arrangement for a screen of another
+size, or a place off every screen (the module docs of
+`app::window::memory::remembered` give the document's shape). It goes in the
+game's own folder beneath the one the
 variable names, and the game makes that folder only at its first write, so
 make it first:
 

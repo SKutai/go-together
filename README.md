@@ -154,14 +154,17 @@ animating the switch. A browser keeps F11, and on a Mac the chord, for its own
 fullscreen. Neither F1 nor F11 can be bound, which is what keeps them working
 during a match, and the chord's F never moves a player or types a letter.
 
-A desktop build opens its window as you left it: at its last size, maximised
-or fullscreen if it was, and on a Mac and on Windows where it last stood. On
-Linux the desktop decides where a window goes, so only the size and those two
-states come back, and under X11 fullscreen comes back where F11 entered it and
-not where the desktop's own shortcut did. If the screen the window stood on is
-gone, or is no longer the size or scale it was, the window opens centred on a
-screen that is there, cut down to fit it. Under Wayland on Linux the game only
-asks for its last size and leaves the fitting to the desktop. To make the game
+A desktop build opens its window as you left it on the screen it opens on.
+It remembers the window for each screen you use it on: its size, maximised or
+fullscreen if it was, and on a Mac and on Windows where it stood. With several
+screens connected the window opens on the one you last chose among them, by
+carrying the window there. If none of the screens connected has been used, the
+window opens centred on the main one at the size you used last, cut down to
+fit it. On Linux the desktop decides where a window goes, so only the size and
+those two states come back, kept for the main screen under X11 and for every
+screen alike under Wayland, and under X11 fullscreen comes back where F11
+entered it and not where the desktop's own shortcut did. Under Wayland the
+game only asks for the last size and leaves the fitting to the desktop. To make the game
 forget its window, delete `window.json` from the folder
 [Local data and compatibility](#local-data-and-compatibility) names: the game
 has no button for that. The browser build's canvas fills its page, and
@@ -384,16 +387,14 @@ stop reading Settings or Replays that players already have, and none is planned.
 [Versioning and release inputs](docs/DISTRIBUTION.md#versioning-and-release-inputs)
 says what each part of the number means.
 
-`window.json` is outside that contract. It holds numbers and two flags and
-nothing else - the window's size and place, whether it was maximised or
-fullscreen, the size and scale of the screen it stood on and, while it is
-maximised or fullscreen, the size, scale and position of the screen it is in
-that state on - and any version of the game may change its format without
-reading the old one, in which case the window opens once as it does on a first
-run. Deleting it is always safe, and is the way back if the window ever opens
+`window.json` is outside that contract. It holds numbers and flags and
+nothing else - for each of at most sixteen screens its size and scale, and the
+window's size, place and two states there, and which screens you chose over
+which - and any version of the game may change its format without reading the
+old one, in which case the window opens once as it does on a first run.
+Deleting it is always safe, and is the way back if the window ever opens
 somewhere you cannot reach: on a screen that is connected but switched off,
-say, which a system can still list. That has not been seen, since the game has
-not been tried with a second screen.
+say, which a system can still list. That has not been seen.
 [The window's size, and what answers to it](docs/ARCHITECTURE.md#the-windows-size-and-what-answers-to-it)
 has the whole rule, and what each system gives back.
 

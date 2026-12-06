@@ -17,18 +17,28 @@
 //! - **A state is entered or left on the same screen**: that screen's two
 //!   states as they are now. Where the ordinary window the player comes
 //!   to on leaving a state is not the starting point there, the window is
-//!   written too, unless it is the system's: carried there in its state
-//!   by the system, or given by a Linux desktop on the way out of a state
-//!   the opening entered.
+//!   written too, unless it is the system's (below), or given by a Linux
+//!   desktop on the way out of a state the opening entered.
 //! - **An ordinary window changes at rest on the same screen**: that
 //!   screen's arrangement becomes it.
-//! - **The next rest is the system's** after the screen the window stood
-//!   on left the list, or after a screen joined and the window was first
-//!   read on it within a second ([`Rests::systems_next`]): it becomes the
-//!   starting point there, and nothing is written.
+//! - **The next rest is the system's** after a change in the list of
+//!   screens ([`Rests::systems_next`]; which changes, the tracker says): it
+//!   becomes the starting point there, and nothing is written. Where that
+//!   rest is in a state, the ordinary window the player first comes to on
+//!   leaving it is the system's too.
 //!
 //! What the opening put on a screen is the starting point there, and is
-//! never written.
+//! never written. The states written are those the game holds: what the
+//! system last said of each while it could be asked. So a maximise beneath
+//! a fullscreen is kept, a maximise the opening borrowed on a Mac to enter
+//! fullscreen from is never among them, and a maximise a first run made
+//! for itself is: on a screen where a first run maximises, a state the
+//! player changes alone keeps the window opening maximised there.
+//!
+//! The game's end goes by the last reading ([`Rests::unrested_states`]): a
+//! state entered or left that has not yet come to rest is written where
+//! that reading is on the screen the window last rested on, and nothing is
+//! written where it is on another.
 
 use bevy::math::{IVec2, UVec2};
 

@@ -1,8 +1,13 @@
 //! Opening a remembered window: carrying out `super::fit`'s plan, in the
 //! order each host needs.
 //!
-//! The window is made at its saved size, ordinary and with no place, and
-//! hidden where the host can hide one. [`open_the_remembered_window`] then
+//! The window is made before the game knows which arrangement opens, so it
+//! is made at the size of the arrangement used last (`super::remembered`),
+//! ordinary and with no place, and hidden where the host can hide one.
+//! Where another arrangement opens, the first frame asks for its size: on
+//! a Mac and on Windows while the window is still hidden, and under X11 as
+//! the window is first shown. Under Wayland the arrangement used last is
+//! the one that opens. [`open_the_remembered_window`] then
 //! runs each frame until the window is shown and each state asked of it
 //! has arrived or been given up, and starts the tracker (`super::track`)
 //! from what the opening did.
@@ -164,8 +169,7 @@
 //! from there the start is a first run's. A hand-made document of 8192 by
 //! 8192 under Xvfb at a scale of 3 ended the game at every start before
 //! this was here (2026-12-05); no window a desktop saved gets there, since
-//! the plan cuts a window to its screen wherever the screen is not the one
-//! it was saved on.
+//! the plan cuts a window larger than the screen it opens on.
 
 use std::collections::VecDeque;
 use std::time::Duration;

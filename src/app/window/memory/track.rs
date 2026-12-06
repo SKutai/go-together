@@ -9,27 +9,47 @@
 //! [`WindowMemory::sample`], and un-maximises the window where the tracker
 //! asks it to: the one thing the tracker ever does to the window.
 //!
-//! # Only what the player does
+//! This module says when the window has come to rest, on which screen and
+//! in which states, and whose doing that rest was. What a rest writes is
+//! `super::rest`'s: one screen's arrangement, and the choice between
+//! screens it makes.
 //!
-//! Nothing the opening itself does is recorded, and what changes after it
-//! is. A window that opened on another screen than it was saved on, cut to
-//! fit and centred, leaves the document as it was, so that the saved window
-//! is still there when its own screen comes back; so does a state that
-//! could not be entered, and so does a first run nobody touched, which
-//! writes no document at all.
+//! # Coming to rest
 //!
-//! So arming takes the opening's own results as the starting point, with
-//! whatever the system shows of the window as the opening ends, and each
-//! of three things is recorded only when it changes from there. (Under X11
-//! and Wayland the window is on screen while a remembered state is still
-//! awaited, so a fullscreen key pressed in that time is part of the
-//! starting point too, and is not recorded.)
+//! Nothing is written at the first reading of a change. The window comes
+//! to rest in one of two ways:
 //!
-//! - **Fullscreen**, when the system's answer flips. A fullscreen the
-//!   opening saw arrive and that is gone within [`SETTLE`] of the arming
-//!   was the system's to refuse and not the player's to leave: a Mac whose
-//!   screen was locked put the hidden window at the fullscreen frame for
-//!   19 ms and took it back (2026-12-05).
+//! - **An ordinary window** has settled when a reading of it, its size,
+//!   place and screen together, has stood unchanged for [`SETTLE`], and
+//!   [`SETTLE`] has passed since either flag last changed. A reading is of
+//!   the ordinary window only when all of this holds: the window is
+//!   neither maximised, fullscreen nor minimised; it has a size; it does
+//!   not cover its whole screen; and it stands on a listed screen. A window
+//!   that covers its screen is left out because a fullscreen window covers
+//!   it on most screens, and under X11 winit reports a fullscreen the
+//!   window manager entered by itself as an ordinary window. A Mac's
+//!   animation into and out of fullscreen is kept out by the standing
+//!   still: winit changes its answer at one end of the animation, and on a
+//!   screen with a camera housing a fullscreen window stops below it and
+//!   covers less than the whole screen, but nothing in an animation stands
+//!   unchanged for a second. The wait after a flag's change holds the same
+//!   thing a second time, and at the game's end, where nothing can stand
+//!   and be waited for, [`CLOSING_GUARD`] holds it.
+//! - **A state** has come to rest when the two flags, as the game holds
+//!   them, and the window's screen have stood for [`SETTLE`], whatever the
+//!   window's frame does meanwhile.
+//!
+//! The window's **screen** is the listed screen holding most of it
+//! (`super::fit`, "The screen a window is on"), with the window's turn
+//! among the screens alike it; under X11 the primary screen, and whether
+//! the window stands on one alike it; under Wayland the one arrangement
+//! that belongs to no screen. A window that lies on no listed screen
+//! stands on none, and nothing of it is written.
+//!
+//! The **flags** as the game holds them are what the system last said of
+//! each while it could be asked:
+//!
+//! - **Fullscreen**, when the system's answer flips.
 //! - **Maximised**, when the system's answer flips, read only while the
 //!   window is not fullscreen and not within [`SETTLE`] of a change of
 //!   fullscreen, since a fullscreen window answers this either way, and by
@@ -38,60 +58,48 @@
 //!   where filming the screen held the way out for a second and a half
 //!   (2026-12-05): by the game's key the reading went in one frame to the
 //!   ordinary window, and by the green button it reached the ordinary
-//!   frame while still saying fullscreen. A state the opening asked for and
-//!   that had not arrived when the tracker was armed is the opening's own
-//!   when it does arrive, and is not recorded.
-//! - **The ordinary window**, its size, place and screen together, when a
-//!   reading of it that has stood unchanged for [`SETTLE`] differs from the
-//!   last one known. A reading is of the ordinary window only when all of
-//!   this holds: the window is neither maximised, fullscreen nor
-//!   minimised; it has a size; it does not cover its whole screen; and
-//!   [`SETTLE`] has passed since either flag last changed. A window that
-//!   covers its screen is left out because a fullscreen window covers it
-//!   on most screens, and under X11 winit reports a fullscreen the window
-//!   manager entered by itself as an ordinary window. A Mac's animation
-//!   into and out of fullscreen is kept out by the standing still: winit
-//!   changes its answer at one end of the animation, and on a screen with
-//!   a camera housing a fullscreen window stops below it and covers less
-//!   than the whole screen, but nothing in an animation stands unchanged
-//!   for a second. The wait after a flag's change holds the same thing a
-//!   second time, and at the game's end, where nothing can stand and be
-//!   waited for, [`CLOSING_GUARD`] holds it. Where the opening knew the
-//!   ordinary window (`super::restore`), that is the last one known. Where
-//!   it did not, the first settled reading becomes it unrecorded if the
-//!   window has been in neither state since it opened, and is recorded if
-//!   it has: a first run's window that opened maximised and was then
-//!   dragged out of it is where the player put it. So on a first run, and
-//!   under X11 and Wayland at a start that enters no state, a move or a
-//!   resize begun before the window has stood for [`SETTLE`] - within
-//!   about a second and a quarter of its appearing - is taken with the
-//!   starting point and not recorded. And where the opening entered a remembered
-//!   state before it could read the window, as it does under X11 and
-//!   Wayland, the first settled reading on the way out of that state
-//!   becomes the last one known, unrecorded: it is the size the desktop
-//!   gives a window the player has not touched, which under a tiling
-//!   window manager is the tile's (i3 gave 1916x1008 where 1040x900 was
-//!   asked for, on 2026-12-05), and under a compositor that never saw the
-//!   window ordinary may be a size of the compositor's own (labwc 0.7.1
-//!   gave 640x480, the same day).
+//!   frame while still saying fullscreen. So a maximise beneath a
+//!   fullscreen is held through it.
 //!
-//!   One window the opening made is the player's all the same. Where a
-//!   state returned on its own screen, another than the ordinary window's,
-//!   the opening put the ordinary window on that screen (`super::fit`'s
-//!   third rule). The player chose that screen for the window, and both
-//!   screens are still there, so the ordinary window the player comes to
-//!   on leaving the state is recorded once it has settled, size, place
-//!   and screen, though it is the one the opening made. Left as the
-//!   opening's own, the next start would put the window back on the other
-//!   screen with no screen having changed.
+//! # Only what the player does
 //!
-//! With a flag goes **the state's screen**: the screen the window stands
-//! on when the player puts it in a state, kept while either flag is set,
-//! and recorded again when the player carries the window to another screen
-//! in that state, as Win+Shift+Arrow does on Windows. A carry is from one
-//! screen the system names to another: a reading that names none, and the
-//! first to name one after it, carry nothing. Only a host that keeps a
-//! place keeps a state's screen.
+//! Nothing the opening itself does is written. Arming takes the opening's
+//! own results as the starting point on the screen it opened on, with
+//! whatever the system shows of the window as the opening ends, and a rest
+//! is written only where it is the player's doing (`super::rest`). A window
+//! the opening fitted to its screen, or opened on a screen with no
+//! arrangement from the one used last, leaves the document as it was but
+//! for the order of use, so that each screen's own arrangement is still
+//! there when the window can stand there again; so does a state that could
+//! not be entered, and so does a first run nobody touched, which writes no
+//! document at all. (Under X11 and Wayland the window is on screen while a
+//! remembered state is still awaited, so a fullscreen key pressed in that
+//! time is part of the starting point too, and is not written.)
+//!
+//! A state the opening asked for and that had not arrived when the tracker
+//! was armed is the opening's own when it does arrive, and is not written.
+//! A fullscreen the opening saw arrive and that is gone within [`SETTLE`] of
+//! the arming was the system's to refuse and not the player's to leave: a
+//! Mac whose screen was locked put the hidden window at the fullscreen
+//! frame for 19 ms and took it back (2026-12-05).
+//!
+//! Where the opening knew the ordinary window (`super::restore`), that is
+//! the starting point. Where it did not, the first settled reading becomes
+//! it unwritten if the window has been in neither state since it opened,
+//! and is written if it has: a first run's window that opened maximised and
+//! was then dragged out of it is where the player put it. So on a first
+//! run, and under X11 and Wayland at a start that enters no state, a move
+//! or a resize begun before the window has stood for [`SETTLE`] - within
+//! about a second and a quarter of its appearing - is taken with the
+//! starting point and not written. And where the opening entered a
+//! remembered state before it could read the window, as it does under X11
+//! and Wayland, the first settled reading on the way out of that state
+//! becomes the starting point, unwritten: it is the size the desktop gives
+//! a window the player has not touched, which under a tiling window manager
+//! is the tile's (i3 gave 1916x1008 where 1040x900 was asked for, on
+//! 2026-12-05), and under a compositor that never saw the window ordinary
+//! may be a size of the compositor's own (labwc 0.7.1 gave 640x480, the
+//! same day).
 //!
 //! **A maximise of the opening's own is not the player's either.** On a
 //! Mac the opening maximises the window for itself as its way into a
@@ -108,7 +116,7 @@
 //! asked for the maximise back already. Where the window is still
 //! maximised when they are over, the game asks the system to un-maximise
 //! it, once ([`WindowMemory::take_unmaximise`], carried out by
-//! [`remember_the_window`]), and records nothing; a maximise still the
+//! [`remember_the_window`]), and writes nothing; a maximise still the
 //! opening's when fullscreen is entered again is judged at the next way
 //! out, whenever that comes. On macOS 26 the maximise was gone at the end
 //! of every first way out, so the game's own asking is held by its tests
@@ -122,85 +130,99 @@
 //! window: no such macOS was seen, and nothing here keeps the maximised
 //! size to tell the two apart.
 //!
+//! A maximise a first run made for itself, on a screen too small for its
+//! window, is the opening's too, and is not written by itself. But it is
+//! among the states the game holds, so where the player then changes a
+//! state alone, the screen's two states are written with it, and the screen
+//! keeps opening maximised (`super::rest`).
+//!
 //! **A change in the list of screens is the system's doing, and so is what
-//! happens to the window with it.** A screen unplugged while the game is
-//! open takes the window to another, and plugging it in again should bring
-//! the arrangement back, so none of that is recorded: a flag or a state's
-//! screen that changes within [`SETTLE`] of a change in the list is
-//! followed and not written, and the next ordinary window to settle after
-//! one becomes the last one known, unrecorded.
+//! happens to the window with it.** Any change in the list - a screen
+//! unplugged or plugged in, its resolution or scale changed, another made
+//! primary - makes the window's next rest the system's: it becomes the
+//! starting point on its screen, and nothing is written. The settling
+//! counts afresh from the change, so for a window nobody moves that rest
+//! comes a second after it; for one the system has put on no listed
+//! screen, whenever it stands on one again. Where that rest is in a state,
+//! the ordinary window the player first comes to on leaving it is the
+//! system's too, since it is the window the system put beneath the state.
+//! The game never brings an arrangement back while it runs, so a screen
+//! unplugged while the game is open takes the window to another unwritten,
+//! and the arrangement of the screen that went is there when it comes back
+//! at the next start. The list is read while the window is minimised too,
+//! when nothing else is. Where the window's own screen left - under X11,
+//! where the primary screen changed or any screen left, and under Wayland
+//! where any screen left - a state the opening still waited for is given
+//! up. And since the next rest is the system's, a state the player left
+//! that had not come to rest when the list changed stays kept for its
+//! screen.
 //!
-//! How long the system is given is therefore one settled reading. A move
-//! it makes within [`SETTLE`] of the change in the list is its own. One
-//! first read later than that - at the next reading, a second and a
-//! quarter after the change - is recorded as the player's, over the
-//! arrangement kept for the screen that went. No system was seen to take
-//! that long: macOS 26.6.2 moved the window in the same reading as the
-//! change in the list, and Windows 11 30 to 340 ms after it, at every
-//! unplugging and plugging-in tried (2026-12-05). A longer wait would take a player's own drag onto a
-//! screen just plugged in for the system's, which is the likelier case,
-//! and as it is, a player who moves the window within that second has to
-//! move it once more for the move to count.
-//!
-//! While the window is maximised or fullscreen no ordinary window comes to
-//! be read, and what the system did shows only when the state is left,
-//! which may be hours later. So there the next ordinary window is the
-//! system's only where the change touched the window: where the screen
-//! the state stands on, or the screen of the last ordinary window known,
-//! is no longer listed as it was. A screen that comes or goes beside them
-//! changes nothing, and the window the player then drags out of the state
-//! is recorded. That test needs a place to find the screens by, so where
-//! none is kept, under X11 and Wayland, any change in the list while the
-//! window is in a state makes the next ordinary window the system's,
-//! however much later it comes.
-//!
-//! Each change is applied to the document as it stood, field by field: a
-//! player who only switches fullscreen on a borrowed screen changes that
-//! flag, the state's screen, and nothing else. Where there was no usable
-//! document the changes are applied to a first run's window said as a
-//! document ([`RememberedWindow::FIRST_RUN`]).
+//! How long the system is given is therefore one rest. A move it makes
+//! within [`SETTLE`] of the change is its own, and one made later than that
+//! is taken as the player's. No system was seen to take that long: macOS
+//! 26.6.2 moved the window in the same reading as the change in the list,
+//! and Windows 11 30 to 340 ms after it, at every unplugging and
+//! plugging-in tried (2026-12-05). A longer wait would take a player's own
+//! drag onto a screen just plugged in for the system's, which is the
+//! likelier case, and as it is, a player who moves the window in the same
+//! moment as the system has to move it once more for the move to count.
 //!
 //! A minimised window is never read: while the system says the window is
 //! minimised nothing is taken from it, flags included, since Windows
 //! reports a minimised window at no size, far off every screen and not
-//! maximised (read, not tried). What the last readings before it showed
-//! of the ordinary window is taken as the window is first seen minimised,
-//! without having settled, as it is at the game's end and under the same
-//! guard: a window moved and minimised straight away is remembered where
-//! it was moved to.
+//! maximised (read, not tried), and it counts as on the screen it last
+//! rested on. An ordinary window still settling as the window is first
+//! seen minimised is taken then, without having settled, as it is at the
+//! game's end and under the same guard: a window moved and minimised
+//! straight away is remembered where it was moved to.
 //!
 //! # When the document is written
 //!
-//! At each recorded change, by handing it to the storage, which on a
+//! At each rest that changes it, by handing it to the storage, which on a
 //! desktop writes it on a thread of its own
-//! (`crate::platform::WindowStateStorage`): what the main thread pays is
-//! the document's serialising, under 250 bytes, and the handing over. A
-//! drag or a resize is a run of readings that differ, so nothing is
-//! recorded until it has ended and [`SETTLE`] has passed. One thing ends
-//! that wait unrecorded: a window maximised or put fullscreen before its
-//! new size or place has stood for [`SETTLE`] keeps the older ordinary
-//! window in the document, since the last reading before a state may be
-//! of a window on its way there, as a drag to a screen's top edge is.
-//! Leaving the state in the same run records the newer one.
+//! (`crate::platform::WindowStateStorage`): what the main thread pays at a
+//! reading of a window at rest is the document's serialising, at most
+//! 3,445 bytes, and where it changed, the handing over. A drag or a resize
+//! is a run of readings that differ, so nothing is written until it has
+//! ended and [`SETTLE`] has passed. A window maximised or put fullscreen
+//! before its new size or place has stood for [`SETTLE`] keeps the older
+//! ordinary window in the document, since the last reading before a state
+//! may be of a window on its way there, as a drag to a screen's top edge
+//! is. Leaving the state in the same run writes the newer one.
 //!
 //! The game's end is the one place the main thread waits for a write. A
 //! close request - the close button, Alt-F4 - leaves one more frame, and
-//! [`remember_the_window_as_it_closes`] reads the window a last time in it,
-//! takes a reading of the ordinary window without waiting for it to settle
-//! unless a flag changed within [`CLOSING_GUARD`], and waits up to
-//! [`FLUSH_LIMIT`] for the writing to finish. A quit that runs no frame, as
-//! Command-Q on a Mac, reaches the same through `Drop`, with the last
-//! reading taken in place of a new one.
+//! [`remember_the_window_as_it_closes`] reads the window a last time in
+//! it. That last reading decides what is still to write:
 //!
-//! A process that is killed has what was written before, which lacks what
-//! changed in its last moments. Ordinarily that is one change at most, one
-//! that ended less than [`SETTLE`] plus [`SAMPLE_EVERY`] before, a second
-//! and a quarter, or whose write was still under way. Straight after
-//! fullscreen is left it can be two, the maximised flag and the ordinary
-//! window, the older of them up to twice [`SETTLE`] plus [`SAMPLE_EVERY`]
-//! old: the maximised flag is read only once [`SETTLE`] has passed since
-//! fullscreen changed, and the ordinary window waits [`SETTLE`] again from
-//! that flag's change.
+//! - An ordinary window, with no flag changed within [`CLOSING_GUARD`] and
+//!   no maximise of the opening's still held, is taken without waiting for
+//!   it to settle, for the screen the reading names: a carry, where that
+//!   is another than the window last rested on.
+//! - A state entered or left that has not come to rest is written only
+//!   where the reading names the screen the window last rested on: that
+//!   screen's two states as the game holds them, and not the window
+//!   itself. A minimised window counts as on the screen it last rested on.
+//! - Where the reading names another screen, nothing is written for
+//!   either.
+//!
+//! Then it waits up to [`FLUSH_LIMIT`] for the writing to finish. A quit
+//! that runs no frame, as Command-Q on a Mac, reaches the same through
+//! `Drop`, with the last reading taken in place of a new one: the tracker
+//! keeps that reading's screen, flags and ordinary window for it.
+//!
+//! A game that is killed has what was written before, which lacks at most
+//! what the player changed in its last moments: a change that came to rest
+//! less than [`SETTLE`] plus [`SAMPLE_EVERY`] before, a second and a
+//! quarter, an ordinary window and a state entered or left alike, or whose
+//! write was still under way; and where a Mac leaves a fullscreen the game
+//! opened in, about three and a quarter seconds after the key, since
+//! nothing of the window is read until [`TAKING_BACK`] has passed. That is
+//! the price of writing a state only once it has come to rest: a state
+//! written at its first reading would be written for whichever screen that
+//! reading caught the window on, and a window carried between screens in
+//! its state, or on its way into one, is caught there mid-way. A quit is
+//! not a kill: the close writes what was pending.
 
 use std::time::Duration;
 
@@ -452,9 +474,8 @@ impl WindowMemory {
 
     /// The screen `reading` shows the window on, as the document knows
     /// screens: on a host that keeps a place, the listed screen holding
-    /// most of the window by the test the next start puts to the same place
-    /// and size ([`fit::screen_to_keep`]), with the window's turn among
-    /// screens alike; under X11 the primary screen, and whether the window
+    /// most of the window ([`fit::screen_to_keep`]), with the window's turn
+    /// among screens alike; under X11 the primary screen, and whether the window
     /// stands on one alike it; under Wayland the one arrangement that
     /// belongs to no screen. `None` where the window lies on no listed
     /// screen.

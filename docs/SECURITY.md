@@ -24,8 +24,10 @@ not part of a release build in any case.
   `window.json`, is read under the same rule. Anything at its path that is not
   a regular file is refused, a link included, and so is a file over 4 KiB,
   before a byte of it is read. A document is used only whole: an unknown
-  version or field, or a number that is not a whole one within its bounds,
-  refuses all of it, and the window then opens as on a first run. Those bounds,
+  version or field, a number that is not a whole one within its bounds, or
+  numbers that make no sense together, such as one screen kept twice or a
+  choice between screens the file does not hold, refuses all of it, and the
+  window then opens as on a first run. Those bounds,
   a window of at most 8192 logical pixels a side among them, are what the
   windowing library can be handed under X11 at any scale below eight: winit
   stops the program on a window whose size in pixels does not fit sixteen bits,
@@ -36,8 +38,9 @@ not part of a release build in any case.
   graphics device can draw - the device's own largest texture side, or 16384
   where no device is known - makes the document unusable, with one line in the
   log, a first run's window, and the file left alone until the player next
-  changes the window. The file holds whole numbers and two flags, and no name,
-  path or identifier of a monitor.
+  changes the window. The file holds whole numbers and flags - for each of at
+  most sixteen screens its size and scale and the window kept for it - and no
+  name, path or identifier of a monitor.
 - **Browser local data is also untrusted.** Settings and completed Replays use
   same-origin browser storage. Any script running on that origin can read or
   change those values, so they must not contain secrets and must be validated on

@@ -60,10 +60,11 @@
 //!
 //! # Where it opens
 //!
-//! A desktop window opens as it was when the game last closed, where the
-//! game has that written down and can use it: the `memory` module beside
-//! this file, which a browser build leaves out, says what is kept, how it
-//! is fitted to the screens found now, and what each system gives back.
+//! A desktop window opens as the player last left it on the screen it
+//! opens on, where the game has that written down and can use it: the
+//! `memory` module beside this file, which a browser build leaves out, says
+//! what is kept for each screen, which screen opens and how, and what each
+//! system gives back.
 //! The rest of this section is the other start, the first run, which is
 //! every start with nothing remembered: the first of all, one after the
 //! player deleted what was kept, and one whose kept state cannot be read
@@ -282,9 +283,10 @@ pub(crate) fn load_window_memory(app: &mut App) -> Option<String> {
 }
 
 /// The window as the game makes it for `app`: [`primary_window`]'s, at the
-/// size the window was remembered at where `app` holds a remembered window
-/// ([`load_window_memory`]), so that it is made once at the size it opens
-/// at. Its place and its states come after it is made (`memory::restore`).
+/// size of the arrangement used last where `app` holds a remembered window
+/// ([`load_window_memory`]), which is the size it opens at unless another
+/// screen's arrangement opens. Which does, its size, its place and its
+/// states come after it is made (`memory::restore`).
 pub(crate) fn opening_window(app: &App, platform: &WindowPlatformConfig) -> Window {
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(size) = memory::saved_size(app) {

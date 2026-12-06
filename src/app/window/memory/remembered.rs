@@ -1,40 +1,105 @@
 //! What the game keeps of its window between runs, and the document it is
 //! kept in.
 //!
-//! A [`RememberedWindow`] is the window's last ordinary size and place -
-//! ordinary meaning neither maximised, fullscreen nor minimised - the screen
-//! it stood on then, two flags, whether it was maximised and whether it
-//! was fullscreen when last seen, and while either flag is set the screen
-//! the window stood on in that state, which need not be the ordinary
-//! window's: a maximised window can be carried to another screen without
-//! ever resting there as an ordinary one. A minimised window is never
-//! remembered as one. Everything in it is a whole number or a flag: there
-//! is no name, model or identifier of a monitor. The ordinary window's
-//! screen is known by its size in its own pixels and its scale alone
-//! ([`ScreenMark`]), and the state's screen by those and where it lies
-//! ([`ScreenPlace`]), since two screens of one make side by side differ in
-//! nothing else.
+//! The game keeps one **arrangement** of its window for each screen it has
+//! been used on ([`Arrangements`]): the ordinary window - ordinary meaning
+//! neither maximised, fullscreen nor minimised - by its size, and on a Mac
+//! and on Windows its place measured from that screen's top-left corner;
+//! and the two states, whether the window was maximised there and whether
+//! it was fullscreen. A minimised window is never remembered as one.
+//! Everything in it is a whole number or a flag: there is no name, model or
+//! identifier of a monitor. A screen is known by its size in its own pixels
+//! and its scale alone ([`ScreenMark`]). So two screens alike in both are
+//! one screen to the game, on one desk or across two, and a monitor whose
+//! resolution, scale, rotation or mirroring is changed is another screen
+//! from then on.
+//!
+//! A screen the document holds is **known**, and **arranged** where it has
+//! an arrangement there. With the arrangements it keeps the order in which
+//! they were last used, and for each two screens which of them the player
+//! chose while both were connected.
+//!
+//! # Which arrangement opens
+//!
+//! [`Arrangements::opens`] answers it for the screens listed at a start. Of
+//! the connected screens that are arranged, those that another of them is
+//! chosen over are set aside, and the one used last of the rest opens; where
+//! that sets every one aside, as three screens chosen between two at a time
+//! can, the one used last of them all. So between two screens the player
+//! never used together, the one used last opens, and a screen that is
+//! arranged always opens before one that is not. Where no connected screen
+//! is arranged, the arrangement used last, of any kind, lends its size and
+//! states to the primary screen ([`Opens::Lent`]). How either opens is
+//! `super::fit`'s.
+//!
+//! A start that opens a screen from its own arrangement counts as a use of
+//! it, for the order of use alone ([`Arrangements::started_on`]), so that a
+//! desk the game opens on every day is not the one let go for want of room.
+//!
+//! # What a write does
+//!
+//! [`Arrangements::use_screen`] is the one way a write reaches the
+//! document: the player's doing brought the window to rest on a screen, or
+//! changed it at rest there. When to call it is `super::track`'s. The write
+//! puts that screen's arrangement first in the order of use, also where it
+//! comes out exactly as it was, and holds one of two things ([`Write`]):
+//!
+//! - an ordinary window come to rest: the arrangement becomes that window,
+//!   with neither state;
+//! - a state entered or left: the two states, over the arrangement's own
+//!   ordinary window, or over the window the caller gives where the screen
+//!   has none yet.
+//!
+//! A write also says which of the connected screens alike the window stood
+//! on, counted from the left and then from the top, so that a start can
+//! find the same one again. And it chooses: carrying the window to a screen
+//! it did not last rest on chooses that screen over every other connected
+//! at that moment, and any other use chooses it only over those connected
+//! screens it has no choice with yet, so that it never turns a standing
+//! choice round. A connected screen the document did not hold becomes
+//! known then, without an arrangement, and a screen that is away is
+//! neither chosen over nor under.
+//!
+//! On Linux there is no choosing. Under X11 an arrangement belongs to the
+//! screen that is primary when it is written ([`ScreenKind::X11`]), and
+//! keeps a flag of its own, whether the window then stood on a screen alike
+//! the primary one, which is all the opening needs to know whether the
+//! size fits. Under Wayland the game can tell no screen from another, and
+//! keeps one arrangement that belongs to none ([`ScreenKind::Wayland`]).
+//! Each start takes for its own only an arrangement of its own kind; the
+//! one used last lends its size and states to any.
 //!
 //! # The document
 //!
 //! ```json
-//! {"version":1,"width":1280,"height":800,"maximised":true,
-//!  "fullscreen":false,"screen":{"width":3420,"height":2214,"scale":2000},
-//!  "place":{"x":215,"y":153},
-//!  "state_screen":{"width":2560,"height":1440,"scale":1000,"x":1710,"y":0}}
+//! {"version":1,"screens":[
+//!  {"kind":"placed","width":3420,"height":2214,"scale":2000,"turn":0,
+//!   "used":1,"size":[1280,800],"place":[215,153],"maximised":false,
+//!   "fullscreen":false},
+//!  {"kind":"placed","width":2560,"height":1440,"scale":1000,"turn":0,
+//!   "used":2,"size":[1500,1000],"place":[530,220],"maximised":true,
+//!   "fullscreen":true},
+//!  {"kind":"placed","width":3840,"height":2160,"scale":1000}],
+//!  "chosen":[[1,0]]}
 //! ```
 //!
-//! `width` and `height` are the inside of the ordinary window in logical
-//! pixels, rounded to the nearest whole one. `screen` is the screen that
-//! window stood on: its size in its own pixels, and its scale in
-//! thousandths, so that 1.25 is 1250 and reads back as exactly what was
-//! written. `place` is the corner of the window's frame, in the unit the
-//! host's desktop is measured in (`crate::platform::DesktopUnit`): points on
-//! a Mac, pixels on Windows. `state_screen` is the screen a maximised or
-//! fullscreen window stood on, with its corner in that same unit. All three
-//! are optional. Linux never writes a place or a state's screen, since
-//! there the desktop places every window, and a state's screen read with
-//! neither flag set is dropped.
+//! Each screen gives its `kind`: `placed` for a Mac's or Windows', where the
+//! game places its window, `x11` and `wayland`. `width` and `height` are the
+//! screen's size in its own pixels, and `scale` its scale in thousandths, so
+//! that 1.25 is 1250 and reads back as exactly what was written; Wayland's
+//! one arrangement has none of the three. An arranged screen adds the rest:
+//! `used`, its place in the order of use, 1 for the arrangement used
+//! longest ago; `size`, the inside of the ordinary window in logical
+//! pixels, rounded to the nearest whole one; `place`, the corner of that
+//! window's frame measured from the screen's corner, in the unit the host's
+//! desktop is measured in (`crate::platform::DesktopUnit`): points on a
+//! Mac, pixels on Windows, and absent where the window was written over a
+//! size alone; the two states; on a placed screen `turn`, the window's turn
+//! among the connected screens alike, 0 for the first; and under X11
+//! `on_its_screen`. A screen with none of these is only known. `chosen`
+//! lists, by their positions in `screens`, each pair of which the first was
+//! chosen over the second. The order of `screens` is the order in which
+//! they became known.
 //!
 //! The document carries a version of its own, [`WINDOW_STATE_VERSION`], and
 //! is **outside the promise that saved settings keep loading**: a later
@@ -43,6 +108,18 @@
 //! chose and would have to choose again. A window that opens as on a first
 //! run costs one drag, and a promise to keep it would owe a migration for
 //! every later change of this document's shape.
+//!
+//! # Room for sixteen
+//!
+//! The document keeps at most [`MAX_SCREENS`] screens, arranged or only
+//! known. When one more is needed, one that is not connected goes, with
+//! every choice that names it: of those, one only known first, the one
+//! known longest; else the one used longest ago. Where every one is
+//! connected, the same goes for them all. So a screen goes when sixteen
+//! others have been used after it. The longest document the bounds allow is
+//! 3,445 bytes, under the 4 KiB the storage takes. That is why a choice
+//! names its screens by their positions in the document: named by size and
+//! scale, the 120 choices between sixteen screens would not fit.
 //!
 //! # Why it is not in the settings
 //!
@@ -56,26 +133,36 @@
 //!
 //! # What is refused
 //!
-//! [`RememberedWindow::from_json`] takes a document only whole. Anything
-//! but a JSON object with objects for its screens and its place, an unknown
-//! version, an unknown or missing field, a number that is not a whole one
-//! in its field's range, and any of the bounds below, each make the whole
-//! document unusable, and the caller then opens the window as a first run
-//! does. Nothing is repaired, and two things are read as other than they
-//! were written. A width or height under the window's minimum is raised to
-//! it, since a window can really be that small - fullscreen on a small
-//! screen, or under a window manager that ignores the minimum - and is
-//! never asked to be. And a state's screen with neither flag set is
-//! dropped, as above.
+//! [`Arrangements::from_json`] takes a document only whole. Anything but a
+//! JSON object with objects for its screens, an unknown version, an unknown
+//! or missing field, a number that is not a whole one in its field's range,
+//! and any of the bounds below, each make the whole document unusable, and
+//! the caller then opens the window as a first run does. So do numbers
+//! that make no sense together: no arranged screen; two arrangements with
+//! one place in the order of use; a screen's fields that do not belong to
+//! its kind; two screens of one kind alike in
+//! size and scale; two that belong to no screen; a choice that names no
+//! screen, a screen chosen over itself, a pair chosen both ways or held
+//! twice, or a choice that names a screen of X11's or Wayland's; and more
+//! than sixteen screens. The document the game wrote before it kept one
+//! arrangement for each screen is refused as well: it does not parse as
+//! this one.
 //!
-//! The bounds: a width and a height of 1 to [`MAX_REMEMBERED_SIDE`] logical
-//! pixels; a place, and a screen's corner, within [`MAX_PLACE`] of the
-//! origin either way; a screen of 1 to [`MAX_SCREEN_SIDE`] pixels a side at
-//! a scale of [`MIN_SCALE_THOUSANDTHS`] to [`MAX_SCALE_THOUSANDTHS`]. They
-//! are far outside anything a real desktop reports, and inside what the
-//! windowing library can be handed: under X11 it stops the program on a
-//! window whose size in pixels does not fit sixteen bits, and 8192 logical
-//! pixels stay under that at any scale below eight.
+//! Nothing is repaired, and one thing is read as other than it was written.
+//! A width or height under the window's minimum is raised to it, since a
+//! window can really be that small - fullscreen on a small screen, or under
+//! a window manager that ignores the minimum - and is never asked to be.
+//!
+//! The bounds: a window's width and height of 1 to [`MAX_REMEMBERED_SIDE`]
+//! logical pixels; a place within [`MAX_PLACE`] of its screen's corner
+//! either way; a turn under [`MAX_SCREENS`], and a place in the order of use
+//! from 1 to it; a screen of 1 to
+//! [`MAX_SCREEN_SIDE`] pixels a side at a scale of
+//! [`MIN_SCALE_THOUSANDTHS`] to [`MAX_SCALE_THOUSANDTHS`]. They are far
+//! outside anything a real desktop reports, and inside what the windowing
+//! library can be handed: under X11 it stops the program on a window whose
+//! size in pixels does not fit sixteen bits, and 8192 logical pixels stay
+//! under that at any scale below eight.
 
 use bevy::math::{IVec2, UVec2};
 use serde::{Deserialize, Serialize};
@@ -89,8 +176,8 @@ pub(crate) const WINDOW_STATE_VERSION: u32 = 1;
 /// pixels. See the module docs.
 pub(crate) const MAX_REMEMBERED_SIDE: u32 = 8192;
 
-/// How far from the desktop's origin a remembered place may lie, either
-/// way and in either direction.
+/// How far from its screen's corner a remembered place may lie, either way
+/// and in either direction.
 pub(crate) const MAX_PLACE: i32 = 100_000;
 
 /// The largest side a remembered screen may have, in its own pixels.
