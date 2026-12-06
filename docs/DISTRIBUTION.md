@@ -1,23 +1,33 @@
 # Distribution
 
 Go Together has not published a release yet: no download of the game has been
-released, here or on itch.io, and no release's checksums have been published.
-A release is to be built by the release workflow, on GitHub's runners, from a
+released, here or on itch.io, and no release's checksums have been published. A
+release is to be built by the release workflow, on GitHub's runners, from a
 version tag, into a draft that is then published by hand;
 [The release workflow](#the-release-workflow) says how, and nothing in this
-guide implies that a release has happened. By the owner's decision of
-2026-11-26, no download is signed with a certificate that Windows or macOS
-recognises, and none is notarized; the macOS one is signed ad hoc, a signature
-that names nobody (see [The macOS application](#the-macos-application)).
+guide implies that a release has happened. The workflow has been through one
+rehearsal, a `v1.0.0-rc.1` tag on 2026-12-05 whose draft has not been published.
+That left three things where others can reach them: the tag, with the page
+GitHub makes for any tag; an attestation, which names five files of that
+pre-release by their SHA-256, its four downloads and their sums file; and, until
+2026-12-19, the files themselves, which the tag's run of the workflow keeps as
+its artifacts, where anyone signed in to GitHub can fetch them.
+[The rehearsal of 2026-12-05](#the-rehearsal-of-2026-12-05) says what it made
+and what was checked of it. By the owner's decision of 2026-11-26, no download
+is signed with a certificate that Windows or macOS recognises, and none is
+notarized; the macOS one is signed ad hoc, a signature that names nobody (see
+[The macOS application](#the-macos-application)).
 
 ## Versioning and release inputs
 
 A release is a `vMAJOR.MINOR.PATCH` Git tag on `main` whose version is the
-package version in `Cargo.toml`. Pushing it starts the release workflow, which
-refuses a tag that does not match that version or is not on `main`, builds
-from the tagged commit with the locked dependency graph, and writes into the
-draft release's notes the versions of the tools and the runner image each
-download was built with, and each file's SHA-256.
+package version in `Cargo.toml`; a pre-release's tag carries the rest of its
+version too, as `v1.0.0-rc.1` did. Pushing it starts the release workflow, which
+refuses a tag that does not match that version, is not on `main`, or has
+workflows that differ from `main`'s newest, builds from the tagged commit with
+the locked dependency graph, and writes into the draft release's notes the
+versions of the tools and the runner image each download was built with, and
+each file's SHA-256.
 
 The first public version is 1.0.0, which the owner decided on 2026-11-30. It is
 a 1.0, and not the 0.1.0 a new Cargo package begins at, for two reasons. On a
@@ -42,10 +52,16 @@ API. This one makes no such promise: the crate is not published, with
 To change the version, change `version` in `Cargo.toml` and then the game's own
 entry in `Cargo.lock`, which records the same number: the required checks run
 Cargo with `--locked`, and it refuses to run that way until the two agree.
-`cargo update --workspace` rewrites that entry and, on 2026-12-01, nothing else;
-read the lockfile's diff all the same, and take that one line only. A
-pre-release for rehearsing a release, such as `1.0.0-rc.1`, is written the same
-way.
+`cargo update --workspace` rewrites that entry and, on 2026-12-01 and twice on
+2026-12-05, nothing else; read the lockfile's diff all the same, and take that
+one line only. A pre-release for rehearsing a release is written the same way,
+as `1.0.0-rc.1` was on 2026-12-05; that one is spent, and
+[Making a release](#making-a-release) says which is next. Cargo words what it
+did by which of the two versions orders first, and a pre-release orders before
+the version it leads to: on 2026-12-05 Cargo 1.100.0 reported the move from
+`1.0.0` to `1.0.0-rc.1` as "Downgrading" the game, and the move back as
+"Updating" it. Neither word is about a dependency, and the diff is still the one
+line.
 
 That version is also what a player sees, and what a bug report names its
 build by: the Home screen shows it in its bottom-left corner as `Version`
@@ -694,8 +710,9 @@ everything in the executable that the first does not cover; see
 [Third-party notices](#third-party-notices).
 
 Archive the folder so that the archive itself names nobody. A zip made with
-`zip -r` records owners by number at most, never by name, and the Windows
-download is a zip. A tar records the name and group of whoever made it, on every
+`zip -r` records owners by number at most, never by name, and one written by
+Python's `zipfile`, as the release workflow writes the Windows download, records
+no owner at all. A tar records the name and group of whoever made it, on every
 member, unless it is told not to, so the Linux download's tar is told:
 
 ```sh
@@ -709,6 +726,37 @@ tar --format=gnu --sort=name --owner=0 --group=0 --numeric-owner \
 
 The macOS download is a zip that `scripts/package_macos.py` makes and checks
 itself, as [The macOS application](#the-macos-application) describes.
+
+Each archive records permissions too, and two of the three are chosen. The macOS
+zip gives the executable and the folders 755 and every other file 644, which its
+script sets and checks. The Linux archive gives the executable,
+`install-desktop-entry.sh` and the folders 755 and every other file 644, which
+`scripts/build-linux-release-in-container.sh` sets as it lays the folder out.
+The Windows zip's are not chosen. The release workflow writes it with Python's
+`zipfile` on the Windows runner, where a file has no such permissions, and it
+records what Python reports there: 777 for the folder and the executable, 666
+for the two text files, in entries marked as made on a FAT file system.
+(`zipinfo` lists the executable there as `-rwx---`, which is how it reads a FAT
+entry and not what is recorded. What is recorded is the upper half of each
+entry's external attributes, which Python's `zipfile` gives as
+`external_attr >> 16`: `0o100777` for the executable. In the other two archives
+`zipinfo` and `tar -tvzf` list the permissions as they are.) Windows reads none
+of it. Elsewhere it depends on the tool. On macOS 26.6.2, on 2026-12-05, copies
+of the zip of the [rehearsal](#the-rehearsal-of-2026-12-05) came out as below.
+The last three rows are command-line tools, run in a shell whose umask was 022;
+Archive Utility is no child of that shell, and was started on the zip with
+`open -W -g -a "Archive Utility"`, not by a double-click.
+
+| Extracted with | Folder | Executable | Text files |
+| --- | --- | --- | --- |
+| Archive Utility, which extracts a zip opened in the Finder | 775 | 664 | 664 |
+| macOS's `unzip` 6.00 | 777 | 644 | 666 |
+| `ditto -x -k` | 777 | 777 | 666 |
+| bsdtar 3.5.3, and Python's `zipfile` | 755 | 644 | 644 |
+
+So a copy of the Windows download unpacked on a Mac can be writable by that
+Mac's other accounts, which matters to whoever keeps it there and to nobody who
+runs it on Windows. It was not extracted on Linux.
 
 Then check the archive, not only the folder it was made from:
 `python3 scripts/machine_paths.py check go-together-vMAJOR.MINOR.PATCH-*`
@@ -1973,16 +2021,21 @@ pull request learns if that file has gone or changed.
 
 ### On a tag
 
-Pushing a tag `vMAJOR.MINOR.PATCH`, or one with a pre-release such as
-`v1.0.0-rc.1`, runs every job a pull request runs except the two above, from
-the tagged commit, and then the ones only a tag has:
+Pushing a tag `vMAJOR.MINOR.PATCH`, or one with a pre-release, as `v1.0.0-rc.1`
+was, runs every job a pull request runs except the two above, from the tagged
+commit, and then the ones only a tag has:
 
-1. Before anything is built, the first job refuses the tag unless its version
-   is the one `Cargo.toml` and `Cargo.lock` give, its commit is on `main`, and
-   that commit's `.github/workflows/` is the same as on `main`'s newest. The
-   last is GitHub's rule, not the project's: a workflow's own token may not
-   create a release whose commit adds or changes a workflow compared with the
-   default branch.
+1. Before anything is built, the first job refuses the tag unless its version is
+   the one `Cargo.toml` and `Cargo.lock` give, its commit is on `main`, and that
+   commit's `.github/workflows/` is the same as on `main`'s newest. The last is
+   GitHub's rule, not the project's: a workflow's own token may not create a
+   release whose commit adds or changes a workflow compared with the default
+   branch. Each of the three prints a line only when it fails, so when they hold
+   the job's log has one line to show for them, the step's last. That line is
+   the proof: the step reaches it only when none of the three failed, and only
+   then does it say `release: true`. For the first tag it was
+   `Version 1.0.0-rc.1; release: true; pre-release: true.`, where a pull
+   request's run has `release: false`.
 2. The [advisory scan](SECURITY.md#the-advisory-scan), as `audit.yml` runs it
    every week, on the tagged commit and with an empty registry. A finding that
    `deny.toml` does not list stops the release before anything is attested, and
@@ -2005,8 +2058,23 @@ the tagged commit, and then the ones only a tag has:
    stops if the tag already has a release or a draft, and never creates a tag:
    `gh release create` is given `--verify-tag`.
 
-Publishing the draft is a person's step, once it has been checked. No tag has
-been pushed yet, so the jobs that only a tag runs have not run.
+The draft is not the only place its files are. A tag's run keeps the same five
+files as its artifacts for 14 days, as a pull request's run does, and
+[On a pull request](#on-a-pull-request) says who can fetch those, anyone signed
+in to GitHub, and how one is fetched as it was uploaded. They are the bytes that
+were attested, so a copy fetched that way passes both checks in
+[Checking a download](#checking-a-download) whether or not the draft is ever
+published.
+
+Nor is the draft what the release's address shows. From the moment a tag is
+pushed, GitHub gives anyone a page for it at the address the release will have,
+the repository's followed by `/releases/tag/` and the tag's name. The page's
+title calls it a release, and it has the tag's message and GitHub's own two
+archives of the source. The draft's notes and files appear there only when the
+draft is published; until then the draft has an address of its own, which only
+people who can push to the repository are shown.
+
+Publishing the draft is a person's step, once it has been checked.
 
 ### Making a release
 
@@ -2028,11 +2096,19 @@ been pushed yet, so the jobs that only a tag runs have not run.
    ```
 
    The repository's rules let nobody create a tag. Lift that rule for the push,
-   and put it back the same day. Merge no change to a workflow until the run is
-   done, or the draft release cannot be made, for the reason step 1 of
-   [On a tag](#on-a-tag) gives.
+   and put it back the same day. It is the ruleset `tags: none until a release`,
+   and its switch is in the repository's Settings > Rules > Rulesets, as the
+   ruleset's *Enforcement status*: Disabled for the push, and Active again after
+   it. The list of rulesets that anyone can open, at the repository's address
+   followed by `/rules`, shows the rule and changes nothing. Merge no change to
+   a workflow until the run is done, or the draft release cannot be made, for
+   the reason step 1 of [On a tag](#on-a-tag) gives.
 3. When the run has finished, check the draft against the
-   [release testing checklist](#release-testing-checklist), then publish it.
+   [release testing checklist](#release-testing-checklist), then publish it. The
+   rehearsal's run, on 2026-12-05, took 20 minutes 28 seconds, set by its
+   Windows and macOS builds, and twelve runs on pull requests that day took from
+   19 minutes 53 seconds to 30 minutes 38 seconds (see
+   [The rehearsal of 2026-12-05](#the-rehearsal-of-2026-12-05)).
 
 If a job fails for a reason outside the commit, such as a runner or a network
 fault, re-run it from the run's page. A fault in the commit needs a fix on
@@ -2068,10 +2144,124 @@ already exists, so what becomes of the old one depends on how far its run went:
   attestation check in [Checking a download](#checking-a-download): its
   `--source-ref` names the tag, not the commit.
 
-A pre-release is the way to rehearse all of this: `1.0.0-rc.1` is tagged, built,
-attested and drafted as `1.0.0` would be, and its draft and its tag can be
-deleted afterwards. Being attested, that version is not tagged again: the next
-rehearsal is `1.0.0-rc.2`.
+A pre-release is the way to rehearse all of this. It is tagged, built, attested
+and drafted as a release is, and its draft and its tag can be deleted once the
+draft has been checked. A rehearsal is two pull requests: one moves the version
+to the pre-release, and the other moves it back to the version being rehearsed.
+From the first one's merge until the second's, `main` builds as the pre-release
+and shows it on Home. On 2026-12-05 `1.0.0-rc.1` was rehearsed that way, and the
+next section is its record. Being attested, `1.0.0-rc.1` is not tagged again:
+the next rehearsal is `1.0.0-rc.2`. That is a rule to keep by hand, since
+nothing in the workflow refuses a version a second time once its tag and its
+draft are deleted.
+
+### The rehearsal of 2026-12-05
+
+A `v1.0.0-rc.1` tag first ran the jobs that only a tag has, on 2026-12-05, as a
+rehearsal of the first release:
+[run 47572561932](https://github.com/SKutai/go-together/actions/runs/47572561932),
+from commit 4bf4789. All nine jobs passed, and the two that a tag leaves out
+showed as skipped. The run took 20 minutes 28 seconds. The Windows and macOS
+builds set that, at just under twenty minutes each, side by side; the browser
+build took under ten minutes and the Linux one about eleven, and the sums, the
+attestation and the draft followed in half a minute. It was among the quickest
+runs of its day. Twelve runs on pull requests that day built the same four
+downloads and stopped at the sums: they took from 19 minutes 53 seconds to 30
+minutes 38 seconds, eight of them over 25 minutes, and one was quicker than the
+tag's.
+
+It made two things. One is an attestation, a single statement naming five files
+by their SHA-256: the four downloads and the sums file. It is public, and stays
+so whatever becomes of the draft: GitHub lists it as
+[attestation 76928515](https://github.com/SKutai/go-together/attestations/76928515)
+and gave it to a request with no credentials, and Sigstore's transparency log
+holds its entry. The other is a draft pre-release, "Go Together 1.0.0-rc.1",
+holding the same five files, with the notes that step 5 of [On a tag](#on-a-tag)
+describes.
+
+On 2026-12-05 the draft had not been published, and a request with no
+credentials found none of it. The draft's own page, at the address GitHub gives
+a draft until it is published, which ends in `untagged-` and a row of
+hexadecimal digits, was "not found", and so was each of the five files at the
+address a published release would give it; the repository's list of releases was
+empty. The tag's address,
+[releases/tag/v1.0.0-rc.1](https://github.com/SKutai/go-together/releases/tag/v1.0.0-rc.1),
+did answer, with the page that [On a tag](#on-a-tag) says GitHub makes for any
+tag: titled "Release v1.0.0-rc.1", with the tag's message, "Go Together
+1.0.0-rc.1", and the two archives of the source, and with none of the draft's
+notes or files. That page is there for as long as the tag is, and it is no
+release.
+
+The files are within reach all the same. The run lists the same five as its
+artifacts until 2026-12-19, each with the SHA-256 the attestation names; that
+list answered a request with no credentials, and a download asked for the same
+way was refused for want of a sign-in. Signed in as the repository's owner, all
+five were fetched from the run as they were uploaded, the way
+[On a pull request](#on-a-pull-request) gives. Each was the same byte for byte
+as the draft's file of that name, the four archives matched the sums file, and
+`gh attestation verify` passed on each of the five. No second account was tried,
+for the artifacts or for the draft's files: that anyone signed in to GitHub can
+fetch a run's artifacts is what [On a pull request](#on-a-pull-request) says of
+every run, and it was not put to the test here.
+
+The same day the draft's five files were downloaded with `gh release download`
+and checked against the [release testing checklist](#release-testing-checklist):
+
+- Each archive matched its line in the sums file, and `gh attestation verify`
+  passed on each of the five as [Checking a download](#checking-a-download)
+  writes it. It refused a file it had passed when `--source-ref` named
+  `refs/tags/v1.0.0` or `refs/heads/main`, and when `--signer-workflow` named
+  `ci.yml`; it found no attestation for a copy with one byte changed, nor for
+  the file of the same name that a pull request's run had kept as an artifact.
+- Each archive held what this guide lays out for it, with `LICENSE` and
+  `THIRD-PARTY-NOTICES.txt` as the tagged commit has them.
+- Each build reached Home and showed `Version 1.0.0-rc.1` in its corner: the
+  macOS application on macOS 26.6.2 on Apple silicon, and its Intel half there
+  under Rosetta; the Windows executable in the Windows 11 virtual machine
+  described under [Icons](#icons); the Linux one in containers of AlmaLinux 8.10
+  and Fedora 45, under Xvfb with Mesa's software renderer; and the browser build
+  served from `localhost` to a Chromium browser, version 156, where the page
+  asked no other host for anything. Each native executable was started alone in
+  an empty folder, from another folder.
+- The Windows executable's version information read `1.0.0-rc.1` for the file
+  and product versions as written, 1.0.0.0 for both sets of numbers, and marked
+  a pre-release; the macOS bundle's `Info.plist` read `1.0.0` for both of its
+  versions. That is what
+  [Icon and version information](#icon-and-version-information) and
+  [The macOS application](#the-macos-application) say a pre-release gets.
+- In both Linux containers `ldd` found every library, and
+  `install-desktop-entry.sh` installed an entry that `desktop-file-validate`
+  passed and `--uninstall` took out again.
+
+Beside the files a pull request's run had built from the same source earlier
+that day, the Linux executable was the same byte for byte, and so was every file
+of the macOS bundle. The Windows executables differed in 23 bytes of 68,598,784:
+the time the linker writes, in four places, and the identifier it gives the
+build for its debugging symbols. The browser builds were not compared.
+
+So the jobs that only a tag runs have run once, and passed, and each build was
+started and stopped at Home. What follows was not done with these files, and
+each part of it is still to do for `1.0.0`:
+
+- No sound was listened to, and the Linux containers had no sound device.
+- No file was downloaded with a browser, so neither Gatekeeper nor SmartScreen
+  was met, and the macOS zip was not opened in the Finder.
+- In no build was anything opened past Home, and no key or controller was tried.
+  So nothing was saved: no Settings or Replays were carried across a restart,
+  and no corrupt data was put in their place.
+- The browser build was seen in its own page at one size: not embedded, not in
+  fullscreen, and not in a frame too small for its canvas. Chrome, Firefox and
+  Safari were not used.
+- The icons were not looked at in Explorer, the Finder, the Dock or a browser's
+  tab.
+- The Windows executable was started with PowerShell's `Start-Process` and not
+  from Explorer, and its version information was read with PowerShell and not by
+  eye from the Details tab of its Properties.
+- No Linux desktop with a graphics card was used.
+- No machine was a clean one from the download to the removal. The Mac is one
+  the game is built on, and the Windows virtual machine had run earlier builds.
+  The two Linux containers were new, and took their files from that Mac and not
+  from GitHub.
 
 ## Uploading to itch.io
 
@@ -2177,19 +2367,33 @@ on any runner. `--signer-workflow` and `--source-ref` hold it to the release
 workflow and to that version's tag, and `--deny-self-hosted-runners` to GitHub's
 own runners, which is otherwise not checked.
 
-Neither check says more than that. The sums are only as good as the page they
-were read from, since whoever could replace a release's files could replace its
-sums file too, which is what the attestation is for. Neither says that the code
-at the commit is safe, only what the file was built from and where. Neither is a
-code signature: Windows and macOS know nothing of either, and since no download
-is signed with a certificate that either system recognises, Windows may warn
-before the game first runs all the same, and macOS will not open it the first
-time until the player chooses Open Anyway in System Settings > Privacy &
-Security, or on macOS 11 and 12 in System Preferences > Security & Privacy >
-General, as [The macOS application](#the-macos-application) describes. And both
-are about the files of the GitHub release. itch.io compresses each build it is
-given into a download of its own, so a file downloaded from the itch.io page has
-other bytes, and neither check applies to it.
+Two things about that command were learned from the files of the
+[rehearsal](#the-rehearsal-of-2026-12-05), with gh 2.106.0 on 2026-12-05. `gh`
+has to be signed in to a GitHub account, though the attestation is public: with
+no account it stopped at "To get started with GitHub CLI, please run: gh auth
+login", with exit status 4, before it looked anything up. It was tried two ways
+only: signed in as the repository's owner, and signed in to nothing. An account
+with no rights in the repository should do as well, since the attestation is
+public, and none was tried. And what it prints depends on where its output goes.
+To a terminal it prints "Verification succeeded!" and what it held the file to.
+To a pipe or a file it prints nothing when the file passes, so there the exit
+status is the whole answer: 0 for a file that passed, and 1 each time it refused
+one.
+
+A matching sum says which file it is, and a verified attestation what built it,
+and neither says more. The sums are only as good as the page they were read
+from, since whoever could replace a release's files could replace its sums file
+too, which is what the attestation is for. Neither says that the code at the
+commit is safe, only what the file was built from and where. Neither is a code
+signature: Windows and macOS know nothing of either, and since no download is
+signed with a certificate that either system recognises, Windows may warn before
+the game first runs all the same, and macOS will not open it the first time
+until the player chooses Open Anyway in System Settings > Privacy & Security, or
+on macOS 11 and 12 in System Preferences > Security & Privacy > General, as
+[The macOS application](#the-macos-application) describes. And both are about
+the files of the GitHub release. itch.io compresses each build it is given into
+a download of its own, so a file downloaded from the itch.io page has other
+bytes, and neither check applies to it.
 
 ## Release testing checklist
 
@@ -2202,7 +2406,12 @@ Before publishing a draft release:
       *Attest the downloads* and *Draft release*. It shows the two that run only
       for a pull request or by hand, *Workflow lint (actionlint)* and
       *butler (fetched as the itch.io upload does)*, as skipped. The draft's
-      notes link that run.
+      notes link that run. The *Version* job's log has one line to show for the
+      tag's three checks, and it reads `release: true`, as step 1 of
+      [On a tag](#on-a-tag) says.
+- [ ] The rule that lets nobody create a tag is back in force, put back the day
+      the tag was pushed, as step 2 of [Making a release](#making-a-release)
+      says.
 - [ ] Each build's Home screen shows that version in its bottom-left corner.
 - [ ] Both CI jobs pass on the tagged commit: `native` (documentation links,
       formatting, Clippy with warnings denied and tests for both the default and
@@ -2242,10 +2451,16 @@ Before publishing a draft release:
       has run (see [Icons](#icons)).
 - [ ] The Windows executable opens no console window when started from Explorer,
       and the Details tab of its Properties gives the tag's version as its
-      product version. `dumpbin /dependents` on it names the Universal C
-      Runtime's `api-ms-win-crt-*` DLLs and no `VCRUNTIME140.dll`, and
-      `dumpbin /headers` names the Windows GUI subsystem, as the release
-      workflow's Windows job checks (see
+      product version. Nothing in the run reads the version information out of
+      the built executable; `tests/windows_resources.rs` reads it from the
+      object the build script writes, before the linker has it. Where there is
+      no Explorer to look in, PowerShell reads it from the file:
+      `(Get-Item .\go-together.exe).VersionInfo` gives `ProductVersion`,
+      `FileVersion` and `IsPreRelease`.
+- [ ] The log of the run's Windows job shows the two things it checks in the
+      executable: `dumpbin /dependents` names the Universal C Runtime's
+      `api-ms-win-crt-*` DLLs and no `VCRUNTIME140.dll`, and `dumpbin /headers`
+      names the Windows GUI subsystem (see
       [The Windows executable](#the-windows-executable)).
 - [ ] Home, Settings, Match, Replay Library, and Replay Viewer work on each OS.
 - [ ] Keyboard and two-controller behavior are tested where supported.
@@ -2256,13 +2471,29 @@ Before publishing a draft release:
 - [ ] Web keyboard input, supported standard-mapped gamepads, storage limits, and
       interaction-gated audio are tested in Chrome, Firefox, and Safari (see
       [Starting in a browser](#starting-in-a-browser)).
-- [ ] Final native artifacts have the intended permissions and signatures.
-- [ ] The macOS zip, downloaded from where players will get it and opened
+- [ ] Final native artifacts have the permissions that
+      [Native packages](#native-packages) gives for each archive, read from the
+      archive with the tool that section names for it, and the signatures this
+      guide says they have: an ad hoc one on the macOS application, and none on
+      the Windows executable.
+- [ ] The macOS zip, downloaded with a browser from the draft's page and opened
       in the Finder, gives a `Go Together.app` that
       `codesign --verify --strict --deep` accepts. Opening it is refused as
       unverified, not as damaged, and it starts after Open Anyway in System
       Settings > Privacy & Security (see
-      [The macOS application](#the-macos-application)).
+      [The macOS application](#the-macos-application)). Only someone signed in
+      who can push sees a draft's page, and on 2026-12-05 nobody had yet
+      downloaded a draft's file that way. If `xattr` on the downloaded zip lists
+      no `com.apple.quarantine`, macOS has not treated it as a download: give a
+      copy of the zip that attribute, with the `xattr -w` command near the end
+      of [TESTING.md](TESTING.md#manual-smoke-checks)'s manual smoke checks, and
+      open that copy in the Finder. A copy marked by hand stands in for a
+      browser's download, and the first opening is confirmed after publishing,
+      below.
+- [ ] `plutil -p` on the application's `Contents/Info.plist` gives the tag's
+      version as `CFBundleShortVersionString` and as `CFBundleVersion`: for a
+      pre-release, the version it leads to, as three numbers. No job prints
+      them.
 - [ ] The Linux archive, extracted as a player would on the oldest and the
       newest distribution it is meant for, has every library `ldd` lists
       found, reaches Home, and installs a desktop entry that
@@ -2272,11 +2503,26 @@ Before publishing a draft release:
       `gh attestation verify` passes on each, held to the release workflow, the
       tag and GitHub's own runners, as
       [Checking a download](#checking-a-download) shows.
-- [ ] A clean machine/browser can download, verify, extract, start, and remove the release.
+- [ ] On a machine that has never had the game, its saved data or its build
+      tools, the draft's files can be checked against the sums file, extracted,
+      started and removed. Someone who cannot see the draft can fetch the same
+      files as the artifacts of the tag's run, signed in to GitHub, while the
+      run keeps them; [On a pull request](#on-a-pull-request) says how a file is
+      fetched as it was uploaded.
 
 After publishing it:
 
-- [ ] The rule that lets nobody create a tag is back in force.
+- [ ] A browser signed in to nothing can download each file from the release's
+      page, and each matches its line in the sums file. Nothing before
+      publishing can show this: signed out, the release's address has only the
+      page GitHub makes for the tag, with none of the draft's files (see
+      [On a tag](#on-a-tag)), each file's own address is not found, and a run's
+      artifacts are refused.
+- [ ] The macOS zip that browser downloaded carries `com.apple.quarantine`, and
+      the application it gives when opened in the Finder is refused as
+      unverified, not as damaged, and starts after Open Anyway. This is the
+      first opening as a player meets it, which a copy marked by hand could only
+      stand in for.
 - [ ] Once the [itch.io upload](#uploading-to-itchio) is switched on: its job
       passed, and each channel's download from the itch.io page starts on its
       platform.
