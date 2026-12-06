@@ -2473,6 +2473,12 @@ Before publishing a draft release:
 - [ ] Home, Settings, Match, Replay Library, and Replay Viewer work on each OS.
 - [ ] Keyboard and two-controller behavior are tested where supported.
 - [ ] Native settings and Replays survive restart; corrupt data fails safely.
+- [ ] A desktop window opens as it was when the game last closed, as step 10
+      of [TESTING.md](TESTING.md#manual-smoke-checks)'s manual smoke checks
+      sets out for each system: its size, maximised or fullscreen if it was,
+      and on macOS and Windows its place. With `window.json` deleted, or
+      holding something the game cannot read, the window opens as on a first
+      run.
 - [ ] `dist/index.html` starts from an extracted HTML5 archive with no network CDN.
 - [ ] Embedded and fullscreen web layouts fill the frame, and a frame too
       small for a 1040x600 canvas shows the whole game scaled down.
@@ -2493,9 +2499,11 @@ Before publishing a draft release:
       who can push sees a draft's page, and on 2026-12-05 nobody had yet
       downloaded a draft's file that way. If `xattr` on the downloaded zip lists
       no `com.apple.quarantine`, macOS has not treated it as a download: give a
-      copy of the zip that attribute, with the `xattr -w` command near the end
-      of [TESTING.md](TESTING.md#manual-smoke-checks)'s manual smoke checks, and
-      open that copy in the Finder. A copy marked by hand stands in for a
+      copy of the zip that attribute, with the `xattr -w` command in
+      [TESTING.md](TESTING.md#manual-smoke-checks)'s manual smoke checks,
+      which stands just above
+      [Filming a start from outside](TESTING.md#filming-a-start-from-outside),
+      and open that copy in the Finder. A copy marked by hand stands in for a
       browser's download, and the first opening is confirmed after publishing,
       below.
 - [ ] `plutil -p` on the application's `Contents/Info.plist` gives the tag's

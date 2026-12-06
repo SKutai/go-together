@@ -954,7 +954,10 @@ asset changes:
     game again: it opens at that size, and on a Mac and on Windows at that
     place, without first standing anywhere else. Do the same with the window
     maximised, fullscreen, and fullscreen over a maximised window: each comes
-    back, and leaving it returns to the window you sized. On Linux the place
+    back, and leaving it returns to the window you sized. On a Mac a
+    fullscreen that came back over an ordinary window is left by way of the
+    maximised frame the first time, two steps in under a second, and
+    straight to your window every time after. On Linux the place
     is the desktop's, and each state arrives as the window appears. Start it
     twice more touching nothing, and confirm the window has not crept. Then
     delete `window.json` and confirm the next start is step 2's first run; and
@@ -964,7 +967,15 @@ Step 10 is where a second screen is worth plugging in, since no automated
 test has one: a window left on it comes back to it, a window left on it and
 started with the screen unplugged opens centred on the screen that is there,
 cut to fit, and the old place returns when the screen does, as long as the
-window was not moved meanwhile.
+window was not moved meanwhile. On a Mac two more rounds of it are worth
+making, since neither was seen when the remembered window was tried on
+2026-12-05: one with the Dock showing, where a maximised window stops short
+of the Dock and a fullscreen start may show a step of that height, and one
+on a macOS older than 26, where the first way out of a remembered fullscreen
+may stand at the maximised frame for two seconds before the game takes it to
+your window itself
+([The window's size, and what answers to it](ARCHITECTURE.md#the-windows-size-and-what-answers-to-it)
+has the table of what each system gives back).
 
 Since 2026-11-28 the tests check help-page length as well:
 `every_page_stands_inside_its_modal_at_every_size` in `ui::help` lays
@@ -2027,7 +2038,15 @@ moment it is on screen, with AppKit's own transition window beside it during a
 change of Space. The window is driven through System Events' accessibility
 interface, addressed by the game's process id: the close button, the
 `AXZoomWindow` action of the green button, the `AXFullScreen` attribute, and
-a window's position and size.
+a window's position and size. Time a way out of fullscreen by the window
+list and not by a film. With the screen being recorded, the Mac's own way
+out to an ordinary window took 1.53 to 1.55 s in five of six tries, the
+fullscreen picture standing still for a second before the window shrank;
+watched through the list alone it took 0.53 to 0.55 s every time. A start
+showed no such difference, nor did the first way out of a remembered
+fullscreen. And look whether the screen is locked before any such trial: a
+locked Mac refuses fullscreen, the window is back at its old frame within
+some 20 ms, and the window list still calls it on screen.
 
 **On Linux under X11, 60 frames a second.** Under Xvfb, as
 "Running either probe in a cloud container" above sets it up, with a window

@@ -143,9 +143,10 @@ pub(crate) const CLOSING_GUARD: Duration = Duration::from_secs(2);
 
 /// How long after fullscreen is left a maximise the opening borrowed is
 /// given to go by itself before the game takes it back: two seconds. The
-/// system's way out of fullscreen and the un-maximise after it took 0.85 s
-/// together where they were measured (macOS 26, 2026-12-05), and a request
-/// made while that way out is still running would land in the middle of it.
+/// system's way out of fullscreen and the un-maximise after it took 0.85 to
+/// 0.93 s together where they were measured (macOS 26, 2026-12-05), and a
+/// request made while that way out is still running would land in the
+/// middle of it.
 pub(crate) const TAKING_BACK: Duration = Duration::from_secs(2);
 
 /// How long the game's end waits for the document's last write: two
@@ -1543,6 +1544,97 @@ mod tests {
         assert!(!memory.take_unmaximise());
         assert_eq!(kept.saved().len(), 2);
         assert!(kept.saved()[1].maximised && !kept.saved()[1].fullscreen);
+    }
+
+    /// Only the opening's own maximise is taken back. A window remembered
+    /// maximised beneath its fullscreen leaves fullscreen maximised and is
+    /// left so, however long it stands and however often fullscreen is
+    /// entered and left again. So is a window the player maximised, also
+    /// after a start that borrowed a maximise, whichever of the two took
+    /// that one back.
+    #[test]
+    fn a_maximise_that_is_the_players_is_never_taken_back() {
+        let ordinary = window_at((300, 200), (1200, 800));
+        let mut fullscreen = window_at((0, 0), (2560, 1440));
+        fullscreen.fullscreen = true;
+        let mut maximised = window_at((0, 25), (2560, 1375));
+        maximised.maximised = true;
+        // In and out of fullscreen twice from the maximised window, with
+        // longer than the game waits before it takes a maximise back.
+        let in_and_out = |memory: &mut WindowMemory, from: Duration| {
+            let mut now = from;
+            for _ in 0..2 {
+                now = stand(memory, &fullscreen, now, secs(5.0));
+                assert!(!memory.take_unmaximise());
+                now = stand(memory, &maximised, now, TAKING_BACK * 3);
+                assert!(!memory.take_unmaximise(), "left maximised");
+            }
+            now
+        };
+
+        // Remembered maximised beneath its fullscreen.
+        {
+            let both = SAVED
+                .replace(r#""maximised":false"#, r#""maximised":true"#)
+                .replace(r#""fullscreen":false"#, r#""fullscreen":true"#);
+            let saved = RememberedWindow::from_json(&both).unwrap();
+            let kept = Kept::holding(&both);
+            let mut memory = memory(&kept);
+            memory.arm(
+                Duration::ZERO,
+                Opened {
+                    ordinary: Some(saved_ordinary()),
+                    maximised: Asked::Entered,
+                    fullscreen: Asked::Entered,
+                    ..default()
+                },
+                Some(&fullscreen),
+            );
+            let now = stand(&mut memory, &fullscreen, Duration::ZERO, secs(5.0));
+            assert!(kept.saves.lock().unwrap().is_empty());
+            let now = stand(&mut memory, &maximised, now, TAKING_BACK * 3);
+            assert!(!memory.take_unmaximise(), "left maximised");
+            let left = RememberedWindow {
+                fullscreen: false,
+                ..saved
+            };
+            assert_eq!(kept.saved(), [left], "the flag alone");
+            in_and_out(&mut memory, now);
+            let last = kept.saved().last().copied().unwrap();
+            assert!(last.maximised && !last.fullscreen);
+        }
+
+        // The player's own maximise, after a start that borrowed one.
+        let fullscreen_saved = SAVED.replace(r#""fullscreen":false"#, r#""fullscreen":true"#);
+        for the_system_un_maximises in [true, false] {
+            let kept = Kept::holding(&fullscreen_saved);
+            let mut memory = memory(&kept);
+            memory.arm(
+                Duration::ZERO,
+                Opened {
+                    ordinary: Some(saved_ordinary()),
+                    fullscreen: Asked::Entered,
+                    borrowed_maximise: true,
+                    ..default()
+                },
+                Some(&fullscreen),
+            );
+            let mut now = stand(&mut memory, &fullscreen, Duration::ZERO, secs(5.0));
+            if !the_system_un_maximises {
+                now = stand(&mut memory, &maximised, now, TAKING_BACK * 2);
+                assert!(memory.take_unmaximise(), "the opening's own");
+            }
+            now = stand(&mut memory, &ordinary, now, secs(5.0));
+            assert!(!memory.take_unmaximise());
+            // The player maximises the window.
+            now = stand(&mut memory, &maximised, now, TAKING_BACK * 3);
+            assert!(!memory.take_unmaximise(), "the player's");
+            let last = kept.saved().last().copied().unwrap();
+            assert!(last.maximised && !last.fullscreen);
+            in_and_out(&mut memory, now);
+            let last = kept.saved().last().copied().unwrap();
+            assert!(last.maximised && !last.fullscreen);
+        }
     }
 
     /// Where the opening entered a remembered state before it could read

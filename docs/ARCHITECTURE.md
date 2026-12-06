@@ -621,7 +621,10 @@ How a remembered window opens is a rule over numbers alone (`memory::fit`):
   saved window is there again when its own screen is. Only a change the
   player makes after the window has opened is recorded, a field at a time,
   and a window the system moved because the list of screens changed is the
-  system's and not the player's.
+  system's and not the player's. Nor is the maximise the game makes for
+  itself on a Mac, on the way into a remembered fullscreen, ever the
+  player's: it is taken back when that fullscreen is first left, and the
+  file never says maximised for it.
 - **On Linux no place is kept**, since the desktop places every window. Under
   X11 the window goes where a first run's goes, the centre of the primary
   screen, at its saved size where that screen is the one kept and cut as
@@ -632,21 +635,31 @@ What each system gives back, in the order `memory::restore` asks for it:
 
 | System | Size | Place | Maximised | Fullscreen |
 | --- | --- | --- | --- | --- |
-| macOS | yes | yes | yes, while the window is hidden | yes, entered hidden from a maximised window and shown by the game as soon as it is fullscreen: an empty window stood for 3 to 4 frames of a 60-a-second film before Home. Where no maximise is remembered the game maximises the hidden window for itself and asks for that back beneath the fullscreen, so the first time such a fullscreen is left the window goes to the maximised frame and from there to the remembered one, 0.85 s in all. winit offers no way into fullscreen without macOS's own animation, which from a maximised window has nowhere to go |
+| macOS | yes | yes | yes, while the window is hidden | yes, entered hidden from a maximised window and shown by the game as soon as it is fullscreen: an empty window that fills the screen stood for 3 to 4 frames of a 60-a-second film before Home. Where no maximise is remembered the game maximises the hidden window for itself and asks for that back beneath the fullscreen, so the first time such a fullscreen is left the window goes to the maximised frame and from there to the remembered one, 0.9 s in all against the half second of every later way out. winit offers no way into fullscreen without macOS's own animation, which from a maximised window has nowhere to go; where the maximise does not arrive within half a second the fullscreen is entered from the ordinary window after all, and that animation plays once, from the remembered window |
 | Windows | yes | yes | yes, before the game shows the window, though winit's maximise of a hidden window (`SW_MAXIMIZE`, then `SW_HIDE`) has the maximised window on screen for a moment first | yes, while the window is hidden |
 | Linux, X11 | yes | no | yes, with one change as the window appears: a window manager ignores a maximise asked of a window not yet mapped | yes, likewise, where the game's own F11 entered it |
 | Linux, Wayland | yes | no | yes, asked before the window's first buffer, so in its one appearance | yes, likewise |
 
 That table is what was seen on 2026-12-05, each start filmed from outside the
 game ([Filming a start from outside](TESTING.md#filming-a-start-from-outside)
-says how, and what such a film can show): on macOS 26 with one screen; on
-Windows 11 in a virtual machine that draws in software, where the maximised
-window stood for 28 to 43 ms before it was hidden again and a film of the
-screen had only its title bar; and on Linux in a container, under Xvfb with
-openbox, xfwm4 and i3, and under sway and labwc run without a screen, all
-drawn by Mesa's software driver. Not seen: a second screen on any system, so
-the rules about screens stand on their tests alone; a real PC, where the
-Windows moment may or may not be visible; GNOME's and KDE's own desktops.
+says how, and what such a film can show): on macOS 26 with one screen and
+its Dock hidden; on Windows 11 in a virtual machine that draws in software,
+where the maximised window stood for 28 to 43 ms before it was hidden again
+and a film of the screen had only its title bar; and on Linux in a
+container, under Xvfb with openbox, xfwm4 and i3, and under sway and labwc
+run without a screen, all drawn by Mesa's software driver. Not seen: a second
+screen on any system, so the rules about screens stand on their tests alone;
+a Mac with its Dock showing, where the maximised frame stops short of the
+Dock and the fullscreen one does not, so that a fullscreen start may show a
+step of that height; a macOS before 26; a real PC, where the Windows moment
+may or may not be visible; GNOME's and KDE's own desktops.
+
+On macOS 26 the system took the game's own maximise back by itself every
+time such a fullscreen was left, as winit asks it to when fullscreen ends.
+That rests on AppKit calling a fullscreen window zoomed. So where the window
+is still maximised two seconds after that fullscreen was left, the game
+un-maximises it itself (`memory::track`): a step held by its tests alone,
+since the Mac it was tried on never needed it.
 
 Four limits are known:
 

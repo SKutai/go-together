@@ -515,15 +515,17 @@ fn write_window_state(path: &Path, json: &str) -> Result<(), String> {
 
 /// How a desktop lets the game remember its window. On a Mac and on Windows
 /// the window's place comes back, and a window remembered maximised or
-/// fullscreen is made so again before the game shows it; a Mac then shows a
-/// fullscreen window itself, as its own animation into fullscreen ends, and
-/// on Windows winit's maximise of a hidden window has it on screen for a
-/// moment (`crate::app::window` has what was seen of both). On Linux the
-/// desktop places every window, and neither state can come before the
-/// window appears: under X11 a window manager ignores a maximise asked of a
-/// window not yet mapped and winit keeps a fullscreen back until the window
-/// is visible, and under Wayland a window cannot be hidden at all. So there
-/// each state is asked for as the window appears.
+/// fullscreen is made so again before the game shows it. A Mac's fullscreen
+/// is entered from a maximised window for that, and where the maximise
+/// does not arrive the Mac shows the fullscreen window itself, as its own
+/// animation into fullscreen ends; on Windows winit's maximise of a hidden
+/// window has it on screen for a moment
+/// (`crate::app::window::memory::restore` has what was seen of both). On
+/// Linux the desktop places every window, and neither state can come before
+/// the window appears: under X11 a window manager ignores a maximise asked
+/// of a window not yet mapped and winit keeps a fullscreen back until the
+/// window is visible, and under Wayland a window cannot be hidden at all.
+/// So there each state is asked for as the window appears.
 pub(crate) fn window_memory_host() -> WindowMemoryHost {
     let (place, maximised, fullscreen) = if cfg!(target_os = "macos") {
         (

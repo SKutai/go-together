@@ -32,8 +32,10 @@
 //! fullscreen is left, so the first way out of such a fullscreen ends at
 //! the remembered ordinary window. It took two steps where it was tried:
 //! the system's way out, to the maximised frame, in 0.53 s, and the
-//! un-maximise straight after it in 0.32 s (macOS 26, 2026-12-05). The
-//! second step rests on AppKit calling a fullscreen window zoomed, so the
+//! un-maximise straight after it, 0.89 to 0.93 s in all (macOS 26, one
+//! screen, the Dock hidden, 2026-12-05). Every later way out is the
+//! system's own half second, straight to the ordinary window. The second
+//! step rests on AppKit calling a fullscreen window zoomed, so the
 //! tracker is told of the borrowed maximise and takes it back itself
 //! where it outlives the fullscreen (`super::track`).
 //!
@@ -41,9 +43,11 @@
 //! game as soon as winit reports it. AppKit would keep the hidden window
 //! off screen for half a second more, with an empty window of its own over
 //! the whole screen meanwhile: in a film of the screen at 60 frames a
-//! second the empty window stood for 3 frames before the game's first
-//! picture, against 34 when the showing was left to the system
-//! (2026-12-05).
+//! second the empty window stood for 3 to 4 frames before the game's
+//! first picture, against 34 when the showing was left to the system
+//! (2026-12-05). With the Dock showing, the maximised frame stops short of
+//! the Dock and the fullscreen one does not; what such a start shows of
+//! that difference has not been seen.
 //!
 //! Where the maximise does not arrive within [`MAXIMISE_PATIENCE`], the
 //! fullscreen is entered from the ordinary window after all, and the wait
