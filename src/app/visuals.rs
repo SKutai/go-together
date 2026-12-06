@@ -19,8 +19,9 @@
 //! of the lines of notes over its list, the Replay Viewer's of its Replay's
 //! label, whose lines in the header it counts, and the Help modal's place of
 //! the screen it is open over. [`WINDOW_WIDTH`] and [`WINDOW_HEIGHT`] are
-//! only the size the window opens at: a player can resize it, maximise it
-//! and make it fullscreen, and the browser build's canvas fills its page
+//! only the size a first run's window opens at: a player can resize it,
+//! maximise it and make it fullscreen, a desktop build opens it the next
+//! time as it was left, and the browser build's canvas fills its page
 //! (`super::window`). Every screen - the Match screen, Home, Settings, both
 //! Replay screens and the Help modal - is laid out for any size from the
 //! minimum up.
@@ -109,10 +110,12 @@ use crate::presentation::{
 };
 use crate::rules::{BOARD_SIZE, Cell, Player, Point};
 
-/// The window's size when the game opens, in logical pixels: on a desktop,
-/// where the monitor has room for it (`super::window`). No layout reads
-/// these: every screen reads [`WindowSize`], which starts at this size and
-/// follows the window wherever the player takes it.
+/// The window's size when the game first opens, in logical pixels: on a
+/// desktop, where the monitor has room for it and nothing is remembered of
+/// the window from an earlier run (`super::window`). No layout reads these:
+/// every screen reads [`WindowSize`], which starts at this size and follows
+/// the window from its first frame, wherever it opens and wherever the
+/// player takes it.
 pub(crate) const WINDOW_WIDTH: u32 = 1040;
 pub(crate) const WINDOW_HEIGHT: u32 = 900;
 /// The smallest window the layouts are made for, in logical pixels. A
@@ -357,7 +360,7 @@ impl Plugin for WindowLayoutPlugin {
 pub(crate) struct WindowSize(pub(crate) Vec2);
 
 impl WindowSize {
-    /// The size the window opens at.
+    /// The size a first run's window opens at.
     pub(crate) const OPENING: Self = Self(Vec2::new(WINDOW_WIDTH as f32, WINDOW_HEIGHT as f32));
     /// The smallest size the layouts are made for.
     pub(crate) const MINIMUM: Self =

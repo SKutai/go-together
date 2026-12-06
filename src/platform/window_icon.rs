@@ -23,9 +23,11 @@
 //! Bevy has no window icon of its own, so this reaches winit's window
 //! through `bevy::winit::WINIT_WINDOWS`, as `crate::app::window` does for
 //! fullscreen, and names winit's `Icon` type, which Bevy does not re-export.
-//! That is the one use the code makes of the `winit` dependency in
-//! `Cargo.toml`, which also switches on one of winit's features for the
-//! Linux build (the comment there says why).
+//! That is one of the two uses the code makes of the `winit` dependency in
+//! `Cargo.toml` - `super::window_memory` names winit's window, monitor and
+//! fullscreen types to read the window by - and the dependency also
+//! switches on one of winit's features for the Linux build (the comment
+//! there says why).
 
 use bevy::prelude::Entity;
 use winit::window::{Icon, Window};

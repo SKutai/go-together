@@ -70,7 +70,7 @@ use crate::input::controller::{
 };
 use crate::input::{SemanticInput, update_semantic_input};
 use crate::platform::ReplayStorageWarning;
-use crate::platform::{WindowPlatformConfig, window_platform_config};
+use crate::platform::window_platform_config;
 use crate::presentation::APP_BACKGROUND;
 use crate::replay_library::ReplayLibrary;
 use crate::settings::{ControlsConfig, SettingsStore, load_user_controls};
@@ -78,7 +78,7 @@ use crate::ui::UiPlugin;
 use motion::{MotionPolicy, read_platform_motion_signal};
 use startup_log::{DeferredStartupWarnings, emit_deferred_startup_warnings};
 use visuals::{WindowLayoutPlugin, setup_app};
-use window::{GameWindowPlugin, primary_window};
+use window::{GameWindowPlugin, load_window_memory, opening_window};
 
 /// Loads persisted settings, builds the Bevy app and blocks until the window
 /// closes.
@@ -117,10 +117,16 @@ pub fn run() {
     // by `emit_deferred_startup_warnings` at `Startup` - see
     // `startup_diagnostics` and `startup_log`.
     let diagnostics = startup_diagnostics(binding_warning.as_deref());
-    let deferred_warnings =
+    let mut deferred_warnings =
         deferred_startup_warnings(binding_warning.as_deref(), &replay_library.warnings);
-    App::new()
-        .insert_resource(ClearColor(APP_BACKGROUND))
+    let mut app = App::new();
+    // What a desktop build remembers of its window is read here too, before
+    // the plugin that makes the window is built; a document that could not
+    // be used is one more line for the log, and nothing a player is shown.
+    if let Some(warning) = load_window_memory(&mut app) {
+        deferred_warnings.push(warning);
+    }
+    app.insert_resource(ClearColor(APP_BACKGROUND))
         .insert_resource(bindings)
         .insert_resource(controller_bindings)
         .insert_resource(preferences)
@@ -307,7 +313,8 @@ impl Plugin for AppPlugin {
         // would otherwise find no resource to drain.
         app.init_resource::<DeferredStartupWarnings>();
         let game_window = GameWindowPlugin::new(&platform_window);
-        app.add_plugins(engine_plugins(platform_window))
+        let window = opening_window(app, &platform_window);
+        app.add_plugins(engine_plugins(window))
             .init_state::<AppScreen>()
             .add_plugins(WindowLayoutPlugin)
             .add_plugins(game_window)
@@ -338,20 +345,21 @@ impl Plugin for AppPlugin {
 
 /// Bevy's `DefaultPlugins` as the game runs them: with an asset server that
 /// reads no files ([`NoAssetFiles`], added before the `AssetPlugin` it must
-/// precede), its window as [`window::primary_window`] makes it, and without
-/// `bevy_ui_widgets`' own `ButtonPlugin`.
+/// precede), `window` as its window - the game's is
+/// [`window::opening_window`]'s - and without `bevy_ui_widgets`' own
+/// `ButtonPlugin`.
 ///
 /// The crate's buttons are pressed by `ui::button` and the focus ring
 /// alone. Bevy's button behaviour would press them on a right click too,
 /// and press the focused one again on every Enter or Space, including a
 /// Space typed into the Replay Library's search field - see `ui::button`'s
 /// module docs, and the canary there that pins why.
-fn engine_plugins(platform_window: WindowPlatformConfig) -> PluginGroupBuilder {
+fn engine_plugins(window: Window) -> PluginGroupBuilder {
     DefaultPlugins
         .build()
         .add_before::<AssetPlugin>(NoAssetFiles)
         .set(WindowPlugin {
-            primary_window: Some(primary_window(&platform_window)),
+            primary_window: Some(window),
             ..default()
         })
         .disable::<ButtonPlugin>()
@@ -588,6 +596,7 @@ pub(crate) fn despawn_screen_entities_now(
 
 #[cfg(test)]
 mod tests {
+    use super::window::primary_window;
     use super::*;
     use crate::test_support::{CapturedLog, capture_log_events};
     use crate::ui::button::{UiButtonPlugin, trigger_activation};
@@ -602,7 +611,7 @@ mod tests {
         use bevy::input_focus::{InputDispatchPlugin, InputFocusPlugin};
         use bevy::ui_widgets::{CheckboxPlugin, SliderPlugin};
 
-        let plugins = engine_plugins(window_platform_config());
+        let plugins = engine_plugins(primary_window(&window_platform_config()));
         assert!(plugins.contains::<ButtonPlugin>(), "it is in the group");
         assert!(!plugins.enabled::<ButtonPlugin>(), "and it is disabled");
         assert!(plugins.enabled::<CheckboxPlugin>());
@@ -644,7 +653,7 @@ mod tests {
 
         // The three plugins that change the whole process (its panic hook,
         // its logger and its Ctrl+C handler) stay out of the test binary.
-        let group = engine_plugins(window_platform_config())
+        let group = engine_plugins(primary_window(&window_platform_config()))
             .disable::<PanicHandlerPlugin>()
             .disable::<LogPlugin>()
             .disable::<TerminalCtrlCHandlerPlugin>()

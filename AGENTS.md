@@ -41,7 +41,9 @@ most easily got wrong here, most with the place that explains them.
   are what players' existing Settings and Replays are read by. Never rename
   or reinterpret one: add a schema version, a migration and a fixture, as
   [Changing persisted data](CONTRIBUTING.md#changing-persisted-data) sets
-  out.
+  out. `window.json`, what a desktop build remembers of its window, is
+  outside that contract: a change to its shape takes a new version number
+  and no migration, as the same section of `CONTRIBUTING.md` says.
 - **Keep the documents true as you go.** `docs/` and the module-level `//!`
   comments carry design reasoning and measured numbers. Correct the claims
   your change makes stale instead of only adding new prose, and do not state

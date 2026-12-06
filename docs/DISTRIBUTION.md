@@ -42,6 +42,14 @@ in 1.0.1, and the middle one when something is added, as in 1.1.0. The first
 moves only if Settings or Replays that players already have could no longer be
 read, which is what a 2.0.0 would mean, and nothing plans one.
 
+The promise covers what a player chose and would have to redo: their Settings,
+and with them the Replays of what they played. It does not cover
+`window.json`, in which a desktop build remembers how its window was left. A
+later version may change that file's format with no migration, and a window
+that then opens once as on a first run is all it costs:
+[Persistence boundaries](ARCHITECTURE.md#persistence-boundaries) has the
+reasons.
+
 The number speaks for the game and for what it saves, and for nothing else. The
 crate is also a library, with a headless core that other programs can build on:
 [Headless core and Bevy client](ARCHITECTURE.md#headless-core-and-bevy-client)
@@ -700,9 +708,9 @@ the executable without `.exe`, and adds `install-desktop-entry.sh` and a
 The game's sounds are compiled into the executable, as Bevy's own shaders and
 font are, so the executable needs no file of the game's beside it: a player can
 move it anywhere and start it from any directory, and it plays the same. The
-only files of its own that it reads are the settings and Replays it keeps in
-the player's application-data folder; an `assets/` folder put beside it is
-never read.
+only files of its own that it reads are the settings, the Replays and what it
+remembers of its window, all kept in the player's application-data folder; an
+`assets/` folder put beside it is never read.
 
 `LICENSE` and `THIRD-PARTY-NOTICES.txt` are the two files of those names at the
 top of the repository, copied as they are. The second holds the notices of
@@ -1494,9 +1502,9 @@ starts, though `desktop-file-validate` 0.26 and 0.28 passed one on
 2026-12-05. It allows a `%`, written `%%`, but GLib, which GNOME's menus are
 built on, looks for the program before it undoes the doubling, finds
 nothing, and leaves the entry out: on 2026-12-04 `gio launch` refused such
-an entry that `desktop-file-validate` passed. The game keeps its settings
-and Replays in `~/.config/go-together` (`$XDG_CONFIG_HOME/go-together` where
-that is set), which neither touches.
+an entry that `desktop-file-validate` passed. The game keeps its settings,
+its Replays and what it remembers of its window in `~/.config/go-together`
+(`$XDG_CONFIG_HOME/go-together` where that is set), which neither touches.
 
 ### The window's name
 
@@ -2465,6 +2473,12 @@ Before publishing a draft release:
 - [ ] Home, Settings, Match, Replay Library, and Replay Viewer work on each OS.
 - [ ] Keyboard and two-controller behavior are tested where supported.
 - [ ] Native settings and Replays survive restart; corrupt data fails safely.
+- [ ] A desktop window opens as it was left on its screen, as step 10
+      of [TESTING.md](TESTING.md#manual-smoke-checks)'s manual smoke checks
+      sets out for each system: its size, maximised or fullscreen if it was,
+      and on macOS and Windows its place. With `window.json` deleted, or
+      holding something the game cannot read, the window opens as on a first
+      run.
 - [ ] `dist/index.html` starts from an extracted HTML5 archive with no network CDN.
 - [ ] Embedded and fullscreen web layouts fill the frame, and a frame too
       small for a 1040x600 canvas shows the whole game scaled down.
@@ -2485,9 +2499,10 @@ Before publishing a draft release:
       who can push sees a draft's page, and on 2026-12-05 nobody had yet
       downloaded a draft's file that way. If `xattr` on the downloaded zip lists
       no `com.apple.quarantine`, macOS has not treated it as a download: give a
-      copy of the zip that attribute, with the `xattr -w` command near the end
-      of [TESTING.md](TESTING.md#manual-smoke-checks)'s manual smoke checks, and
-      open that copy in the Finder. A copy marked by hand stands in for a
+      copy of the zip that attribute, with the `xattr -w` command in
+      [TESTING.md](TESTING.md#manual-smoke-checks)'s manual smoke checks,
+      which stands before their list for the web build, and open that copy
+      in the Finder. A copy marked by hand stands in for a
       browser's download, and the first opening is confirmed after publishing,
       below.
 - [ ] `plutil -p` on the application's `Contents/Info.plist` gives the tag's
