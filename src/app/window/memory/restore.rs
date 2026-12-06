@@ -32,7 +32,7 @@
 //! fullscreen is left, so the first way out of such a fullscreen ends at
 //! the remembered ordinary window. It took two steps where it was tried:
 //! the system's way out, to the maximised frame, in 0.53 s, and the
-//! un-maximise straight after it, 0.89 to 0.93 s in all (macOS 26, one
+//! un-maximise straight after it, 0.85 to 0.93 s in all (macOS 26, one
 //! screen, the Dock hidden, 2026-12-05). Every later way out is the
 //! system's own half second, straight to the ordinary window. The second
 //! step rests on AppKit calling a fullscreen window zoomed, so the

@@ -956,11 +956,11 @@ asset changes:
     maximised, fullscreen, and fullscreen over a maximised window: each comes
     back, and leaving it returns to the window you sized. On a Mac a
     fullscreen that came back over an ordinary window is left by way of the
-    maximised frame the first time, two steps in under a second, and
-    straight to your window every time after. On Linux the place
-    is the desktop's, and each state arrives as the window appears. Start it
-    twice more touching nothing, and confirm the window has not crept. Then
-    delete `window.json` and confirm the next start is step 2's first run; and
+    maximised frame the first time, two steps in under a second, and straight
+    to your window every time after. On Linux the place is the desktop's, and
+    each state arrives as the window appears. Start it twice more touching
+    nothing, and confirm the window has not crept. Then delete `window.json`
+    and confirm the next start is step 2's first run; and
 11. close the window normally.
 
 Step 10 is where a second screen is worth plugging in, since no automated
