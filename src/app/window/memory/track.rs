@@ -2662,9 +2662,9 @@ mod tests {
     /// it comes late, or never, as on a tiling desktop that maximises
     /// nothing, the window the desktop shows is the desktop's too: nothing
     /// is written where the state never comes, and where it comes and the
-    /// player leaves it, the flag alone, over the window remembered. The
-    /// control is an opening that had read the window, whose later window
-    /// is the player's.
+    /// player leaves it, the flag alone, over the window remembered. So for
+    /// a maximise and for a fullscreen. The control is an opening that had
+    /// read the window, whose later window is the player's.
     #[test]
     fn a_desktops_window_beneath_an_awaited_state_is_not_written() {
         let under_wayland = |reading: HostWindow| HostWindow {
@@ -2680,11 +2680,18 @@ mod tests {
             },
             on: None,
         };
-        for wayland in [false, true] {
-            let saved = if wayland {
-                r#"{"version":1,"screens":[{"kind":"wayland","used":1,"size":[1200,800],"maximised":true,"fullscreen":false}]}"#.to_string()
+        // The state awaited is a maximise, or else a fullscreen.
+        for (wayland, fullscreen) in [(false, false), (true, false), (false, true), (true, true)] {
+            let state = if fullscreen {
+                r#""fullscreen":true"#
             } else {
-                SAVED_UNDER_X11.replace(r#""maximised":false"#, r#""maximised":true"#)
+                r#""maximised":true"#
+            };
+            let saved = if wayland {
+                r#"{"version":1,"screens":[{"kind":"wayland","used":1,"size":[1200,800],"maximised":false,"fullscreen":false}]}"#
+                    .replace(&state.replace("true", "false"), state)
+            } else {
+                SAVED_UNDER_X11.replace(&state.replace("true", "false"), state)
             };
             let read = |reading: HostWindow| {
                 if wayland {
@@ -2696,7 +2703,9 @@ mod tests {
             let tile = read(window_at((2, 50), (2556, 1368)));
             for unread in [true, false] {
                 for arrives in [false, true] {
-                    let label = format!("wayland {wayland}, unread {unread}, arrives {arrives}");
+                    let label = format!(
+                        "wayland {wayland}, fullscreen {fullscreen}, unread {unread}, arrives {arrives}"
+                    );
                     let kept = Kept::holding(&saved);
                     let (mut memory, _) = WindowMemory::load(
                         host(None, StateReturn::AsShown),
@@ -2707,12 +2716,14 @@ mod tests {
                     } else {
                         tile.clone()
                     };
+                    let awaited = |asked| if asked { Asked::Awaited } else { Asked::No };
                     memory.arm(
                         Duration::ZERO,
                         Opened {
                             ordinary: Some(asked),
                             ordinary_unread: unread,
-                            maximised: Asked::Awaited,
+                            maximised: awaited(!fullscreen),
+                            fullscreen: awaited(fullscreen),
                             ..default()
                         },
                         Some(&first),
@@ -2721,9 +2732,14 @@ mod tests {
                     // rest before the state arrives.
                     let mut now = stand(&mut memory, &first, Duration::ZERO, secs(1.5));
                     if arrives {
-                        let mut maximised = read(window_at((0, 0), (2560, 1377)));
-                        maximised.maximised = true;
-                        now = stand(&mut memory, &maximised, now, secs(5.0));
+                        let mut arrived = if fullscreen {
+                            read(window_at((0, 0), (2560, 1440)))
+                        } else {
+                            read(window_at((0, 0), (2560, 1377)))
+                        };
+                        arrived.maximised = !fullscreen;
+                        arrived.fullscreen = fullscreen;
+                        now = stand(&mut memory, &arrived, now, secs(5.0));
                         assert!(kept.saves.lock().unwrap().is_empty(), "{label}");
                     }
                     now = stand(&mut memory, &tile, now, secs(5.0));
@@ -2734,12 +2750,12 @@ mod tests {
                         (true, true) => {
                             assert_eq!(saved.len(), 1, "{label}");
                             assert_eq!(saved[0].size, UVec2::new(1200, 800), "{label}");
-                            assert!(!saved[0].maximised, "{label}");
+                            assert!(!saved[0].maximised && !saved[0].fullscreen, "{label}");
                         }
                         (false, _) => {
                             let last = saved.last().expect(&label);
                             assert_eq!(last.size, UVec2::new(2556, 1368), "{label}");
-                            assert!(!last.maximised, "{label}");
+                            assert!(!last.maximised && !last.fullscreen, "{label}");
                         }
                     }
                 }
@@ -4527,8 +4543,9 @@ mod tests {
     /// of any kind: here an X11 session's, in a data folder X11 and Wayland
     /// share. A state the player then changes alone is written over that
     /// size, not over the Wayland arrangement's own older one, on the way
-    /// in and on the way out. A window the player sizes first is theirs,
-    /// and a state after it goes over that.
+    /// in and on the way out, even where the compositor gave the window
+    /// another size as it opened. A window the player sizes first is
+    /// theirs, and a state after it goes over that.
     #[test]
     fn under_wayland_a_state_alone_goes_over_the_size_asked_for() {
         let shared = r#"{"version":1,"screens":[{"kind":"x11","width":2560,"height":1440,"scale":1000,"used":2,"size":[1600,900],"maximised":false,"fullscreen":false,"on_its_screen":true},{"kind":"wayland","used":1,"size":[1200,700],"maximised":false,"fullscreen":false}]}"#;
@@ -4545,11 +4562,17 @@ mod tests {
                 .and_then(|index| document.screen(index).arrangement)
                 .expect("the Wayland arrangement")
         };
-        for resized in [false, true] {
+        // The size the window opens at, and the one the player sizes it
+        // to first, if any.
+        for (opened, resized) in [
+            ((1600, 900), None),
+            ((1600, 900), Some((1400, 800))),
+            ((1592, 880), None),
+        ] {
             let kept = Kept::holding(shared);
             let (mut memory, _) =
                 WindowMemory::load(host(None, StateReturn::BeforeShown), Box::new(kept.clone()));
-            let resting = under_wayland((1600, 900), false);
+            let resting = under_wayland(opened, false);
             memory.arm(
                 Duration::ZERO,
                 Opened {
@@ -4560,8 +4583,7 @@ mod tests {
                 Some(&resting),
             );
             let mut now = stand(&mut memory, &resting, Duration::ZERO, secs(3.0));
-            let size = if resized { (1400, 800) } else { (1600, 900) };
-            let ordinary = under_wayland(size, false);
+            let ordinary = under_wayland(resized.unwrap_or(opened), false);
             now = stand(&mut memory, &ordinary, now, secs(3.0));
             let fullscreen = under_wayland((2560, 1440), true);
             now = stand(&mut memory, &fullscreen, now, secs(3.0));
@@ -4574,12 +4596,75 @@ mod tests {
                     (arranged.size, arranged.fullscreen)
                 })
                 .collect();
-            let size = UVec2::new(size.0, size.1);
-            let mut expected = vec![(size, true), (size, false)];
-            if resized {
-                expected.insert(0, (size, false));
+            let (width, height) = resized.unwrap_or((1600, 900));
+            let over = UVec2::new(width, height);
+            let mut expected = vec![(over, true), (over, false)];
+            if resized.is_some() {
+                expected.insert(0, (over, false));
             }
-            assert_eq!(written, expected, "resized first: {resized}");
+            assert_eq!(written, expected, "opened {opened:?}, resized {resized:?}");
+        }
+    }
+
+    /// Under Wayland a start asks for a state the arrangement used last was
+    /// left in, here an X11 session's fullscreen, without reading the
+    /// window beneath it. The window the compositor gives on the way out is
+    /// its own, and the flag alone is written over the size asked for, not
+    /// over the Wayland arrangement's own older window: at rest, and by a
+    /// close before the way out has come to rest.
+    #[test]
+    fn under_wayland_leaving_the_openings_state_goes_over_the_size_asked_for() {
+        let shared = r#"{"version":1,"screens":[{"kind":"x11","width":2560,"height":1440,"scale":1000,"used":2,"size":[1600,900],"maximised":false,"fullscreen":true,"on_its_screen":true},{"kind":"wayland","used":1,"size":[1200,700],"maximised":false,"fullscreen":false}]}"#;
+        let under_wayland = |size: (u32, u32), fullscreen: bool| HostWindow {
+            place: None,
+            minimised: None,
+            primary: None,
+            fullscreen,
+            ..window_at((0, 0), size)
+        };
+        for at_rest in [true, false] {
+            let kept = Kept::holding(shared);
+            let (mut memory, _) =
+                WindowMemory::load(host(None, StateReturn::BeforeShown), Box::new(kept.clone()));
+            let fullscreen = under_wayland((2560, 1440), true);
+            memory.arm(
+                Duration::ZERO,
+                Opened {
+                    ordinary: Some(Ordinary {
+                        window: rest::Window {
+                            size: UVec2::new(1600, 900),
+                            place: None,
+                        },
+                        on: None,
+                    }),
+                    ordinary_unread: true,
+                    fullscreen: Asked::Entered,
+                    asked: Some(UVec2::new(1600, 900)),
+                    ..default()
+                },
+                Some(&fullscreen),
+            );
+            let now = stand(&mut memory, &fullscreen, Duration::ZERO, secs(3.0));
+            assert!(kept.saves.lock().unwrap().is_empty(), "at rest {at_rest}");
+            // The compositor's own window, on the way out.
+            let given = under_wayland((640, 480), false);
+            if at_rest {
+                stand(&mut memory, &given, now, secs(3.0));
+            } else {
+                let now = stand(&mut memory, &given, now, secs(0.5));
+                memory.close(Some(now), Some(&given));
+            }
+            let documents = kept.documents();
+            assert_eq!(documents.len(), 1, "at rest {at_rest}");
+            let arranged = documents[0]
+                .find(ScreenKind::Wayland, None)
+                .and_then(|index| documents[0].screen(index).arrangement)
+                .expect("the Wayland arrangement");
+            assert_eq!(
+                (arranged.size, arranged.maximised, arranged.fullscreen),
+                (UVec2::new(1600, 900), false, false),
+                "at rest {at_rest}"
+            );
         }
     }
 

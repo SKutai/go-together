@@ -862,10 +862,12 @@ mod tests {
     }
 
     /// A window the opening fitted on one screen and that is read on
-    /// another, here placed across two with most of it on the screen to
-    /// the left, is not the window fitted there: a state the player then
+    /// another is not the window fitted there: a state the player then
     /// changes alone on that screen, which has no arrangement, is written
-    /// over the window's size with no place.
+    /// over the window's size with no place. So where the window is placed
+    /// across two screens with most of it on the one to the left, and so
+    /// on a Mac where it stands on its own screen until the system carries
+    /// it onto the other as it shows it.
     #[test]
     fn a_window_read_on_another_screen_than_planned_is_not_fitted_there() {
         let saved = r#"{"version":1,"screens":[{"kind":"placed","width":2560,"height":1440,"scale":1000,"turn":0,"used":1,"size":[1600,1000],"place":[-1000,100],"maximised":false,"fullscreen":false}]}"#;
@@ -916,6 +918,58 @@ mod tests {
                 fullscreen: true,
                 screen: Some(ScreenMark::of(left.pixels, 1.0)),
             }]
+        );
+
+        // A Mac: the window stands where it was asked to, hidden, on its
+        // own screen, and is on the one to the right once it is shown.
+        let kept = Kept::holding(SAVED);
+        let planned = one_screen();
+        let other = crate::platform::HostScreen {
+            origin: IVec2::new(2560, 0),
+            pixels: UVec2::new(1920, 1080),
+            scale: 1.0,
+        };
+        system_shows(Some(HostWindow {
+            shown: Some(false),
+            screen: Some(planned),
+            screens: vec![planned, other],
+            ..window_at((100, 100), (1200, 800))
+        }));
+        let mut app = memory_app(host(MAC, StateReturn::BeforeShown), &kept);
+        app.update();
+        system_follows(&mut app);
+        app.update();
+        assert!(window(&mut app).visible && !armed(&app));
+        system_changes(|shown| {
+            shown.shown = Some(true);
+            shown.screen = Some(other);
+            shown.place = Some(IVec2::new(2900, 140));
+        });
+        app.update();
+        assert!(armed(&app));
+        for _ in 0..8 {
+            wait(&mut app, Duration::from_millis(250));
+            app.update();
+        }
+        system_changes(|shown| {
+            shown.fullscreen = true;
+            shown.place = Some(other.origin);
+            shown.pixels = other.pixels;
+        });
+        for _ in 0..12 {
+            wait(&mut app, Duration::from_millis(250));
+            app.update();
+        }
+        assert_eq!(
+            kept.saved(),
+            [UsedLast {
+                size: UVec2::new(1200, 800),
+                place: None,
+                maximised: false,
+                fullscreen: true,
+                screen: Some(ScreenMark::of(other.pixels, 1.0)),
+            }],
+            "a Mac"
         );
     }
 
@@ -1830,10 +1884,59 @@ mod tests {
     /// Under Wayland the opening asks for the size of the arrangement used
     /// last, here an X11 session's in a data folder the two share, and a
     /// state the player then changes alone is written over that size, not
-    /// over the Wayland arrangement's own.
+    /// over the Wayland arrangement's own: one the player enters, and the
+    /// one the opening entered, which the player leaves.
     #[test]
     fn under_wayland_a_state_changed_alone_goes_over_the_size_asked_for() {
         let shared = r#"{"version":1,"screens":[{"kind":"x11","width":2560,"height":1440,"scale":1000,"used":2,"size":[1600,900],"maximised":false,"fullscreen":false,"on_its_screen":true},{"kind":"wayland","used":1,"size":[1200,700],"maximised":false,"fullscreen":false}]}"#;
+        let waylands = |written: &Arrangements| {
+            written
+                .find(ScreenKind::Wayland, None)
+                .and_then(|index| written.screen(index).arrangement)
+                .expect("the Wayland arrangement")
+        };
+
+        // The X11 session's window was left fullscreen: the opening asks
+        // for that too, and the compositor gives its own window on the way
+        // out.
+        let kept = Kept::holding(&shared.replace(
+            r#""fullscreen":false,"on_its_screen""#,
+            r#""fullscreen":true,"on_its_screen""#,
+        ));
+        system_shows(Some(HostWindow {
+            place: None,
+            minimised: None,
+            primary: None,
+            fullscreen: true,
+            ..window_at((0, 0), (2560, 1440))
+        }));
+        let mut app = memory_app(host(None, StateReturn::AsShown), &kept);
+        app.update();
+        assert_eq!(window(&mut app).size(), Vec2::new(1600.0, 900.0));
+        for _ in 0..12 {
+            wait(&mut app, Duration::from_millis(250));
+            app.update();
+        }
+        assert!(armed(&app) && kept.saves.lock().unwrap().is_empty());
+        system_changes(|shown| {
+            shown.fullscreen = false;
+            shown.pixels = UVec2::new(640, 480);
+        });
+        for _ in 0..12 {
+            wait(&mut app, Duration::from_millis(250));
+            app.update();
+        }
+        let written = kept
+            .documents()
+            .pop()
+            .expect("the opening's fullscreen left");
+        let left = waylands(&written);
+        assert_eq!(
+            (left.size, left.maximised, left.fullscreen),
+            (UVec2::new(1600, 900), false, false),
+            "left"
+        );
+
         let kept = Kept::holding(shared);
         system_shows(Some(HostWindow {
             place: None,
@@ -1858,13 +1961,11 @@ mod tests {
             app.update();
         }
         let written = kept.documents().pop().expect("the player's fullscreen");
-        let waylands = written
-            .find(ScreenKind::Wayland, None)
-            .and_then(|index| written.screen(index).arrangement)
-            .expect("the Wayland arrangement");
+        let entered = waylands(&written);
         assert_eq!(
-            (waylands.size, waylands.fullscreen),
-            (UVec2::new(1600, 900), true)
+            (entered.size, entered.fullscreen),
+            (UVec2::new(1600, 900), true),
+            "entered"
         );
     }
 

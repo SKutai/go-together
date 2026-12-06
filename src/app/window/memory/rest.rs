@@ -1120,6 +1120,26 @@ mod tests {
         story.opens("T", 'T', "T 1440x740 centred, maximised (lent from S)");
     }
 
+    /// Where the system put the window where it is, every rest after that
+    /// takes what the system did, the player's ordinary one too: a later
+    /// rest of the system's in a state, with the window put nowhere, leaves
+    /// the window beneath it the player's, and it is written when the
+    /// player leaves the state.
+    #[test]
+    fn a_rest_of_the_players_ends_the_systems_putting() {
+        let mut story = Story::new(&[('L', L), ('M', M)]);
+        story.preset(&[('M', (1800, 1000), Some((60, 40)), false, false)], &[]);
+        story.opens("LM", 'L', "M 1800x1000 at (60, 40), ordinary (its own)");
+        story.rests.systems_put_it();
+        story.rest('M', (1700, 1000), (100, 40));
+        assert_eq!(story.arrangement('M'), "1700x1000 at (100, 40), neither");
+        story.rests.systems_next();
+        story.maximise(true, None, None);
+        assert_eq!(story.arrangement('M'), "1700x1000 at (100, 40), neither");
+        story.maximise(false, None, Some(((1600, 900), (120, 50))));
+        assert_eq!(story.arrangement('M'), "1600x900 at (120, 50), neither");
+    }
+
     /// The game's end, from the last reading: an ordinary window is
     /// written where no flag changed within the guard, a carry where it is
     /// on another screen; a state left and not yet at rest is written for
