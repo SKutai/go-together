@@ -650,14 +650,15 @@ Which arrangement opens, and how, is a rule over numbers alone
   and one opened from another screen's arrangement leaves it exactly as it
   was. Nor is what the system does when the list of screens changes: any
   change in it makes the window's next rest the system's, wherever the game
-  sees the change (under X11 it does not, below). On 2026-12-05 macOS
-  26.6.2 moved the window in the same reading as the change in the list, and
-  Windows 11 30 to 340 ms after it. The game never brings an arrangement back
-  while it runs, so a window carried to a screen while the game runs becomes
-  that screen's arrangement at the size it has. Nor is the maximise the game
-  makes for itself on a Mac, on the way into a remembered fullscreen (a Mac's
-  fullscreen, below), ever the player's: it is taken back when that fullscreen
-  is first left, and the file never says maximised for it.
+  sees the change (under X11 not until winit reads the list again, below).
+  On 2026-12-05 macOS 26.6.2 moved the window in the same reading as the
+  change in the list, and Windows 11 30 to 340 ms after it. The game never
+  brings an arrangement back while it runs, so a window carried to a screen
+  while the game runs becomes that screen's arrangement at the size it has.
+  Nor is the maximise the game makes for itself on a Mac, on the way into a
+  remembered fullscreen (a Mac's fullscreen, below), ever the player's: it is
+  taken back when that fullscreen is first left, and the file never says
+  maximised for it.
 - **On Linux no place is kept.** Under X11 the game can ask for a place, and
   a window manager may put the window elsewhere all the same, so the game
   asks for what a first run asks for, the centre of the primary screen; an
@@ -672,9 +673,10 @@ Which arrangement opens, and how, is a rule over numbers alone
   written over the size asked for. Since under Wayland the game cannot tell
   which screen the window was on, any screen leaving the list while it runs
   is taken as the window's own. Under X11 the game reads the screens as it
-  starts, since winit keeps the list it read first (below), so what the
-  window does after a change in the list is written to the arrangement of
-  the screen that was primary at the start.
+  starts, since winit keeps the list it read first until something makes it
+  read the list again (below), so what the window does after a change in the
+  list is written, until then, to the arrangement of the screen that was
+  primary at the start.
 
 What that costs a player - a window resting a second on a screen in the
 middle of a drag becomes that screen's arrangement, a screen listed and
@@ -789,13 +791,19 @@ Eight limits are known, each given with how it is known:
 - Under X11 winit reports only the fullscreen the game asked for, so F11 is
   remembered and a fullscreen entered by a window manager's own key is not
   (seen under openbox).
-- Under X11 winit 0.30.13 keeps the list of screens it read first for as long
-  as the game runs, so a change in the list - a screen unplugged or plugged
-  in, a changed resolution, another screen made primary - is seen on a Mac,
-  on Windows and under Wayland, and under X11 only at the next start. What
-  the window does after such a change is taken as the player's and written
-  to the arrangement of the screen that was primary at the start (seen under
-  Xvfb and under sway's Xwayland, 2026-12-06).
+- Under X11 winit 0.30.13 keeps the list of screens it read first until
+  something makes it read the list again, so a change in the list - a screen
+  unplugged or plugged in, a changed resolution, another screen made
+  primary - is seen on a Mac, on Windows and under Wayland, and under X11 at
+  the next start (seen under Xvfb and under sway's Xwayland, 2026-12-06).
+  What the window does after such a change, until the list is read again,
+  is taken as the player's and written to the arrangement of the screen that
+  was primary at the start. On a desktop that runs an XSETTINGS manager, a
+  change of its settings makes winit read the list again (read in winit's
+  source and not tried); neither setup the game was tried on runs one, and
+  whether a desktop changes those settings as its screens change is not
+  seen. From the moment the list is read again, the rules for a list that
+  changes apply.
 - A window manager may place the window as it likes whatever the game asks:
   xfwm4 put it in the top-left corner, on a first run too (seen).
 - The size a desktop gives the window as it opens is not the player's and is

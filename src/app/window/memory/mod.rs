@@ -47,9 +47,10 @@
 //!   together, where the game opens on the one used last. The same the
 //!   other way: when the window's screen goes while the game runs, the
 //!   system brings the window to another, and nothing is kept there until
-//!   the player moves, resizes or changes it. A move or a resize then
-//!   replaces that screen's own arrangement, and a change of state alone
-//!   keeps it.
+//!   the player moves, resizes or changes it (but under X11, where the
+//!   running game sees no such change until winit reads the list again:
+//!   below). A move or a resize then replaces that screen's own
+//!   arrangement, and a change of state alone keeps it.
 //! - **A place, on Linux.** The desktop places every window there. Under
 //!   X11 the game asks for the centre of the primary screen, as a first run
 //!   does, and a window manager may put the window elsewhere all the same:
@@ -65,9 +66,10 @@
 //!   and the window a compositor gives on the way out of a state the game
 //!   opened in, are the desktop's and are not written; nor is where the
 //!   system puts the window when the list of screens changes (`track`),
-//!   but under X11, where the running game sees no such change (below). A
-//!   size the desktop changes later for reasons of its own is written like
-//!   the player's: the game cannot tell the two apart.
+//!   but under X11, where the running game sees no such change until winit
+//!   reads the list again (below). A size the desktop changes later for
+//!   reasons of its own is written like the player's: the game cannot tell
+//!   the two apart.
 //!
 //! # Limits
 //!
@@ -121,16 +123,19 @@
 //!   primary one. Asking for the centre of another screen could be tried
 //!   and has not been.
 //! - Under X11 the game reads the screens as it starts. winit 0.30.13 keeps
-//!   the list it read first for as long as the game runs, so a screen
-//!   unplugged or plugged in, a changed resolution and another screen made
-//!   primary are seen at the next start and not before (seen under Xvfb and
-//!   under sway's Xwayland, 2026-12-06; `track`). What the window does after
-//!   such a change is taken as the player's and written to the arrangement
-//!   of the screen that was primary at the start: where docking makes the
-//!   monitor primary while the game runs, what the player then does to the
-//!   window is written to the laptop's screen's arrangement, and where the
-//!   window's screen goes, what the system then does to the window is
-//!   taken as the player's too.
+//!   the list it read first until something makes it read the list again,
+//!   so a screen unplugged or plugged in, a changed resolution and another
+//!   screen made primary are seen at the next start (seen under Xvfb and
+//!   under sway's Xwayland, 2026-12-06; `track`). On a desktop that runs an
+//!   XSETTINGS manager, a change of its settings makes winit read the list
+//!   again (read in winit's source and not tried), and whether a desktop
+//!   changes them as its screens change is not seen. Until the list is read
+//!   again, what the window does after such a change is taken as the
+//!   player's and written to the arrangement of the screen that was primary
+//!   at the start: where docking makes the monitor primary while the game
+//!   runs, what the player then does to the window is written to the
+//!   laptop's screen's arrangement, and where the window's screen goes,
+//!   what the system then does to the window is taken as the player's too.
 //! - Under Wayland the game cannot tell whether a screen leaving the list
 //!   was the window's own, so it takes any that leaves to be. After that,
 //!   the ordinary window the player first comes to on leaving the maximise
