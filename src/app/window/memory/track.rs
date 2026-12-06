@@ -2352,7 +2352,7 @@ mod tests {
     /// as at any carry in a state. Alike screens share one arrangement, so
     /// carried to a screen alike its own the maximise is still the
     /// opening's own: the turn alone is written, the arrangement's own
-    /// states as saved, whether that is maximised or not. It is still the
+    /// states as saved, maximised, fullscreen or neither. It is still the
     /// opening's own where a screen alike its own joins or leaves on the
     /// left, which changes only the window's turn among them: nothing is
     /// written at the change, and the fullscreen key writes the fullscreen
@@ -2418,24 +2418,31 @@ mod tests {
         assert_eq!((saved[0].screen, saved[0].maximised), (m_mark, true));
 
         // Carried in it to a screen alike on the right: the turn alone, with
-        // the arrangement's own states as saved, maximised or not.
+        // the arrangement's own states as saved, maximised, fullscreen or
+        // neither.
         let alike_on_the_right = HostScreen {
             origin: IVec2::new(2560, 0),
             ..l
         };
         let both = [l, alike_on_the_right];
-        for saved_maximised in [false, true] {
-            let document = SAVED.replace(
-                r#""maximised":false"#,
-                &format!(r#""maximised":{saved_maximised}"#),
-            );
+        for saved_states in [(false, false), (true, false), (false, true)] {
+            let (saved_maximised, saved_fullscreen) = saved_states;
+            let document = SAVED
+                .replace(
+                    r#""maximised":false"#,
+                    &format!(r#""maximised":{saved_maximised}"#),
+                )
+                .replace(
+                    r#""fullscreen":false"#,
+                    &format!(r#""fullscreen":{saved_fullscreen}"#),
+                );
             let kept = Kept::holding(&document);
             let reading = maximised(on(l, &both, (0, 25), (2560, 1375)));
             let (mut memory, now) = start(&kept, Asked::Entered, &reading);
             let carried = maximised(on(alike_on_the_right, &both, (2560, 25), (2560, 1375)));
             stand(&mut memory, &carried, now, secs(5.0));
             let written = kept.documents();
-            assert_eq!(written.len(), 1, "saved maximised {saved_maximised}");
+            assert_eq!(written.len(), 1, "saved {saved_states:?}");
             let shared = arranged(&written[0], mark()).expect("the screen's own");
             assert_eq!(
                 (shared.size, shared.place, shared.turn),
@@ -2443,8 +2450,8 @@ mod tests {
             );
             assert_eq!(
                 (shared.maximised, shared.fullscreen),
-                (saved_maximised, false),
-                "saved maximised {saved_maximised}: its own states"
+                saved_states,
+                "saved {saved_states:?}: its own states"
             );
         }
 
