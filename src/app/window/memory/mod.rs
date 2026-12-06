@@ -88,7 +88,12 @@
 //!   out again, as a monitor made primary on Windows does in taking the
 //!   desktop's corner, looks like the system carrying the window to a
 //!   screen that came back: the ordinary window the player first comes to
-//!   on leaving the maximise or fullscreen it rested in is not written.
+//!   on leaving the maximise or fullscreen it rested in is not written. And
+//!   a maximise or fullscreen the player enters within a second of a screen
+//!   alike the window's own joining is taken as the system's entering it
+//!   again: it rests as the first rest after a change in the list, which
+//!   writes nothing, and the ordinary window first come to on leaving it is
+//!   not written either.
 //! - A screen the game has an arrangement for that the system lists and
 //!   that shows nothing - a monitor switched off that stays listed, a
 //!   television on another input - takes the start where it is the one
