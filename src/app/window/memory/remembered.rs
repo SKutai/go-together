@@ -588,8 +588,8 @@ impl Arrangements {
                 }
             }
         }
-        self.number_the_uses();
         self.make_room(index, screen.kind, connected);
+        self.number_the_uses();
     }
 
     /// Says the player chose the screen known by `a` over the one known by
@@ -1016,10 +1016,19 @@ mod arrangements_tests {
     /// Seventeen desks, each used alone: the one used longest ago goes. And
     /// a desk the game opens on, at every start and never touched, is not
     /// the one that goes, since a start counts as a use. A screen only known
-    /// goes first, and of two, the one known longest.
+    /// goes first, and of two, the one known longest. Each document left
+    /// reads back as it was written.
     #[test]
     fn the_screen_used_longest_ago_makes_room() {
         let desk = |count: u32| mark(2000 + count, 1000);
+        let reads_back = |arrangements: &Arrangements| {
+            let json = arrangements.to_json();
+            assert_eq!(
+                Arrangements::from_json(&json).as_ref(),
+                Ok(arrangements),
+                "{json}"
+            );
+        };
         let mut arrangements = Arrangements::default();
         for count in 1..=17 {
             let screen = desk(count);
@@ -1032,6 +1041,7 @@ mod arrangements_tests {
                 .find(ScreenKind::Placed, Some(desk(17)))
                 .is_some()
         );
+        reads_back(&arrangements);
 
         let mut arrangements = Arrangements::default();
         for count in 1..=16 {
@@ -1054,6 +1064,7 @@ mod arrangements_tests {
                 .is_some()
         );
         assert_eq!(arrangements.find(ScreenKind::Placed, Some(desk(2))), None);
+        reads_back(&arrangements);
 
         // A screen only known goes before one arranged, and the choices that
         // name it go with it.
@@ -1077,6 +1088,7 @@ mod arrangements_tests {
                 .is_some()
         );
         assert!(arrangements.chosen.is_empty());
+        reads_back(&arrangements);
 
         // Of two screens only known, both away, the one known longest goes:
         // a television met in January before one met in June.
@@ -1094,6 +1106,7 @@ mod arrangements_tests {
         assert_eq!(arrangements.find(ScreenKind::Placed, Some(january)), None);
         assert!(arrangements.find(ScreenKind::Placed, Some(june)).is_some());
         assert_eq!(arrangements.screens().len(), MAX_SCREENS);
+        reads_back(&arrangements);
     }
 
     /// A write over a screen's states keeps its ordinary window, and one to
