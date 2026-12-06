@@ -30,8 +30,11 @@
 //!   where a tiling desktop maximises nothing), and the starting point.
 //! - **The window rests at another turn among screens alike**, which share
 //!   one arrangement: a use, in a state or out of one. The turn is written,
-//!   so the window opens on the screen it was left on, and the arrangement
-//!   is otherwise as it was.
+//!   so the window opens on the screen it was left on. Out of a state, the
+//!   window resting there becomes the arrangement as at any rest of the
+//!   player's, so moved at the same size and place only the turn changes;
+//!   in a state, the turn and the two states are written, and the
+//!   arrangement is otherwise as it was.
 //! - **The next rest is the system's** after a change in the list of
 //!   screens ([`Rests::systems_next`]): it becomes the starting point
 //!   there, and nothing is written. Where that rest is in a state the
@@ -397,8 +400,8 @@ mod tests {
         rests: Rests,
         connected: Vec<char>,
         held: States,
-        /// The places the opening centred a window at, on each screen: the
-        /// model's "centre".
+        /// The places the opening centred a window at, on each screen: what
+        /// a story calls centred.
         centres: Vec<(char, IVec2)>,
     }
 
@@ -480,8 +483,8 @@ mod tests {
             }
         }
 
-        /// A start with `connected` listed, `primary` the primary one, said
-        /// as the model says it.
+        /// A start with `connected` listed, `primary` the primary one, and
+        /// what it should open, in a story's words.
         fn opens(&mut self, connected: &str, primary: char, wanted: &str) {
             self.connected = connected.chars().collect();
             let screens: Vec<HostScreen> = self

@@ -67,12 +67,12 @@
 //! own results as the starting point on the screen it opened on, with
 //! whatever the system shows of the window as the opening ends, and a rest
 //! is written only where it is the player's doing (`super::rest`). A window
-//! the opening fitted to its screen, or opened on a screen with no
-//! arrangement from the one used last, leaves the document as it was but
-//! for the order of use, so that each screen's own arrangement is still
-//! there when the window can stand there again; so does a state that could
-//! not be entered, and so does a first run nobody touched, which writes no
-//! document at all. (Under X11 and Wayland the window is on screen while a
+//! the opening fitted to its own screen leaves the document as it was but
+//! for the order of use, and one opened on a screen with no arrangement,
+//! from the one used last, leaves it exactly as it was, so that each
+//! screen's own arrangement is still there when the window can stand there
+//! again; so does a state that could not be entered, and so does a first
+//! run nobody touched, which writes no document at all. (Under X11 and Wayland the window is on screen while a
 //! remembered state is still awaited, so a fullscreen key pressed in that
 //! time is part of the starting point too, and is not written.)
 //!
@@ -84,14 +84,18 @@
 //! frame for 19 ms and took it back (2026-12-05).
 //!
 //! Where the opening knew the ordinary window (`super::restore`), that is
-//! the starting point. Where it did not, the first settled reading becomes
-//! it unwritten if the window has been in neither state since it opened,
-//! and is written if it has: a first run's window that opened maximised and
-//! was then dragged out of it is where the player put it. So on a first
-//! run, and under X11 and Wayland at a start that enters no state, a move
-//! or a resize begun before the window has stood for [`SETTLE`] - within
-//! about a second and a quarter of its appearing - is taken with the
-//! starting point and not written. And where the opening entered a
+//! the starting point. Where it did not, the first settled reading on the
+//! screen the window opened on, at the turn it opened at among screens
+//! alike, becomes it unwritten if the window has been in neither state
+//! since it opened, and is written if it has: a first run's window that
+//! opened maximised and was then dragged out of it is where the player put
+//! it. So on a first run, and under X11 and Wayland at a start that enters
+//! no state, a move or a resize begun before the window has stood for
+//! [`SETTLE`] - within about a second and a quarter of its appearing - is
+//! taken with the starting point and not written where it comes to rest on
+//! that screen at that turn; one that comes to rest on another screen, or
+//! at another turn among screens alike, is a carry or a use, and is
+//! written. And where the opening entered a
 //! remembered state before it could read the window, as it does under X11
 //! and Wayland, the first settled reading on the way out of that state
 //! becomes the starting point, unwritten: it is the size the desktop gives
@@ -110,7 +114,8 @@
 //! clear of fullscreen shows the window no longer maximised. Until then
 //! nothing is read of maximised, nor of the ordinary window, at the game's
 //! end as well, where the fullscreen the player left is written alone,
-//! over the screen's own window. A fullscreen comes to rest under the mark
+//! over the screen's own window or, where it has none, the filling
+//! (`super::rest`). A fullscreen comes to rest under the mark
 //! as it would without it, with the maximise not among its states. The
 //! two seconds count from the first reading in which winit no longer says
 //! fullscreen: by the green button that is the end of the system's way
@@ -976,7 +981,8 @@ impl WindowMemory {
                 Some(ordinary) if !guarded => self.rest_ordinary(ordinary),
                 // Under the mark too: the states the game holds never
                 // include the borrowed maximise, so what is pending is the
-                // flag the player left, over the screen's own window.
+                // flag the player left, over the screen's own window or,
+                // where it has none, the filling.
                 _ => {
                     let (on, seen) = (tracker.last_on, tracker.seen);
                     tracker
@@ -1725,6 +1731,49 @@ mod tests {
                 screen: mark(),
             }]
         );
+    }
+
+    /// A first run's move begun before the window has stood for a second
+    /// and a quarter is taken with the starting point where it comes to
+    /// rest on the screen the window opened on, at the turn it opened at,
+    /// and is not written. Where it comes to rest on another screen, alike
+    /// the first or not, it is a use or a carry, and is written.
+    #[test]
+    fn a_first_runs_early_move_is_written_only_off_its_screen() {
+        let alike = HostScreen {
+            origin: IVec2::new(2560, 0),
+            ..one_screen()
+        };
+        let unlike = HostScreen {
+            origin: IVec2::new(2560, 0),
+            pixels: UVec2::new(1920, 1080),
+            scale: 1.0,
+        };
+        let mut written = Vec::new();
+        for (second, off_its_screen) in [(alike, false), (alike, true), (unlike, true)] {
+            let kept = Kept::default();
+            let mut memory = memory(&kept);
+            let listed = |reading: HostWindow| HostWindow {
+                screens: vec![one_screen(), second],
+                ..reading
+            };
+            let first = listed(window_at((760, 270), (1040, 900)));
+            memory.arm(Duration::ZERO, Opened::default(), Some(&first));
+            let mut now = stand(&mut memory, &first, Duration::ZERO, secs(0.25));
+            let to = if off_its_screen { 2900 } else { 1300 };
+            for step in 1..=3 {
+                let x = 760 + (to - 760) * step / 3;
+                let dragging = listed(window_at((x, 270), (1040, 900)));
+                now = stand(&mut memory, &dragging, now, Duration::ZERO);
+            }
+            let dropped = HostWindow {
+                screen: Some(if off_its_screen { second } else { one_screen() }),
+                ..listed(window_at((to, 100), (1040, 900)))
+            };
+            stand(&mut memory, &dropped, now, secs(3.0));
+            written.push(kept.saves.lock().unwrap().len());
+        }
+        assert_eq!(written, [0, 1, 1]);
     }
 
     /// A state is written for the screen it comes to rest on. Carried to
@@ -4087,7 +4136,7 @@ mod tests {
     ///   has none, it gets the system's window with no place.
     /// - Windows, maximised on `M`, the display goes: shown maximised on `L`
     ///   and restored there, or brought to `L` ordinary and maximised again
-    ///   on `M` as it returns. Nothing is written either way.
+    ///   on `M` as it returns. Neither arrangement changes either way.
     /// - `M` unplugged, the system puts the window on `L`, and the player
     ///   presses the fullscreen key: `L`'s own window stays beneath.
     /// - A Mac, zoomed on `M`, the cable pulled and put back, so that the

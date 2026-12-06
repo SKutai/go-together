@@ -160,8 +160,9 @@ fullscreen if it was, and on a Mac and on Windows where it stood. With several
 screens connected the window opens on the one you last chose among them.
 Carrying the window to a screen chooses it over every screen connected then;
 using a screen in any other way chooses it only over the connected screens it
-has never been chosen against, so between two screens you have used together
-without carrying the window from one to the other, the first you used opens.
+has never been chosen against, so between two screens you have used while both
+were connected, without carrying the window from one to the other, the first
+you used then opens.
 If none of the screens connected has been used, the window opens centred on the
 main one at the size you used last, cut down to fit it. On Linux the desktop
 decides where a window goes, so only the size and those two states come back,

@@ -640,7 +640,8 @@ Which arrangement opens, and how, is a rule over numbers alone
   written to the arrangement of the screen it is on, the screen holding most
   of the window. An ordinary window becomes that screen's arrangement; a
   state entered or left writes that screen's two states, over its own
-  ordinary window. What the opening did for itself is not written, so a window
+  ordinary window, or where it has none the window the opening fitted
+  there. What the opening did for itself is not written, so a window
   fitted to its own screen leaves the file as it was but for the order of use,
   and one opened from another screen's arrangement leaves it exactly as it
   was. Nor is what the system does when the list of screens changes: any
