@@ -24,6 +24,10 @@
 //!   under a Linux opening that asked for a state without reading the
 //!   window, whose state has not arrived: that is the desktop's (a tile,
 //!   where a tiling desktop maximises nothing), and the starting point.
+//! - **The window rests at another turn among screens alike**, which share
+//!   one arrangement: a use, in a state or out of one. The turn is written,
+//!   so the window opens on the screen it was left on, and the arrangement
+//!   is otherwise as it was.
 //! - **The next rest is the system's** after a change in the list of
 //!   screens ([`Rests::systems_next`]): it becomes the starting point
 //!   there, and nothing is written. Where that rest is in a state the
@@ -243,6 +247,11 @@ impl Rests {
                     document.use_screen(on, states, connected, false);
                 }
             }
+            // Moved to another turn among screens alike: a use, though the
+            // arrangement comes out as it was.
+            Some(rested) if rested.turn != on.turn => {
+                document.use_screen(on, write, connected, false);
+            }
             // Where the opening did not read the window, the first to settle
             // is the desktop's: the starting point, unwritten.
             Some(_) if known.is_some_and(|known| known != window) && !self.beneath_not_theirs => {
@@ -284,7 +293,13 @@ impl Rests {
                     document.use_screen(on, write, connected, true);
                     self.beneath_not_theirs = false;
                 }
-                _ if states != self.states => document.use_screen(on, write, connected, false),
+                // A state changed, or the window moved in it to another turn
+                // among screens alike.
+                _ if states != self.states
+                    || self.rested.is_some_and(|rested| rested.turn != on.turn) =>
+                {
+                    document.use_screen(on, write, connected, false);
+                }
                 _ => {}
             }
         }

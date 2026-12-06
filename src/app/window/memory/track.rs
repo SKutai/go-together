@@ -116,9 +116,9 @@
 //! fullscreen: by the green button that is the end of the system's way
 //! out, by the game's own key its beginning. Where the fullscreen never
 //! came, they count from the arming, the opening having asked for the
-//! maximise back already. Where the window is still
-//! maximised when they are over, the game asks the system to un-maximise
-//! it, once ([`WindowMemory::take_unmaximise`], carried out by
+//! maximise back already. Where the window is still maximised when they
+//! are over, the game asks the system to un-maximise it, once
+//! ([`WindowMemory::take_unmaximise`], carried out by
 //! [`remember_the_window`]), and writes nothing; a maximise still the
 //! opening's when fullscreen is entered again is judged at the next way
 //! out, whenever that comes. On macOS 26 the maximise was gone at the end
@@ -3575,6 +3575,79 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    /// Between two screens alike side by side, a window moved from one to
+    /// the other at the same size and place from the corner, as
+    /// Win+Shift+Arrow moves it, or maximised on one and then the other, is
+    /// a use of the screen it comes to: the turn is written, so the next
+    /// start opens there. The control is a turn changed by the list alone,
+    /// a screen alike joining on the left, which writes nothing.
+    #[test]
+    fn a_move_between_screens_alike_writes_the_turn() {
+        let right = HostScreen {
+            origin: IVec2::new(2560, 0),
+            ..one_screen()
+        };
+        let on_both = |reading: HostWindow| HostWindow {
+            screens: vec![one_screen(), right],
+            ..reading
+        };
+        for maximised in [false, true] {
+            let kept = Kept::holding(SAVED);
+            let mut memory = memory(&kept);
+            let resting = on_both(window_at((300, 200), (1200, 800)));
+            memory.arm(
+                Duration::ZERO,
+                Opened {
+                    ordinary: Some(saved_ordinary()),
+                    ..default()
+                },
+                Some(&resting),
+            );
+            let mut now = stand(&mut memory, &resting, Duration::ZERO, secs(3.0));
+            let moved = if maximised {
+                let mut here = on_both(window_at((-8, -8), (2560, 1377)));
+                here.maximised = true;
+                now = stand(&mut memory, &here, now, secs(3.0));
+                let mut there = on_both(window_at((2552, -8), (2560, 1377)));
+                there.maximised = true;
+                there
+            } else {
+                on_both(window_at((2860, 200), (1200, 800)))
+            };
+            stand(&mut memory, &moved, now, secs(3.0));
+            let last = kept.documents().pop().expect("a document written");
+            let arranged = arranged(&last, mark()).unwrap();
+            assert_eq!(
+                (arranged.turn, arranged.maximised),
+                (1, maximised),
+                "maximised {maximised}"
+            );
+        }
+
+        let left = HostScreen {
+            origin: IVec2::new(-2560, 0),
+            ..one_screen()
+        };
+        let kept = Kept::holding(SAVED);
+        let mut memory = memory(&kept);
+        let resting = window_at((300, 200), (1200, 800));
+        memory.arm(
+            Duration::ZERO,
+            Opened {
+                ordinary: Some(saved_ordinary()),
+                ..default()
+            },
+            Some(&resting),
+        );
+        let now = stand(&mut memory, &resting, Duration::ZERO, secs(3.0));
+        let joined = HostWindow {
+            screens: vec![one_screen(), left],
+            ..resting.clone()
+        };
+        stand(&mut memory, &joined, now, secs(5.0));
+        assert!(kept.saves.lock().unwrap().is_empty(), "the list's doing");
     }
 
     /// A move still settling when the window is minimised is taken with
