@@ -20,7 +20,7 @@
 //!    fewer are connected now, on the last of them. Two things are tested:
 //!    that the window's title bar can be reached where it would stand, and
 //!    that the window is no larger than its screen, the inside's size
-//!    against the screen's whole size, in the screen's own pixels. Nothing
+//!    against the screen's whole size, rounded as a kept size is. Nothing
 //!    stricter is asked, since that would cut a window the player sized on
 //!    that very screen.
 //! 2. **Fitted.** Where either test fails, or the arrangement has no place,
@@ -216,13 +216,15 @@ pub(crate) fn turn_of(screens: &[HostScreen], index: usize) -> u32 {
 }
 
 /// Whether a window `size` logical pixels inside is no larger than
-/// `screen`'s whole size either way, compared in the screen's own pixels: a
-/// size is kept rounded to a logical pixel, so at a fractional scale a
-/// window exactly as large as its screen is kept a fraction of a pixel
-/// larger than the screen's logical size.
+/// `screen`'s whole size either way, compared as a size is kept: against
+/// the screen's size in logical pixels, rounded to a whole one as a kept
+/// size is. At a fractional scale a window exactly as large as its screen
+/// is kept a fraction of a pixel larger than the screen's logical size,
+/// and rounding keeps the order, so every window no larger than its screen
+/// fits, at any scale.
 fn fits_within(size: UVec2, screen: &HostScreen) -> bool {
-    let pixels = (size.as_dvec2() * screen.scale).round();
-    pixels.cmple(screen.pixels.as_dvec2()).all()
+    let logical = (screen.pixels.as_dvec2() / screen.scale).round();
+    size.as_dvec2().cmple(logical).all()
 }
 
 /// How `saved` opens on a host of `kind` that lists `screens`, of which
@@ -1098,25 +1100,42 @@ mod arranged_tests {
         }
     }
 
-    /// A window as wide as its screen at a fractional scale fits it: 1366
-    /// pixels at 125% are kept as 1093, a fifth of a pixel over the screen's
-    /// 1092.8, and are 1366 again in the screen's own pixels. One pixel
-    /// more does not fit.
+    /// A window as large as its screen fits it at any scale, and one
+    /// logical pixel larger does not. A size is kept rounded to a whole
+    /// logical pixel, so a window as wide as a 2560-pixel screen at 150% is
+    /// kept as 1707 (2560 / 1.5 is 1706.67), which is 2560.5 again at that
+    /// scale; at 125% one as wide as 1366 pixels is kept as 1093, at 175%
+    /// one as wide as 2880 as 1646, and at 225% one as wide as 3840 as
+    /// 1707. Each of these fits, as does a window as tall as its screen.
     #[test]
-    fn a_window_as_wide_as_its_screen_at_a_fractional_scale_fits() {
-        let small = screen((0, 0), (1366, 768), 1.25);
-        for (width, fits) in [(1093, true), (1094, false)] {
-            let arrangements = arranged(
-                ScreenKind::Placed,
-                &[Left {
-                    on: small,
-                    turn: 0,
-                    window: ((width, 500), Some((0, 100))),
-                    states: (false, false),
-                }],
-            );
-            let planned = plan(&arrangements, WINDOWS, &[small], Some(0));
-            assert_eq!(planned.as_saved, fits, "{width}");
+    fn a_window_as_large_as_its_screen_fits_at_any_scale() {
+        for (pixels, scale, (width, height)) in [
+            ((1366, 768), 1.25, (1093, 614)),
+            ((2560, 1600), 1.5, (1707, 1067)),
+            ((2560, 1440), 1.5, (1707, 960)),
+            ((2880, 1800), 1.75, (1646, 1029)),
+            ((3840, 2160), 2.25, (1707, 960)),
+            ((2560, 1440), 1.0, (2560, 1440)),
+            ((3420, 2214), 2.0, (1710, 1107)),
+        ] {
+            let small = screen((0, 0), pixels, scale);
+            for (size, fits) in [
+                ((width, height), true),
+                ((width + 1, height), false),
+                ((width, height + 1), false),
+            ] {
+                let arrangements = arranged(
+                    ScreenKind::Placed,
+                    &[Left {
+                        on: small,
+                        turn: 0,
+                        window: (size, Some((0, 0))),
+                        states: (false, false),
+                    }],
+                );
+                let planned = plan(&arrangements, WINDOWS, &[small], Some(0));
+                assert_eq!(planned.as_saved, fits, "{pixels:?} at {scale}: {size:?}");
+            }
         }
     }
 
