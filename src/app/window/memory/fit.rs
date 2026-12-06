@@ -60,7 +60,13 @@
 //! its size where it was written while the window stood on a screen alike
 //! the primary one; else cut down as in 2, and maximised where a first run
 //! is maximised there as well as in its own states. Where that screen has
-//! none, as 3.
+//! none, as 3. Where none of the screens it chooses among is the primary
+//! one, as where the primary one is left out of the choosing
+//! (`super::restore`), the first of them stands for it and no place is
+//! asked for, so the window goes where the window manager puts it;
+//! borrowing the arrangement used last, it is then maximised as a first
+//! run with no primary screen is, where every one of them is short of
+//! room.
 //!
 //! Under Wayland ([`HostKind::Unplaced`]) the game is told nothing of where
 //! its window is. It asks for the size and the states of the arrangement
@@ -386,13 +392,17 @@ pub(crate) fn plan_reaching(
     // No connected screen is arranged: the primary one, from the
     // arrangement used last, as a first run would open there.
     let size = cut_to(unplaced.size, first);
-    let first_run = match primary_screen {
-        Some(_) => Some(opening_for(logical(first))),
-        None => opening_on(None, &screens.iter().map(logical).collect::<Vec<_>>()),
+    let placing = centred(first, size);
+    // Maximised by the screen the window opens on, where the game puts it
+    // there; where the window manager does, under X11 with none of
+    // `screens` the primary one, as a first run with no primary screen is.
+    let first_run = match placing {
+        Placing::At(_) | Placing::CentredOnPrimary => Some(opening_for(logical(first))),
+        Placing::Left => opening_on(None, &screens.iter().map(logical).collect::<Vec<_>>()),
     };
     OpeningPlan {
         size,
-        placing: centred(first, size),
+        placing,
         first_run_maximised: first_run == Some(Opening::Maximised),
         screen: Some(mark(first)),
         as_saved: false,
