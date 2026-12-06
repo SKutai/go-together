@@ -168,17 +168,19 @@
 //! The document's own bounds hold its size in logical pixels, so one made
 //! by hand near those bounds, opened on a screen of scale 3, passes them
 //! and comes to half as many pixels again as such a device draws. So where
-//! the plan's window is past the device's limit ([`fit::pixels_of`]), the
-//! document is given up as one the game cannot use: a line in the log, and
-//! from there the start is a first run's. The scale counted is the larger
-//! of the screen's the plan opens on and the window's own as it is made,
-//! since the window is drawn at the second until it stands on that screen.
-//! A hand-made document of 8192 by 8192 under Xvfb at a scale of 3 ended
-//! the game at every start before this was here (2026-12-05). A window a
-//! desktop saved gets there only where it is made on a dense screen and
-//! opens on another: the plan cuts a window larger than the screen it
-//! opens on, so a monitor's own window of 7680 pixels across, made on a
-//! laptop's screen at 300%, is given up, and the start is a first run's.
+//! the plan's window is past the device's limit at the scale of the screen
+//! it opens on ([`fit::scale_of`]), the document is given up as one the
+//! game cannot use: a line in the log, and from there the start is a first
+//! run's. A hand-made document of 8192 by 8192 under Xvfb at a scale of 3
+//! ended the game at every start before this was here (2026-12-05). A
+//! window the game wrote gets past the limit only at the scale it is made
+//! at, which it is drawn at until it stands on its screen: the plan cuts a
+//! window larger than the screen it opens on, but a monitor's own window of
+//! 7680 pixels across, made on a laptop's screen at 300%, would be 23,040
+//! until it stood on the monitor. That start alone opens as a first run's,
+//! with a line in the log, and the document is kept, so that what the
+//! player then changes is written into the file as it is, every other
+//! screen's arrangement with it.
 
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -422,22 +424,34 @@ pub(crate) fn open_the_remembered_window(
         };
         let kind = HostKind::of(host.place, reading.place);
         let mut plan = fit::plan(&saved, kind, &reading.screens, reading.primary);
-        // A window of more pixels than the graphics device draws: the
-        // document is no use, and the start is a first run's.
-        let (pixels, limit) = (
-            fit::pixels_of(&plan, reading.scale, &reading.screens),
-            largest_side(device.as_deref()),
-        );
-        if pixels.max_element() > limit {
+        // A window of more pixels than the graphics device draws: on its
+        // own screen, the document is no use; only at the scale the window
+        // is made at, this start alone is a first run's.
+        let limit = largest_side(device.as_deref());
+        let its_screens = fit::scale_of(&plan, &reading.screens).unwrap_or(reading.scale);
+        let past = |scale: f64| {
+            let pixels = fit::pixels_at(&plan, scale);
+            (pixels.max_element() > limit).then_some(pixels)
+        };
+        let given_up = past(its_screens);
+        if let Some(pixels) = given_up.or_else(|| past(its_screens.max(reading.scale))) {
             warn!(
                 "{}",
                 not_used(&format!(
                     "its window would be {} by {} pixels here, and no more than {limit} a side \
-                     can be drawn",
-                    pixels.x, pixels.y
+                     can be drawn{}",
+                    pixels.x,
+                    pixels.y,
+                    if given_up.is_some() {
+                        ""
+                    } else {
+                        " until it stands on its screen; the file is kept"
+                    }
                 ))
             );
-            memory.forget_the_document();
+            if given_up.is_some() {
+                memory.forget_the_document();
+            }
             plan = fit::plan(
                 &Arrangements::default(),
                 kind,
@@ -2394,6 +2408,79 @@ mod tests {
         assert_eq!(as_saved.size(), Vec2::new(8192.0, 4000.0));
         assert_eq!(as_saved.position, WindowPosition::At(IVec2::new(0, 100)));
         assert!(app.world().resource::<WindowMemory>().saved().is_some());
+    }
+
+    /// A document the game wrote can come to more pixels than can be drawn
+    /// only at the scale the window is made at: a monitor's own window of
+    /// 7680 by 4000 at 100%, with the window made on a laptop's screen at
+    /// 300%, would be 23,040 pixels across until it stood on the monitor.
+    /// That start opens as a first run, on the laptop, and the document is
+    /// kept, so the player's first change goes into the file as it is: the
+    /// laptop's arrangement becomes the window they moved, and the
+    /// monitor's stays. A document past what can be drawn on its own
+    /// screen, as above, is given up.
+    #[test]
+    fn a_document_past_what_is_drawn_only_where_the_window_is_made_is_kept() {
+        let document = r#"{"version":1,"screens":[{"kind":"placed","width":5760,"height":3240,"scale":3000,"turn":0,"used":1,"size":[1200,800],"place":[100,100],"maximised":false,"fullscreen":false},{"kind":"placed","width":7680,"height":4320,"scale":1000,"turn":0,"used":2,"size":[7680,4000],"place":[0,100],"maximised":false,"fullscreen":false}]}"#;
+        let kept = Kept::holding(document);
+        let monitor = crate::platform::HostScreen {
+            origin: IVec2::ZERO,
+            pixels: UVec2::new(7680, 4320),
+            scale: 1.0,
+        };
+        let laptop = crate::platform::HostScreen {
+            origin: IVec2::new(7680, 0),
+            pixels: UVec2::new(5760, 3240),
+            scale: 3.0,
+        };
+        system_shows(Some(HostWindow {
+            place: Some(IVec2::new(7780, 100)),
+            pixels: UVec2::new(3600, 2400),
+            scale: 3.0,
+            screen: Some(laptop),
+            screens: vec![monitor, laptop],
+            primary: Some(1),
+            ..window_at((0, 0), (1, 1))
+        }));
+        let mut app = memory_app(host(WINDOWS, StateReturn::BeforeShown), &kept);
+        app.update();
+        assert_eq!(
+            window(&mut app).size(),
+            Vec2::new(1040.0, 900.0),
+            "a first run's"
+        );
+        assert!(app.world().resource::<WindowMemory>().saved().is_some());
+        system_follows(&mut app);
+        app.update();
+        for _ in 0..8 {
+            wait(&mut app, Duration::from_millis(250));
+            app.update();
+        }
+        assert!(armed(&app));
+        assert!(kept.saves.lock().unwrap().is_empty(), "the file is left");
+        system_changes(|shown| {
+            shown.place = shown.place.map(|place| place + IVec2::new(30, 30));
+        });
+        for _ in 0..12 {
+            wait(&mut app, Duration::from_millis(250));
+            app.update();
+        }
+        let written = kept.documents().pop().expect("the player's move");
+        let arranged = |screen: &crate::platform::HostScreen| {
+            written
+                .find(
+                    ScreenKind::Placed,
+                    Some(ScreenMark::of(screen.pixels, screen.scale)),
+                )
+                .and_then(|index| written.screen(index).arrangement)
+        };
+        let monitors = arranged(&monitor).expect("the monitor's arrangement");
+        assert_eq!(
+            (monitors.size, monitors.place),
+            (UVec2::new(7680, 4000), Some(IVec2::new(0, 100)))
+        );
+        let laptops = arranged(&laptop).expect("the laptop's arrangement");
+        assert_eq!(laptops.size, UVec2::new(1040, 900));
     }
 
     /// The system that shows a hidden window itself as its way into

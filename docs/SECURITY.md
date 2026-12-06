@@ -35,10 +35,12 @@ not part of a release build in any case.
   window stays under that limit up to a scale of 63. The opening holds the size
   in pixels to what can be drawn. Once the scale is known and before anything
   is drawn, a remembered window that would be more pixels a side than the
-  graphics device can draw - the device's own largest texture side, or 16384
-  where no device is known - makes the document unusable, with one line in the
-  log, a first run's window, and the file left alone until the player next
-  changes the window. The file holds whole numbers and flags - for each of at
+  graphics device can draw on its screen - the device's own largest texture
+  side, or 16384 where no device is known - makes the document unusable, with
+  one line in the log, a first run's window, and the file left alone until the
+  player next changes the window. One that would be too many only at the scale
+  the window is made at, before it stands on its screen, makes that start a
+  first run's and keeps the document. The file holds whole numbers and flags - for each of at
   most sixteen screens its size and scale and the window kept for it - and no
   name, path or identifier of a monitor.
 - **Browser local data is also untrusted.** Settings and completed Replays use
