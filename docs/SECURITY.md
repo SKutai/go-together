@@ -41,8 +41,9 @@ not part of a release build in any case.
   alone until the player next changes the window. One that would be too many
   only at the scale the window is made at, before it stands on its screen,
   keeps the document: that start is planned again without that screen, and
-  opens on the screen the same rules then give, or as a first run's where that
-  window is too many as well, or where the game is told of no screen to leave
+  then without each screen in turn whose window is too many as well, and
+  opens on the first screen the same rules give whose window is not, or as a
+  first run's where no screen is left or the game is told of none to leave
   out, as under Wayland. A first run's maximise on a screen that has a window
   of its own kept is never written into the file. The file holds whole numbers and flags -
   for each of at most sixteen screens its size and scale and the window kept
