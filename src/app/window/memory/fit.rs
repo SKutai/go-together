@@ -959,6 +959,77 @@ mod tests {
         assert_eq!(pixels_at(&on_the_monitor, 1.0), UVec2::new(7680, 4000));
         assert_eq!(pixels_at(&on_the_monitor, 3.0), UVec2::new(23_040, 12_000));
     }
+
+    /// A reading keeps only the screens within the document's bounds, here
+    /// leaving out one of 0 by 0 pixels listed first, and the primary
+    /// screen stays the same screen in the list that is left: listed after
+    /// the one left out, it is found one place earlier, and left out
+    /// itself, there is none. The window's own screen is none where it was
+    /// left out, and a list of nothing else is no screen listed. Under X11,
+    /// with the primary screen left out, the window is left where the
+    /// platform puts it rather than centred on a primary screen of no size.
+    #[test]
+    fn a_reading_keeps_the_screens_within_the_bounds_and_its_primary_one() {
+        let out = screen((-100, 0), (0, 0), 1.0);
+        let a = screen((0, 0), (2560, 1440), 1.0);
+        let b = screen((2560, 0), (1920, 1080), 1.0);
+        let read = |screen: Option<HostScreen>, screens: Vec<HostScreen>, primary| {
+            let reading = within_bounds(HostWindow {
+                screen,
+                screens,
+                primary,
+                ..super::super::track::testing::window_at((40, 40), (1200, 800))
+            });
+            (reading.screen, reading.screens, reading.primary)
+        };
+        assert_eq!(
+            read(Some(a), vec![out, a, b], Some(2)),
+            (Some(a), vec![a, b], Some(1)),
+            "the primary listed after the one left out"
+        );
+        assert_eq!(
+            read(Some(a), vec![out, a, b], Some(0)),
+            (Some(a), vec![a, b], None),
+            "the primary left out"
+        );
+        assert_eq!(
+            read(Some(out), vec![out, a, b], Some(1)),
+            (None, vec![a, b], Some(0)),
+            "the window's own screen left out"
+        );
+        assert_eq!(
+            read(Some(out), vec![out], Some(0)),
+            (None, Vec::new(), None),
+            "nothing left"
+        );
+
+        let first_run = Arrangements::default();
+        let (_, screens, primary) = read(Some(a), vec![out, a, b], Some(0));
+        let left_out = plan(&first_run, HostKind::Centred, &screens, primary);
+        assert_eq!(left_out.placing, Placing::Left);
+        // The control: the same list with the primary screen kept.
+        let (_, screens, primary) = read(Some(a), vec![out, a, b], Some(1));
+        let kept = plan(&first_run, HostKind::Centred, &screens, primary);
+        assert_eq!(kept.placing, Placing::CentredOnPrimary);
+    }
+
+    /// Leaving a screen out of a list leaves out every screen alike it, and
+    /// the primary screen stays the same screen in the list that is left,
+    /// or is none where it was left out.
+    #[test]
+    fn leaving_a_screen_out_leaves_out_those_alike_it() {
+        let a = screen((0, 0), (2560, 1440), 1.0);
+        let b = screen((2560, 0), (1920, 1080), 1.0);
+        let alike_a = screen((4480, 0), (2560, 1440), 1.0);
+        let screens = [a, b, alike_a];
+        let a_mark = mark(&a);
+        assert_eq!(leaving_out(&screens, Some(1), a_mark), (vec![b], Some(0)));
+        assert_eq!(leaving_out(&screens, Some(2), a_mark), (vec![b], None));
+        assert_eq!(
+            leaving_out(&screens, None, mark(&b)),
+            (vec![a, alike_a], None)
+        );
+    }
 }
 
 #[cfg(test)]
