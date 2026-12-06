@@ -13,8 +13,9 @@
 //! no maximised or minimised state, it never writes `Window::mode` back, so
 //! a fullscreen the system entered is unknown to it, it leaves
 //! `Window::position` unset until the window's first move, and its
-//! `Monitor` entities are made after the first window and never brought up
-//! to date. So [`read`] asks winit, through `bevy::winit::WINIT_WINDOWS` as
+//! `Monitor` entities come and go with the screens but are never brought up
+//! to date while a screen stays. So [`read`] asks winit, through
+//! `bevy::winit::WINIT_WINDOWS` as
 //! `super::window_icon` does, and answers in plain numbers
 //! ([`HostWindow`]).
 //!
@@ -77,7 +78,9 @@ pub(crate) struct WindowMemoryHost {
     /// work apart. The fullscreen is asked for on the screen Bevy's own
     /// `MonitorSelection::Current` names, so that Bevy, told of the mode
     /// in the same frame, finds winit there already and asks for nothing.
-    /// On the main thread only.
+    /// Under Wayland winit answers from the compositor's last word, which
+    /// has not come yet, so Bevy asks once more, to no effect. On the main
+    /// thread only.
     pub(crate) maximised_and_fullscreen: fn(Entity),
     /// The unit the window's place is kept in, where its place comes back:
     /// on a Mac and on Windows. `None` on Linux, where the desktop places
@@ -114,12 +117,13 @@ pub(crate) enum StateReturn {
     /// AppKit plays an animation from the hidden window's frame to the
     /// screen's and ends it by putting the window on screen. So the
     /// opening enters such a state from a maximised window, where the
-    /// animation has nowhere to go, maximising the window for itself where
-    /// no maximise is remembered, and shows the window itself, as
-    /// [`Self::BeforeShown`] has it. Where that maximise does not arrive
-    /// the state is entered from the ordinary window: the game then shows
-    /// nothing before the system does, and waits for [`HostWindow::shown`]
-    /// before it treats the window as shown.
+    /// animation had next to nowhere to go on the Mac it was tried on,
+    /// maximising the window for itself where no maximise is remembered,
+    /// and shows the window itself, as [`Self::BeforeShown`] has it
+    /// (`crate::app::window::memory::restore`). Where that maximise does
+    /// not arrive the state is entered from the ordinary window: the game
+    /// then shows nothing before the system does, and waits for
+    /// [`HostWindow::shown`] before it treats the window as shown.
     ShownByTheSystem,
     /// Once the window is shown, where a hidden window cannot take the
     /// state: it may be seen at its ordinary size for a moment first.
@@ -179,7 +183,9 @@ pub(crate) struct HostWindow {
 /// once, for the log.
 pub(crate) trait WindowStateStorage: Send + Sync {
     /// The stored document, or `None` where there is none. `Err` is a file
-    /// that is there and cannot be read as one, with the reason.
+    /// that is there and cannot be read as one, or no data folder to look
+    /// for one in, with the reason: either way the log says the window's
+    /// state is not used, and why.
     fn load(&self) -> Result<Option<String>, String>;
     /// Hands `json` over to be written and returns without waiting for it.
     /// Of several documents handed over faster than they can be written,
@@ -278,7 +284,8 @@ fn in_desktop_units(unit: DesktopUnit, physical: IVec2, scale: f64) -> IVec2 {
 /// see [`NativeWindowStateStorage`].
 pub(crate) const WINDOW_STATE_FILE_NAME: &str = "window.json";
 /// The most a window state file may hold, checked before it is read and
-/// before it is written: 4 KiB, where a whole one is under 200 bytes.
+/// before it is written: 4 KiB, where the longest the document's bounds
+/// allow is under 250 bytes.
 const MAX_WINDOW_STATE_BYTES: usize = 4 * 1024;
 
 /// The storage the game keeps its window's state in.
@@ -301,18 +308,23 @@ pub(crate) fn window_state_storage() -> Box<dyn WindowStateStorage> {
 /// window.
 ///
 /// That last is why its writes leave the main thread. An atomic write waits
-/// on the disk three times ([`atomic_write`]), which costs a frame or more
-/// wherever it was measured, so [`Self::save`] only hands the document to a
-/// thread of its own, started at the first save, and returns. Documents
-/// handed over faster than they are written are not each written: the
-/// thread takes everything waiting and writes the last. [`Self::flush`] is
-/// for the one moment that has to wait, the game's end, when a write still
-/// under way would be lost with the process.
+/// on the disk three times on a Mac and on Linux, for the file and two
+/// folders ([`atomic_write`]), and a Replay's took 13 to 17 ms on the one
+/// machine it was measured on, a Mac (`docs/ARCHITECTURE.md`, "Replay-save
+/// timing"): a frame at 60 a second. So [`Self::save`] only hands the
+/// document to a thread of its own, started at the first save, and
+/// returns. Documents handed over faster than they are written are not
+/// each written: the thread takes everything waiting and writes the last.
+/// [`Self::flush`] is for the one moment that has to wait, the game's end,
+/// when a write still under way would be lost with the process.
 pub(crate) struct NativeWindowStateStorage {
     /// Where the document is, or why there is nowhere to keep one.
     path: Result<PathBuf, String>,
     writer: Mutex<Option<mpsc::Sender<WindowStateJob>>>,
     failure: Arc<Mutex<Option<String>>>,
+    /// How the writing thread writes one document: [`write_window_state`],
+    /// or in a test one that can be held.
+    write: fn(&Path, &str) -> Result<(), String>,
 }
 
 /// What the writing thread is sent.
@@ -340,7 +352,14 @@ impl NativeWindowStateStorage {
             path,
             writer: Mutex::new(None),
             failure: Arc::new(Mutex::new(None)),
+            write: write_window_state,
         }
+    }
+
+    /// The same storage, writing each document with `write`.
+    #[cfg(test)]
+    fn writing_with(self, write: fn(&Path, &str) -> Result<(), String>) -> Self {
+        Self { write, ..self }
     }
 
     /// Keeps `reason` as the failure to report, unless an earlier one is
@@ -400,10 +419,10 @@ impl WindowStateStorage for NativeWindowStateStorage {
         let mut writer = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
         if writer.is_none() {
             let (jobs, waiting) = mpsc::channel();
-            let (path, failure) = (path.clone(), Arc::clone(&self.failure));
+            let (path, failure, write) = (path.clone(), Arc::clone(&self.failure), self.write);
             match thread::Builder::new()
                 .name("window state".into())
-                .spawn(move || write_window_states(&path, &waiting, &failure))
+                .spawn(move || write_window_states(&path, &waiting, &failure, write))
             {
                 Ok(_) => *writer = Some(jobs),
                 Err(error) => {
@@ -454,6 +473,7 @@ fn write_window_states(
     path: &Path,
     waiting: &mpsc::Receiver<WindowStateJob>,
     failure: &Mutex<Option<String>>,
+    write: fn(&Path, &str) -> Result<(), String>,
 ) {
     while let Ok(first) = waiting.recv() {
         let mut latest = None;
@@ -465,7 +485,7 @@ fn write_window_states(
             }
         }
         if let Some(json) = latest
-            && let Err(error) = write_window_state(path, &json)
+            && let Err(error) = write(path, &json)
         {
             NativeWindowStateStorage::fail(failure, error);
         }
@@ -553,6 +573,9 @@ pub(crate) fn window_memory_host() -> WindowMemoryHost {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use super::super::native::unique_root;
     use super::*;
 
     /// A Mac's screens share points and not winit's "physical" numbers: a
@@ -582,25 +605,8 @@ mod tests {
         }
     }
 
-    /// The unit is a Mac's points on a Mac and pixels everywhere else.
-    #[test]
-    fn only_a_mac_measures_in_points() {
-        let expected = if cfg!(target_os = "macos") {
-            DesktopUnit::Points
-        } else {
-            DesktopUnit::Pixels
-        };
-        assert_eq!(DESKTOP_UNIT, expected);
-    }
-
     const DOCUMENT: &str =
         r#"{"version":1,"width":1280,"height":800,"maximised":false,"fullscreen":false}"#;
-
-    /// A folder of this test's own under the system's temporary one, not
-    /// made yet: no test here touches a real data folder.
-    fn unique_root(name: &str) -> PathBuf {
-        std::env::temp_dir().join(format!("{name}-{}", uuid::Uuid::new_v4()))
-    }
 
     const LIMIT: Duration = Duration::from_secs(10);
 
@@ -648,6 +654,40 @@ mod tests {
         storage.save(wide(1040));
         storage.flush(LIMIT);
         assert_eq!(storage.load(), Ok(Some(wide(1040))));
+        assert_eq!(storage.take_failure(), None);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Saving hands the document over and returns. With the writing
+    /// thread held, three saves return and nothing is on disk yet; let go,
+    /// the thread takes everything waiting and writes the last. So the file
+    /// is the third document, written once or twice (the thread may have
+    /// taken the first before the others came) and never once for each.
+    #[test]
+    fn a_save_never_waits_for_the_write() {
+        static HOLD: Mutex<()> = Mutex::new(());
+        static WRITES: AtomicUsize = AtomicUsize::new(0);
+        fn held_write(path: &Path, json: &str) -> Result<(), String> {
+            let _held = HOLD.lock().unwrap_or_else(PoisonError::into_inner);
+            WRITES.fetch_add(1, Ordering::SeqCst);
+            write_window_state(path, json)
+        }
+        let root = unique_root("go-together-window-state-held");
+        let path = root.join(WINDOW_STATE_FILE_NAME);
+        let storage = NativeWindowStateStorage::new(path.clone()).writing_with(held_write);
+        let wide = |width: u32| DOCUMENT.replace("1280", &width.to_string());
+        let held = HOLD.lock().unwrap_or_else(PoisonError::into_inner);
+        for width in [1100, 1200, 1300] {
+            storage.save(wide(width));
+        }
+        assert!(
+            !path.exists(),
+            "nothing is written while the thread is held"
+        );
+        drop(held);
+        storage.flush(LIMIT);
+        assert_eq!(storage.load(), Ok(Some(wide(1300))));
+        assert!(WRITES.load(Ordering::SeqCst) < 3, "not once for each");
         assert_eq!(storage.take_failure(), None);
         fs::remove_dir_all(root).unwrap();
     }

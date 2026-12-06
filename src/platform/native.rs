@@ -633,6 +633,13 @@ fn replay_file_name(path: &Path) -> &str {
         .unwrap_or("<unknown>")
 }
 
+/// A folder of a test's own under the system's temporary one, not made
+/// yet: no test touches a real data folder.
+#[cfg(test)]
+pub(super) fn unique_root(name: &str) -> PathBuf {
+    env::temp_dir().join(format!("{name}-{}", uuid::Uuid::new_v4()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -643,10 +650,6 @@ mod tests {
     use crate::replay::test_support::{assert_storage_schema, literal_replay_value};
     use crate::replay::{REPLAY_SCHEMA_VERSION, ReplayEvent, ReplayEventKind, ReplayFrame};
     use crate::rules::{Board, Score};
-
-    fn unique_root(name: &str) -> PathBuf {
-        env::temp_dir().join(format!("{name}-{}", uuid::Uuid::new_v4()))
-    }
 
     fn replay() -> Replay {
         let frame = ReplayFrame {

@@ -16,7 +16,8 @@
 //!   first run would open at the saved size cut to fit.
 //! - [`restore`]: the opening itself, in the order each host needs.
 //! - [`track`]: reading the window while the game runs, and writing the
-//!   document when the player has changed something.
+//!   document when the player has changed something; and on a Mac, taking
+//!   back a maximise the opening made for itself where the system left it.
 //!
 //! # What a player can do about it
 //!
@@ -352,5 +353,45 @@ mod tests {
         run_for(&mut app, 12);
         assert_eq!(kept.saved().len(), 1);
         assert!(!app.world().resource::<WindowMemory>().is_armed());
+    }
+
+    /// A write that failed is taken for the log by a frame that reads the
+    /// window, once a run, and by the frame the window's close is asked
+    /// in: the tracker has stopped by then, and no later frame would take
+    /// it.
+    #[test]
+    fn a_failed_write_is_taken_while_the_game_runs_and_as_its_window_closes() {
+        let failed = |kept: &Kept| kept.failure.lock().unwrap().is_some();
+        for as_it_closes in [false, true] {
+            let kept = Kept::default();
+            let host = host(Some(DesktopUnit::Pixels), StateReturn::BeforeShown);
+            system_shows(Some(window_at((760, 270), (1040, 900))));
+            let mut app = memory_app(host, &kept);
+            monitor(&mut app, UVec2::new(2560, 1440));
+            run_for(&mut app, 4);
+            assert!(app.world().resource::<WindowMemory>().is_armed());
+
+            *kept.failure.lock().unwrap() = Some("the folder is read-only".into());
+            // No time has passed, so no reading of the window is due.
+            app.update();
+            assert!(failed(&kept), "nothing asks between readings");
+            if as_it_closes {
+                let entity = {
+                    let world = app.world_mut();
+                    let mut windows = world.query_filtered::<Entity, With<PrimaryWindow>>();
+                    windows.single(world).unwrap()
+                };
+                app.world_mut()
+                    .write_message(WindowCloseRequested { window: entity });
+                app.update();
+                assert!(!failed(&kept), "taken as the window closes");
+            } else {
+                run_for(&mut app, 1);
+                assert!(!failed(&kept), "taken with a reading");
+                *kept.failure.lock().unwrap() = Some("and again".into());
+                run_for(&mut app, 8);
+                assert!(failed(&kept), "one line a run");
+            }
+        }
     }
 }

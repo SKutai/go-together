@@ -175,11 +175,13 @@
 //! that second to pass and is acted on then ([`FullscreenHold`], kept where
 //! [`WindowPlatformConfig::fullscreen_animates`] is set). Presses while one
 //! waits replace it, so the latest wins, each asking for the other of what the
-//! system shows at that press. A Mac whose animation runs past a second could
-//! still lose a switch, and there the green button would still bring the two
-//! back into step. A key pressed during the animation may also never reach the
-//! game: on 2026-11-28 a chord pressed 0.5 s after another did not, though its
-//! release did, which leaves the window where it is, in step.
+//! system shows at that press. The animation ran past that second on most
+//! tries while the screen was being filmed, 1.52 to 1.55 s against 0.53 to
+//! 0.55 s otherwise (2026-12-05), and a press acted on in the rest of it
+//! could still be lost (not tried); the green button would still bring the
+//! two back into step. A key pressed during the animation may also never
+//! reach the game: on 2026-11-28 a chord pressed 0.5 s after another did not,
+//! though its release did, which leaves the window where it is, in step.
 
 use std::time::Duration;
 

@@ -61,10 +61,12 @@
 //! version, an unknown or missing field, a number that is not a whole one
 //! in its field's range, and any of the bounds below, each make the whole
 //! document unusable, and the caller then opens the window as a first run
-//! does. Nothing is repaired but one thing: a width or height under the
-//! window's minimum is raised to it, since a window can really be that
-//! small - fullscreen on a small screen, or under a window manager that
-//! ignores the minimum - and is never asked to be.
+//! does. Nothing is repaired, and two things are read as other than they
+//! were written. A width or height under the window's minimum is raised to
+//! it, since a window can really be that small - fullscreen on a small
+//! screen, or under a window manager that ignores the minimum - and is
+//! never asked to be. And a state's screen with neither flag set is
+//! dropped, as above.
 //!
 //! The bounds: a width and a height of 1 to [`MAX_REMEMBERED_SIDE`] logical
 //! pixels; a place, and a screen's corner, within [`MAX_PLACE`] of the
@@ -278,8 +280,11 @@ impl RememberedWindow {
                 self.size.x, self.size.y
             ));
         }
+        // The range and not the absolute value: the smallest 32-bit number
+        // has none.
+        let within = |along: i32| (-MAX_PLACE..=MAX_PLACE).contains(&along);
         if let Some(place) = self.place
-            && (place.x.abs() > MAX_PLACE || place.y.abs() > MAX_PLACE)
+            && !(within(place.x) && within(place.y))
         {
             return Some(format!(
                 "its place is ({}, {}), more than {MAX_PLACE} from the origin",
@@ -287,7 +292,7 @@ impl RememberedWindow {
             ));
         }
         if let Some(origin) = self.state_screen.map(|screen| screen.origin)
-            && (origin.x.abs() > MAX_PLACE || origin.y.abs() > MAX_PLACE)
+            && !(within(origin.x) && within(origin.y))
         {
             return Some(format!(
                 "its state's screen lies at ({}, {}), more than {MAX_PLACE} from the origin",
@@ -409,6 +414,9 @@ mod tests {
             r#""state_screen":{"width":2560,"height":1440,"scale":249,"x":1710,"y":-333}"#,
             r#""state_screen":{"width":2560,"height":1440,"scale":1000,"x":100001,"y":-333}"#,
             r#""state_screen":{"width":2560,"height":1440,"scale":1000,"x":1710,"y":-100001}"#,
+            r#""state_screen":{"width":2560,"height":1440,"scale":1000,"x":-2147483648,"y":-333}"#,
+            r#""state_screen":{"width":2560,"height":1440,"scale":1000,"x":1710,"y":-2147483648}"#,
+            r#""state_screen":{"width":2560,"height":1440,"scale":1000,"x":2147483647,"y":-333}"#,
             r#""state_screen":{"width":2560,"height":1440,"scale":1000,"x":1710.5,"y":-333}"#,
         ] {
             let document = CARRIED.replace(state, wrong);
@@ -545,6 +553,22 @@ mod tests {
             ),
             ("a place too far right", with(r#""x":215"#, r#""x":100001"#)),
             ("a place too far up", with(r#""y":-153"#, r#""y":-100001"#)),
+            (
+                "a place at the smallest number its field holds, across",
+                with(r#""x":215"#, r#""x":-2147483648"#),
+            ),
+            (
+                "a place at the smallest number its field holds, down",
+                with(r#""y":-153"#, r#""y":-2147483648"#),
+            ),
+            (
+                "a place at the largest number its field holds",
+                with(r#""x":215"#, r#""x":2147483647"#),
+            ),
+            (
+                "a place past the smallest number its field holds",
+                with(r#""x":215"#, r#""x":-2147483649"#),
+            ),
             ("a place with no y", with(r#","y":-153"#, "")),
             ("a place with a z", with(r#""y":-153"#, r#""y":-153,"z":0"#)),
             ("a fractional place", with(r#""x":215"#, r#""x":215.5"#)),
@@ -604,6 +628,8 @@ mod tests {
             with(r#""width":1280"#, r#""width":8192"#),
             with(r#""height":800"#, r#""height":8192"#),
             with(r#""x":215"#, r#""x":100000"#),
+            with(r#""x":215"#, r#""x":-100000"#),
+            with(r#""y":-153"#, r#""y":100000"#),
             with(r#""y":-153"#, r#""y":-100000"#),
             with(r#""height":2214"#, r#""height":65535"#),
             with(r#""width":3420"#, r#""width":1"#),
