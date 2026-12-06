@@ -185,18 +185,23 @@
 //!
 //! **Under X11 the running game sees a change in the list through RandR.**
 //! The screens are read through winit, and winit 0.30.13 reads them again
-//! under X11 on an event of the X server's RandR extension, which Xlib drops
-//! unless a library has told it how to convert one, and otherwise only where
-//! something else drops its list; the game tells it
-//! (`crate::platform::window_memory`), and a screen unplugged or plugged in, a
-//! changed resolution and another screen made primary were then seen while the
-//! game ran (under Xvfb and under sway's Xwayland, 2026-12-06). Where
-//! libXrandr cannot be loaded, the game reads the screens as it starts, until
-//! something else makes winit read them again, as a change of an XSETTINGS
-//! manager's settings does (read in winit's source and not tried); until then
-//! what the window does after such a change is the player's, written to the
-//! arrangement of the screen that was primary at the start and measured
-//! against the screens listed then.
+//! under X11 on an event of the X server's RandR extension, which Xlib
+//! drops unless a library has told it how to convert one, and otherwise
+//! only where something else drops its list; the game tells it
+//! (`crate::platform::window_memory`), and an output turned off and on, a
+//! changed resolution and another screen made primary were then seen while
+//! the game ran (under Xvfb and under sway's Xwayland, 2026-12-06). The
+//! window's own screen, which winit keeps apart from the list, can lag
+//! behind it after a mode change until the window manager next configures
+//! the window (read in winit's source and not tried); the game reads it
+//! only to tell a window as large as its screen from an ordinary one. Where
+//! libXrandr cannot be loaded, the game reads the screens as it starts,
+//! until something else makes winit read them again, as a change of the
+//! settings of an XSETTINGS manager already running as the game starts does
+//! (read in winit's source and not tried); until then what the window does
+//! after such a change is the player's, written to the arrangement of the
+//! screen that was primary at the start and measured against the screens
+//! listed then.
 //!
 //! How long the system is given is therefore one rest. A move it makes
 //! within [`SETTLE`] of the change is its own, and one made later than that
@@ -2344,16 +2349,18 @@ mod tests {
     /// at (300, 200), with a second screen beside it. Carried to the second
     /// in it, as Windows does with Win+Shift+Arrow, the window is in a
     /// maximise held, and that screen's arrangement is written maximised,
-    /// as at any carry in a state. A screen alike its own joining or leaving
-    /// on the left changes only the window's turn among them, and alike
-    /// screens share one arrangement, so the maximise is still the
-    /// opening's own: the fullscreen key then writes the fullscreen alone.
-    /// Asked for and not yet seen when the window's own screen leaves, the
-    /// maximise is given up, as any state
-    /// the opening waits for is then: one that arrives after that is the
-    /// player's, and written. The control is the same maximise arriving
-    /// late with no screen leaving, which is the opening's own and written
-    /// nowhere.
+    /// as at any carry in a state. Alike screens share one arrangement, so
+    /// carried to a screen alike its own the maximise is still the
+    /// opening's own: the turn alone is written, the arrangement's own
+    /// states as saved, whether that is maximised or not. It is still the
+    /// opening's own where a screen alike its own joins or leaves on the
+    /// left, which changes only the window's turn among them: nothing is
+    /// written at the change, and the fullscreen key writes the fullscreen
+    /// alone. Asked for and not yet seen when the window's own screen
+    /// leaves, the maximise is given up, as any state the opening waits for
+    /// is then: one that arrives after that is the player's, and written.
+    /// The control is the same maximise arriving late with no screen
+    /// leaving, which is the opening's own and written nowhere.
     #[test]
     fn the_openings_own_maximise_stands_on_its_own_screen_alone() {
         let l = one_screen();
@@ -2409,6 +2416,37 @@ mod tests {
         let saved = kept.saved();
         assert_eq!(saved.len(), 1);
         assert_eq!((saved[0].screen, saved[0].maximised), (m_mark, true));
+
+        // Carried in it to a screen alike on the right: the turn alone, with
+        // the arrangement's own states as saved, maximised or not.
+        let alike_on_the_right = HostScreen {
+            origin: IVec2::new(2560, 0),
+            ..l
+        };
+        let both = [l, alike_on_the_right];
+        for saved_maximised in [false, true] {
+            let document = SAVED.replace(
+                r#""maximised":false"#,
+                &format!(r#""maximised":{saved_maximised}"#),
+            );
+            let kept = Kept::holding(&document);
+            let reading = maximised(on(l, &both, (0, 25), (2560, 1375)));
+            let (mut memory, now) = start(&kept, Asked::Entered, &reading);
+            let carried = maximised(on(alike_on_the_right, &both, (2560, 25), (2560, 1375)));
+            stand(&mut memory, &carried, now, secs(5.0));
+            let written = kept.documents();
+            assert_eq!(written.len(), 1, "saved maximised {saved_maximised}");
+            let shared = arranged(&written[0], mark()).expect("the screen's own");
+            assert_eq!(
+                (shared.size, shared.place, shared.turn),
+                (UVec2::new(1200, 800), Some(IVec2::new(300, 200)), 1)
+            );
+            assert_eq!(
+                (shared.maximised, shared.fullscreen),
+                (saved_maximised, false),
+                "saved maximised {saved_maximised}: its own states"
+            );
+        }
 
         // Awaited as its screen leaves, and the player's after that.
         let kept = Kept::holding(SAVED);
@@ -2486,41 +2524,56 @@ mod tests {
     /// be where it is going. Here the window opens in it on a screen whose
     /// own window is 1200x800 at (300, 200), is dragged out to 1100x700 at
     /// (700, 400), and the game quits half a second later: nothing is
-    /// written. The control quits three seconds after the drag, and the
-    /// window dragged out is written as that screen's own.
+    /// written. The control is the same quit half a second after the
+    /// screen's own window, opened ordinary, is moved and resized there,
+    /// which changes no flag: the quit writes the window as that screen's
+    /// own.
     #[test]
     fn a_quit_just_after_leaving_the_openings_own_maximise_writes_nothing() {
         let l = one_screen();
+        let on_l = |place: (i32, i32), size: (u32, u32)| HostWindow {
+            screen: Some(l),
+            screens: vec![l],
+            ..window_at(place, size)
+        };
         let maximised_on_l = HostWindow {
             maximised: true,
-            screen: Some(l),
-            screens: vec![l],
-            ..window_at((0, 25), (2560, 1375))
+            ..on_l((0, 25), (2560, 1375))
         };
-        let dragged_out = HostWindow {
-            screen: Some(l),
-            screens: vec![l],
-            ..window_at((700, 400), (1100, 700))
+        let ordinary_on_l = on_l((300, 200), (1200, 800));
+        let dragged_out = on_l((700, 400), (1100, 700));
+        let in_its_own = Opened {
+            ordinary: Some(saved_ordinary()),
+            maximised: Asked::Entered,
+            maximise_its_own: true,
+            ..default()
         };
-        for (after, written) in [(secs(0.5), false), (secs(3.0), true)] {
+        let ordinary = Opened {
+            ordinary: Some(saved_ordinary()),
+            ..default()
+        };
+        for (name, opened, from, written) in [
+            (
+                "out of the opening's own maximise",
+                in_its_own,
+                &maximised_on_l,
+                false,
+            ),
+            ("the control", ordinary, &ordinary_on_l, true),
+        ] {
             let kept = Kept::holding(SAVED);
             let mut memory = memory(&kept);
-            memory.arm(
-                Duration::ZERO,
-                Opened {
-                    ordinary: Some(saved_ordinary()),
-                    maximised: Asked::Entered,
-                    maximise_its_own: true,
-                    ..default()
-                },
-                Some(&maximised_on_l),
+            memory.arm(Duration::ZERO, opened, Some(from));
+            let now = stand(&mut memory, from, Duration::ZERO, secs(5.0));
+            assert!(kept.saves.lock().unwrap().is_empty(), "{name}: the start");
+            let now = stand(&mut memory, &dragged_out, now, secs(0.5));
+            assert!(
+                kept.saves.lock().unwrap().is_empty(),
+                "{name}: before the quit"
             );
-            let now = stand(&mut memory, &maximised_on_l, Duration::ZERO, secs(5.0));
-            assert!(kept.saves.lock().unwrap().is_empty(), "the start");
-            let now = stand(&mut memory, &dragged_out, now, after);
             memory.close(Some(now), Some(&dragged_out));
             let last = kept.documents().pop();
-            assert_eq!(last.is_some(), written, "a quit {after:?} after");
+            assert_eq!(last.is_some(), written, "{name}: the quit");
             if let Some(last) = last {
                 let own = arranged(&last, mark()).expect("the screen's own");
                 assert_eq!(
@@ -4323,8 +4376,11 @@ mod tests {
     /// the other at the same size and place from the corner, as
     /// Win+Shift+Arrow moves it, or maximised on one and then the other, is
     /// a use of the screen it comes to: the turn is written, so the next
-    /// start opens there. The control is a turn changed by the list alone,
-    /// a screen alike joining on the left, which writes nothing.
+    /// start opens there. So is a maximise the system carried the window to
+    /// one of them in, from a screen that left, carried on to the other:
+    /// the turn is written with the maximise held, though the screen's own
+    /// window was saved ordinary. The control is a turn changed by the list
+    /// alone, a screen alike joining on the left, which writes nothing.
     #[test]
     fn a_move_between_screens_alike_writes_the_turn() {
         let right = HostScreen {
@@ -4365,6 +4421,57 @@ mod tests {
                 (arranged.turn, arranged.maximised),
                 (1, maximised),
                 "maximised {maximised}"
+            );
+        }
+
+        // Maximised by the player on a television that then leaves, and
+        // carried maximised to the first screen by the system, which is
+        // written nowhere: carried on to the second, the turn is written
+        // with the maximise held, over the screen's own window saved
+        // ordinary.
+        {
+            let television = HostScreen {
+                origin: IVec2::new(5120, 0),
+                ..television()
+            };
+            let kept = Kept::holding(SAVED);
+            let mut memory = memory(&kept);
+            let resting = HostWindow {
+                screens: vec![one_screen(), right, television],
+                ..window_at((300, 200), (1200, 800))
+            };
+            memory.arm(
+                Duration::ZERO,
+                Opened {
+                    ordinary: Some(saved_ordinary()),
+                    ..default()
+                },
+                Some(&resting),
+            );
+            let now = stand(&mut memory, &resting, Duration::ZERO, secs(3.0));
+            let maximised_on =
+                |screen: HostScreen, place: (i32, i32), size: (u32, u32)| HostWindow {
+                    maximised: true,
+                    screen: Some(screen),
+                    ..on_both(window_at(place, size))
+                };
+            let on_the_television = HostWindow {
+                screens: resting.screens.clone(),
+                ..maximised_on(television, (5112, -8), (3840, 2097))
+            };
+            let now = stand(&mut memory, &on_the_television, now, secs(3.0));
+            assert_eq!(kept.saves.lock().unwrap().len(), 1, "the player's maximise");
+            let carried = maximised_on(one_screen(), (-8, -8), (2560, 1377));
+            let now = stand(&mut memory, &carried, now, secs(3.0));
+            assert_eq!(kept.saves.lock().unwrap().len(), 1, "the system's carry");
+            let there = maximised_on(right, (2552, -8), (2560, 1377));
+            stand(&mut memory, &there, now, secs(3.0));
+            let last = kept.documents().pop().expect("a document written");
+            let shared = arranged(&last, mark()).unwrap();
+            assert_eq!(
+                (shared.turn, shared.maximised, shared.size),
+                (1, true, UVec2::new(1200, 800)),
+                "the system's maximise carried on"
             );
         }
 

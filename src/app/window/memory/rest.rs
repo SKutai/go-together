@@ -35,7 +35,9 @@
 //!   window resting there becomes the arrangement as at any rest of the
 //!   player's, so moved at the same size and place only the turn changes;
 //!   in a state, the turn and the two states are written, and the
-//!   arrangement is otherwise as it was.
+//!   arrangement is otherwise as it was. In the opening's own maximise,
+//!   which is no state the game holds, the turn alone is written, and the
+//!   arrangement keeps its own states.
 //! - **The next rest is the system's** after a change in the list of
 //!   screens ([`Rests::systems_next`]): it becomes the starting point
 //!   there, and nothing is written. Where that rest is in a state the
@@ -337,6 +339,19 @@ impl Rests {
                 _ if states != self.states
                     || self.rested.is_some_and(|rested| rested.turn != on.turn) =>
                 {
+                    // Moved in the opening's own maximise, the one rest given
+                    // no state: no state the game holds changed, so the turn
+                    // alone is written, the arrangement's own states kept.
+                    let own = document
+                        .find(on.kind, on.mark)
+                        .and_then(|index| document.screen(index).arrangement)
+                        .filter(|_| !states.any() && states == self.states);
+                    let write = own.map_or(write, |own| Write::States {
+                        maximised: own.maximised,
+                        fullscreen: own.fullscreen,
+                        filling: self.filling(on),
+                        over_filling: self.asked.is_some(),
+                    });
                     document.use_screen(on, write, connected, false);
                 }
                 _ => {}

@@ -123,17 +123,20 @@
 //!   is written to the monitor's arrangement, in place of the one it had.
 //!   Asking for the centre of another screen could be tried and has not
 //!   been.
-//! - Under X11 the running game sees the screens change as they change because
-//!   it has Xlib convert the X server's RandR events, which winit 0.30.13 asks
-//!   for and Xlib would otherwise drop (`platform::window_memory`; seen under
-//!   Xvfb and under sway's Xwayland, 2026-12-06). Where libXrandr cannot be
-//!   loaded, the log says so and the game reads the screens as it starts: a
-//!   screen unplugged or plugged in, a changed resolution and another screen
-//!   made primary are seen at the next start, or when something else makes
-//!   winit read the list again, as a change of an XSETTINGS manager's settings
+//! - Under X11 the running game sees the screens change as they change
+//!   because it has Xlib convert the X server's RandR events, which winit
+//!   0.30.13 asks for and Xlib would otherwise drop
+//!   (`platform::window_memory`): an output turned off and on, a changed
+//!   resolution and another screen made primary were seen while the game
+//!   ran, under Xvfb and under sway's Xwayland, 2026-12-06. Where libXrandr
+//!   cannot be loaded, the log says so and the game reads the screens as it
+//!   starts: a screen unplugged or plugged in, a changed resolution and
+//!   another screen made primary are seen at the next start, or when
+//!   something else makes winit read the list again, as a change of the
+//!   settings of an XSETTINGS manager already running as the game starts
 //!   does (read in winit's source and not tried), and until then what the
-//!   window does after such a change is taken as the player's and written to
-//!   the arrangement of the screen that was primary at the start.
+//!   window does after such a change is taken as the player's and written
+//!   to the arrangement of the screen that was primary at the start.
 //! - On Linux the game cannot tell whether a screen leaving the list was
 //!   the window's own, so it takes any that leaves to be, and under X11 a
 //!   change of the primary screen too; a screen joining counts only where
@@ -151,7 +154,8 @@
 //!   monitor connected, and mirroring; a Mac with "Displays have separate
 //!   Spaces" off; how a Mac carries a zoomed or fullscreen window between
 //!   screens, and what it un-zooms to after a zoom it entered again on a
-//!   screen that came back; X11 with two outputs.
+//!   screen that came back; X11 with two outputs; an X11 desktop that runs
+//!   an XSETTINGS manager.
 //!
 //! # A first run stays a first run
 //!

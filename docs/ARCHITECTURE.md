@@ -750,6 +750,9 @@ Not seen:
   rests on its tests alone.
 - F11 itself under Wayland. The tool that sends keys there brings a keymap of
   its own and the game reads physical keys, so the key never arrived as F11.
+- An X11 desktop that runs an XSETTINGS manager, and whether it changes its
+  settings as its screens change, which would make winit read the list of
+  screens again.
 - GNOME's and KDE's own desktops, and weston.
 
 **A Mac's fullscreen.** The fullscreen the green button and
@@ -791,14 +794,15 @@ Eight limits are known, each given with how it is known:
   them, and otherwise only where something else drops its list. The game
   tells it, with the crate's one `unsafe` call
   ([Unsafe code](SECURITY.md#unsafe-code)), and then a change in the list -
-  a screen unplugged or plugged in, a changed resolution, another screen
-  made primary - was seen while the game ran (under Xvfb and under sway's
+  an output turned off and on, a changed resolution, another screen made
+  primary - was seen while the game ran (under Xvfb and under sway's
   Xwayland, 2026-12-06). Where libXrandr cannot be loaded, the log says so
   and the change is seen at the next start, or when something else makes
-  winit read the list again, as a change of an XSETTINGS manager's settings
-  does (read in winit's source and not tried): until then, what the window
-  does after it is taken as the player's and written to the arrangement of
-  the screen that was primary at the start.
+  winit read the list again, as a change of the settings of an XSETTINGS
+  manager already running as the game starts does (read in winit's source
+  and not tried): until then, what the window does after it is taken as the
+  player's and written to the arrangement of the screen that was primary at
+  the start.
 - A window manager may place the window as it likes whatever the game asks:
   xfwm4 put it in the top-left corner, on a first run too (seen).
 - The size a desktop gives the window as it opens is not the player's and is
