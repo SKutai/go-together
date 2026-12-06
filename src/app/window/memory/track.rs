@@ -150,12 +150,12 @@
 //! that rest is the player's, but for one thing. Where the change put the
 //! window in its state where it rests - the window's own screen left, and
 //! the system carried it in its state to another, or a screen joined and
-//! the window was first read on it within [`SETTLE`] of its joining, or at
-//! another turn among screens alike, as when the system enters a state
-//! again on a screen that came back - the ordinary window the player
-//! first comes to on leaving that state is the system's too, since it is
-//! the window the system put beneath the state; a second change in the
-//! list before that rest leaves it so. The game
+//! the window was first read on it within [`SETTLE`] of its joining, at
+//! another turn among screens alike or on one whose corner moved, as when
+//! the system enters a state again on a screen that came back - the
+//! ordinary window the player first comes to on leaving that state is the
+//! system's too, since it is the window the system put beneath the state;
+//! a second change in the list before that rest leaves it so. The game
 //! never brings an arrangement back while it runs, so a screen unplugged
 //! while the game is open takes the window to another unwritten, and the
 //! arrangement of the screen that went is there when it comes back at the
@@ -382,6 +382,11 @@ struct Tracker {
     /// window it showed, if it was of one: what the game's end goes by
     /// where it has no frame to read in.
     last_on: Option<ScreenUsed>,
+    /// The corner of the listed screen the last reading showed the window
+    /// on, where the host keeps a place: a screen alike another can be told
+    /// from it by its corner alone. `None` at the arming and while the
+    /// window is minimised.
+    last_corner: Option<IVec2>,
     last_ordinary: Option<Ordinary>,
     /// A maximise the opening borrowed, until it is seen gone.
     borrowed: Borrowed,
@@ -641,6 +646,7 @@ impl WindowMemory {
             screens: reading.map(|reading| (reading.screens.clone(), reading.primary)),
             joined: Vec::new(),
             last_on: on,
+            last_corner: None,
             last_ordinary: None,
             borrowed: if opened.borrowed_maximise {
                 Borrowed::Held
@@ -697,6 +703,7 @@ impl WindowMemory {
             tracker.standing = None;
             tracker.last_ordinary = None;
             tracker.last_on = tracker.rests.rested();
+            tracker.last_corner = None;
             let guarded = tracker.guarded(now);
             if let Some((ordinary, _)) = tracker.settling.take()
                 && !guarded
@@ -706,19 +713,28 @@ impl WindowMemory {
             return;
         }
         self.take_the_flags(now, reading);
-        let on = self.on(reading).map(|(on, _)| on);
+        let (on, corner) = match self.on(reading) {
+            Some((on, screen)) => (Some(on), screen.map(|screen| screen.origin)),
+            None => (None, None),
+        };
         let ordinary = self.ordinary_in(reading);
         let connected = self.connected();
         let Some(tracker) = self.tracker.as_mut() else {
             return;
         };
         let before = std::mem::replace(&mut tracker.last_on, on);
+        let corner_before = std::mem::replace(&mut tracker.last_corner, corner);
         // A screen alike the window's own is found by its size and scale
         // alone: the system put the window on a joined screen only where
-        // the reading moved, onto another screen or to another turn among
-        // screens alike.
-        let moved =
-            before.map(|before| (before.mark, before.turn)) != on.map(|on| (on.mark, on.turn));
+        // the reading moved, onto another screen, to another turn among
+        // screens alike, or onto a screen whose corner is not the last
+        // one's. The last also counts a join that lays the window's own
+        // screen out again, which the game cannot tell apart.
+        let moved = before.map(|before| (before.mark, before.turn))
+            != on.map(|on| (on.mark, on.turn))
+            || corner_before
+                .zip(corner)
+                .is_some_and(|(before, now)| before != now);
         let on_a_joined_screen = moved
             && tracker.joined.iter().any(|&(joined, at)| {
                 now.saturating_sub(at) <= SETTLE && on.is_some_and(|on| on.mark == Some(joined))
@@ -3593,6 +3609,147 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    /// Two screens alike, a monitor and a laptop's panel. The window is
+    /// zoomed on the monitor; the monitor is unplugged and the system
+    /// un-zooms the window on the panel; the monitor is plugged back in and
+    /// the system zooms the window on it again. The window the player first
+    /// comes to on un-zooming it is the system's, so the arrangement keeps
+    /// its own ordinary window and only the flag is written. With the
+    /// monitor to the left, the window stands first among the two screens
+    /// alike both before the monitor comes back (on the panel) and after
+    /// (on the monitor): only the screen's corner tells the two apart. With
+    /// the monitor to the right its turn changes as well.
+    #[test]
+    fn an_alike_screen_coming_back_on_either_side_takes_the_window_beneath() {
+        let panel = one_screen();
+        for monitor_left in [false, true] {
+            let monitor = HostScreen {
+                origin: IVec2::new(if monitor_left { -2560 } else { 2560 }, 0),
+                ..one_screen()
+            };
+            let turn = u32::from(!monitor_left);
+            let held = format!(
+                r#"{{"version":1,"screens":[{{"kind":"placed","width":2560,"height":1440,"scale":1000,"turn":{turn},"used":1,"size":[1800,1000],"place":[60,40],"maximised":true,"fullscreen":false}}]}}"#
+            );
+            let kept = Kept::holding(&held);
+            let (mut memory, _) = WindowMemory::load(
+                host(Some(DesktopUnit::Points), StateReturn::BeforeShown),
+                Box::new(kept.clone()),
+            );
+            let reading = |on: HostScreen,
+                           screens: &[HostScreen],
+                           window: ((u32, u32), (i32, i32)),
+                           maximised: bool| {
+                let ((width, height), (x, y)) = window;
+                HostWindow {
+                    place: Some(on.origin + IVec2::new(x, y)),
+                    pixels: UVec2::new(width, height),
+                    maximised,
+                    screen: Some(on),
+                    screens: screens.to_vec(),
+                    ..window_at((0, 0), (1, 1))
+                }
+            };
+            let both = [panel, monitor];
+            let zoomed = reading(monitor, &both, ((2560, 1415), (0, 25)), true);
+            memory.arm(
+                Duration::ZERO,
+                Opened {
+                    ordinary: Some(Ordinary {
+                        window: rest::Window {
+                            size: UVec2::new(1800, 1000),
+                            place: Some(IVec2::new(60, 40)),
+                        },
+                        on: Some(ScreenUsed {
+                            kind: ScreenKind::Placed,
+                            mark: mark(),
+                            turn,
+                            on_its_screen: true,
+                        }),
+                    }),
+                    maximised: Asked::Entered,
+                    ..default()
+                },
+                Some(&zoomed),
+            );
+            let mut now = stand(&mut memory, &zoomed, Duration::ZERO, secs(3.0));
+            assert!(
+                kept.saved().is_empty(),
+                "monitor left {monitor_left}: the start"
+            );
+            let on_the_panel = reading(panel, &[panel], ((1710, 1000), (0, 60)), false);
+            now = stand(&mut memory, &on_the_panel, now, secs(3.0));
+            now = stand(&mut memory, &zoomed, now, secs(3.0));
+            assert!(
+                kept.saved().is_empty(),
+                "monitor left {monitor_left}: the system's"
+            );
+            let unzoomed = reading(monitor, &both, ((1700, 1000), (100, 40)), false);
+            stand(&mut memory, &unzoomed, now, secs(3.0));
+            let last = kept.documents().pop().expect("the flag written");
+            let shared = arranged(&last, mark()).unwrap();
+            assert_eq!(
+                (shared.size, shared.place, shared.maximised),
+                (UVec2::new(1800, 1000), Some(IVec2::new(60, 40)), false),
+                "monitor left {monitor_left}"
+            );
+        }
+    }
+
+    /// A join that lays the window's own screen out again. The window sits
+    /// maximised on the only screen, and a monitor alike it joins and
+    /// becomes primary, taking the desktop's corner, so that the window's
+    /// screen now lies to its left. The window never left its screen, but
+    /// its screen's corner moved as a screen alike joined, and that is all
+    /// the game can see of the system carrying a window to a screen that
+    /// came back: it is taken as the system's. So the window the player
+    /// first comes to on leaving the maximise is not written, and the
+    /// arrangement keeps its own ordinary window. That loses the player's
+    /// window, which is the lesser fault: taken as the player's, the
+    /// system's window would be written wherever such a screen did come
+    /// back.
+    #[test]
+    fn a_join_that_lays_the_windows_own_screen_out_again_is_the_systems() {
+        let kept = Kept::holding(SAVED);
+        let mut memory = memory(&kept);
+        let resting = window_at((300, 200), (1200, 800));
+        memory.arm(
+            Duration::ZERO,
+            Opened {
+                ordinary: Some(saved_ordinary()),
+                ..default()
+            },
+            Some(&resting),
+        );
+        let now = stand(&mut memory, &resting, Duration::ZERO, secs(3.0));
+        let mut maximised = window_at((-8, -8), (2560, 1377));
+        maximised.maximised = true;
+        let now = stand(&mut memory, &maximised, now, secs(3.0));
+        assert_eq!(kept.saved().len(), 1, "the player's maximise");
+        let monitor = one_screen();
+        let laid_out_again = HostScreen {
+            origin: IVec2::new(-2560, 0),
+            ..one_screen()
+        };
+        let on_its_screen = |reading: HostWindow| HostWindow {
+            screen: Some(laid_out_again),
+            screens: vec![monitor, laid_out_again],
+            ..reading
+        };
+        let mut carried_along = on_its_screen(window_at((-2568, -8), (2560, 1377)));
+        carried_along.maximised = true;
+        let now = stand(&mut memory, &carried_along, now, secs(10.0));
+        assert_eq!(kept.saved().len(), 1, "the join wrote nothing");
+        let dropped = on_its_screen(window_at((-2060, 300), (1100, 700)));
+        stand(&mut memory, &dropped, now, secs(3.0));
+        let last = kept.documents().pop().unwrap();
+        let first = arranged(&last, mark()).unwrap();
+        assert_eq!(
+            (first.size, first.place, first.maximised, first.turn),
+            (UVec2::new(1200, 800), Some(IVec2::new(300, 200)), false, 0)
+        );
     }
 
     /// Between two screens alike side by side, a window moved from one to

@@ -82,7 +82,12 @@
 //!   panel and a monitor alike, docked and undocked bring back the same
 //!   window, and after an undocked use the docked start is on the first of
 //!   the two from the left. Of three or more alike, with one to the left of
-//!   the window's own away, the game opens on the next one to the right.
+//!   the window's own away, the game opens on the next one to the right. A
+//!   screen alike the window's own that joins and lays the window's screen
+//!   out again, as a monitor made primary on Windows does in taking the
+//!   desktop's corner, looks like the system carrying the window to a
+//!   screen that came back: the ordinary window the player first comes to
+//!   on leaving the maximise or fullscreen it rested in is not written.
 //! - A screen the game has an arrangement for that the system lists and
 //!   that shows nothing - a monitor switched off that stays listed, a
 //!   television on another input - takes the start where it is the one
