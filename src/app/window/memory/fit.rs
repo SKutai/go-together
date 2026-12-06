@@ -49,6 +49,8 @@
 //! window across two screens, one above the other, has its title bar on the
 //! upper one. A title bar whose top lies in the lowest 80 of the upper
 //! screen, and more than 8 above the lower one, is reached on neither.
+//! Every screen listed counts, those left out of the choosing too
+//! ([`plan_reaching`]), since they are still on the desk.
 //!
 //! Under X11 ([`HostKind::Centred`]) the game can read where its window is
 //! but keeps no place. It asks for the centre of the primary screen, as a
@@ -284,6 +286,20 @@ pub(crate) fn plan(
     screens: &[HostScreen],
     primary: Option<usize>,
 ) -> OpeningPlan {
+    plan_reaching(saved, kind, screens, primary, screens)
+}
+
+/// As [`plan`], choosing among `screens` alone, with the title bar counted
+/// as reached on any of `listed`: every screen listed now, of which
+/// `screens` may leave some out. A screen left out of the choosing is still
+/// on the desk, and a window's title bar may stand on it.
+pub(crate) fn plan_reaching(
+    saved: &Arrangements,
+    kind: HostKind,
+    screens: &[HostScreen],
+    primary: Option<usize>,
+    listed: &[HostScreen],
+) -> OpeningPlan {
     let last = saved.last_arrangement();
     let unplaced = OpeningPlan {
         size: last.map_or(UVec2::new(WINDOW_WIDTH, WINDOW_HEIGHT), |last| last.size),
@@ -332,7 +348,7 @@ pub(crate) fn plan(
         };
         if let (Some(unit), Some(place)) = (unit, own.place) {
             let frame = frame_of(unit, target.origin + place, own.size, target.scale);
-            if title_bar_reached(unit, frame, screens) && fits_within(own.size, target) {
+            if title_bar_reached(unit, frame, listed) && fits_within(own.size, target) {
                 return OpeningPlan {
                     size: own.size,
                     placing: Placing::At(frame.origin),

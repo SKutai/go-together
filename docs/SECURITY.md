@@ -40,14 +40,17 @@ not part of a release build in any case.
   unusable, with one line in the log, a first run's window, and the file left
   alone until the player next changes the window. One that would be too many
   only at the scale the window is made at, before it stands on its screen,
-  keeps the document: that start is planned again without that screen, and
-  then without each screen in turn whose window is too many as well, and
-  opens on the first screen the same rules give whose window is not, or as a
-  first run's where no screen is left or the game is told of none to leave
-  out, as under Wayland. A first run's maximise on a screen that has a window
-  of its own kept is never written into the file. The file holds whole numbers and flags -
-  for each of at most sixteen screens its size and scale and the window kept
-  for it - and no name, path or identifier of a monitor.
+  keeps the document: that start is planned again with that screen left out
+  of the choosing, and then each screen in turn whose window is too many as
+  well, and opens on the first screen the same rules give whose window is
+  not, or as a first run's where no screen is left to choose or where the
+  plan chose none, as under Wayland, where the game cannot tell its window's
+  screen. A screen left out of the choosing is still on the desk, and still
+  counts where the window's title bar is to be reached. A first run's
+  maximise on a screen that has a window of its own kept is never written
+  into the file. The file holds whole numbers and flags - for each of at
+  most sixteen screens its size and scale and the window kept for it - and
+  no name, path or identifier of a monitor.
 - **Browser local data is also untrusted.** Settings and completed Replays use
   same-origin browser storage. Any script running on that origin can read or
   change those values, so they must not contain secrets and must be validated on

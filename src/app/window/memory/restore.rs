@@ -182,27 +182,32 @@
 //! at the scale it is made at, where that is the larger ([`fit::scale_of`]
 //! gives the other). Past the limit only there, the document is kept, and
 //! the start is planned again with that screen, and any alike it, left out
-//! of the screens listed, so that the screen the same rules then give
-//! opens as they have it: at a desk where the monitor is chosen over the
-//! laptop, the laptop's own arrangement, at every start. Where the window
-//! planned again is past the limit as well, its screen is left out in
-//! turn, and so on until a plan is not, which is no more plans than there
-//! are screens. Only where no screen is left, or the plan chose none to
-//! leave out, as under Wayland, where the largest scale listed stands for
-//! the window's own, does the start open as a first run's, the document
-//! still kept. Either way a line in the log says so, and what the player
-//! then changes is written into the file as it is, every other screen's
-//! arrangement with it.
+//! of the choosing, so that the screen the same rules then give opens as
+//! they have it: at a desk where the monitor is chosen over the laptop, the
+//! laptop's own arrangement, at every start. It is left out of the
+//! choosing alone: it is still on the desk, so the test that the window's
+//! title bar can be reached still reads it ([`fit::plan_reaching`]), and a
+//! laptop's window whose title bar stands on the monitor above opens as it
+//! was. Where the window planned again is past the limit as well, its
+//! screen is left out of the choosing in turn, and so on until a plan is
+//! not, which is no more plans than there are screens. Only where no screen
+//! is left to choose, or the plan chose none to leave out - under Wayland,
+//! where the largest scale listed stands for the window's own, and with no
+//! screen listed, where the scale the window is made at does - does the
+//! start open as a first run's, the document still kept. Either
+//! way a line in the log says so, and what the player then changes is
+//! written into the file as it is, every other screen's arrangement with
+//! it.
 //!
 //! A first run maximises on a screen of little room. Where that screen
 //! has an arrangement of its own, which this start did not open, the
 //! maximise is the opening's own ([`Opened::maximise_its_own`]): never
 //! among the states held, so neither it nor its leaving is written, and
 //! that screen's own window stays as it was. With screens listed, that
-//! takes every one of them left out, the screen the window is made on
-//! among them: there a window no larger than the screen is past the limit
-//! only where the screen itself has more pixels a side than the device
-//! draws.
+//! takes every one of them left out of the choosing, the screen the window
+//! is made on among them: there a window no larger than the screen is past
+//! the limit only where the screen itself has more pixels a side than the
+//! device draws.
 
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -493,9 +498,10 @@ pub(crate) fn open_the_remembered_window(
             plan = first_run();
         } else if let Some(pixels) = past_where_drawn(&plan, &reading.screens) {
             // Each screen planned for whose window is past the limit is left
-            // out in turn, with any alike it, until a plan is not: each pass
-            // leaves out at least one screen, so there are no more passes
-            // than screens listed.
+            // out of the choosing in turn, with any alike it, until a plan
+            // is not: each pass leaves out at least one screen, so there are
+            // no more passes than screens listed. The title bar may still be
+            // reached on every screen listed.
             let (mut screens, mut primary) = (reading.screens.clone(), reading.primary);
             let mut planned = plan;
             let mut elsewhere = None;
@@ -504,7 +510,7 @@ pub(crate) fn open_the_remembered_window(
                 if screens.is_empty() {
                     break;
                 }
-                planned = fit::plan(&saved, kind, &screens, primary);
+                planned = fit::plan_reaching(&saved, kind, &screens, primary, &reading.screens);
                 if past_where_drawn(&planned, &screens).is_none() {
                     elsewhere = Some(planned);
                     break;
@@ -515,8 +521,9 @@ pub(crate) fn open_the_remembered_window(
                 warn!(
                     "The window's remembered state ({WINDOW_STATE_FILE_NAME}) for its screen \
                      would be {} by {} pixels where the window is made, and no more than \
-                     {limit} a side can be drawn: the window opens as it would with every \
-                     screen where it is too large away, and the file is kept",
+                     {limit} a side can be drawn: the window opens on the screen the rules \
+                     give with every screen where it is too large passed over, and the file \
+                     is kept",
                     at_first.0, at_first.1
                 );
                 plan = elsewhere;
@@ -2593,8 +2600,8 @@ mod tests {
     /// only at the scale the window is made at: a monitor's own window of
     /// 7680 by 4000 at 100%, with the window made on a laptop's screen at
     /// 300%, would be 23,040 pixels across until it stood on the monitor.
-    /// That start is planned again with the monitor left out of the screens
-    /// listed, and the screen that then opens by the same rules does: here
+    /// That start is planned again with the monitor left out of the
+    /// choosing, and the screen that then opens by the same rules does: here
     /// the laptop's own arrangement. The document is kept. With the monitor
     /// chosen over the laptop, as a carry to the monitor leaves it, every
     /// start at that desk is such a start: the laptop's own opens each
@@ -2691,6 +2698,61 @@ mod tests {
             );
             json = written.to_json();
         }
+    }
+
+    /// A screen whose window is too large where the window is made is left
+    /// out of the choosing alone: it is still on the desk, and the window's
+    /// title bar may be reached on it. Here a laptop's screen at 300%, the
+    /// primary one, where the window is made, has a monitor of 7680 by 4320
+    /// at 100% above it, whose own window of 7680 by 4000 would be 23,040
+    /// pixels across as the window is made. The laptop's own window, 1200 by
+    /// 700 at (40, -100), lies mostly on the laptop, with its title bar
+    /// reached only on the monitor. With the monitor chosen, and so left
+    /// out, the laptop's own window opens as it does with the laptop chosen:
+    /// as it was, not centred and cut. Nothing is written, and the document
+    /// is kept.
+    #[test]
+    fn a_screen_left_out_of_the_choosing_still_reaches_the_title_bar() {
+        let laptop = crate::platform::HostScreen {
+            origin: IVec2::ZERO,
+            pixels: UVec2::new(3840, 2400),
+            scale: 3.0,
+        };
+        let monitor = crate::platform::HostScreen {
+            origin: IVec2::new(-1920, -4320),
+            pixels: UVec2::new(7680, 4320),
+            scale: 1.0,
+        };
+        let start = |chosen: &str| {
+            let document = format!(
+                r#"{{"version":1,"screens":[{{"kind":"placed","width":3840,"height":2400,"scale":3000,"turn":0,"used":1,"size":[1200,700],"place":[40,-100],"maximised":false,"fullscreen":false}},{{"kind":"placed","width":7680,"height":4320,"scale":1000,"turn":0,"used":2,"size":[7680,4000],"place":[0,100],"maximised":false,"fullscreen":false}}],"chosen":{chosen}}}"#
+            );
+            let kept = Kept::holding(&document);
+            system_shows(Some(HostWindow {
+                place: Some(IVec2::new(120, 150)),
+                pixels: UVec2::new(3600, 2100),
+                scale: 3.0,
+                screen: Some(laptop),
+                screens: vec![laptop, monitor],
+                primary: Some(0),
+                ..window_at((0, 0), (1, 1))
+            }));
+            let mut app = memory_app(host(WINDOWS, StateReturn::BeforeShown), &kept);
+            app.update();
+            assert!(
+                app.world().resource::<WindowMemory>().saved().is_some(),
+                "{chosen}: the document kept"
+            );
+            assert!(kept.documents().is_empty(), "{chosen}: nothing written");
+            let opened = window(&mut app);
+            (opened.size(), opened.position)
+        };
+        let as_it_was = (
+            Vec2::new(1200.0, 700.0),
+            WindowPosition::At(IVec2::new(40, -100)),
+        );
+        assert_eq!(start("[[0,1]]"), as_it_was, "the laptop chosen");
+        assert_eq!(start("[[1,0]]"), as_it_was, "the monitor chosen");
     }
 
     /// Under Wayland the game is told nothing of the window's screen, so
