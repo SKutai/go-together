@@ -1434,6 +1434,42 @@ mod tests {
         assert_eq!(kept.saves.lock().unwrap().len(), 1);
     }
 
+    /// A screen listed at a size or a scale outside the document's bounds,
+    /// as a system might list one that is not really there, is neither
+    /// known nor chosen over: the document written beside it reads back,
+    /// and holds the window's screen alone.
+    #[test]
+    fn a_screen_listed_outside_the_bounds_is_not_known() {
+        for (pixels, scale) in [(UVec2::ZERO, 1.0), (UVec2::new(1920, 1080), 100.0)] {
+            let kept = Kept::holding(SAVED);
+            let mut memory = memory(&kept);
+            let beside = HostScreen {
+                origin: IVec2::new(2560, 0),
+                pixels,
+                scale,
+            };
+            let listed = |reading: HostWindow| HostWindow {
+                screens: vec![one_screen(), beside],
+                ..reading
+            };
+            let resting = listed(window_at((300, 200), (1200, 800)));
+            memory.arm(
+                Duration::ZERO,
+                Opened {
+                    ordinary: Some(saved_ordinary()),
+                    ..default()
+                },
+                Some(&resting),
+            );
+            let now = stand(&mut memory, &resting, Duration::ZERO, secs(3.0));
+            let moved = listed(window_at((500, 300), (1200, 800)));
+            stand(&mut memory, &moved, now, secs(3.0));
+            let documents = kept.documents();
+            assert_eq!(documents.len(), 1, "{pixels} at {scale}");
+            assert_eq!(documents[0].screens().len(), 1, "{pixels} at {scale}");
+        }
+    }
+
     /// A drag is readings that differ: none of them is written, and the
     /// place it ends on is, a second after it ends.
     #[test]

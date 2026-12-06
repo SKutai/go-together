@@ -181,12 +181,15 @@ pub(crate) struct OpeningPlan {
     pub(crate) own: Option<usize>,
 }
 
-/// The marks of `screens`, each once, in the order listed.
+/// The marks of `screens`, each once, in the order listed, leaving out a
+/// screen whose size or scale is outside the document's bounds: such a
+/// screen, were it known, would make the document unreadable.
 pub(crate) fn marks_of(screens: &[HostScreen]) -> Vec<ScreenMark> {
     let mut marks = Vec::new();
     for screen in screens {
-        if !marks.contains(&mark(screen)) {
-            marks.push(mark(screen));
+        let mark = mark(screen);
+        if mark.within_bounds() && !marks.contains(&mark) {
+            marks.push(mark);
         }
     }
     marks

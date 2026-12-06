@@ -362,6 +362,11 @@ fn within_reach(along: i32) -> bool {
 }
 
 impl ScreenMark {
+    /// Whether this mark is within the document's bounds.
+    pub(crate) fn within_bounds(self) -> bool {
+        self.out_of_bounds().is_none()
+    }
+
     /// Which of the bounds this mark is outside, in words.
     fn out_of_bounds(self) -> Option<String> {
         let side = 1..=MAX_SCREEN_SIDE;
