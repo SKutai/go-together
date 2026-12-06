@@ -3752,6 +3752,49 @@ mod tests {
         );
     }
 
+    /// Two screens alike side by side on Windows. The window at rest on the
+    /// left one is dragged to the right one's top edge and maximised there,
+    /// and the game is closed a quarter of a second later, before the
+    /// maximise has rested. The close writes the state with the turn it
+    /// stands at, the right screen's, so the next start opens maximised
+    /// there.
+    #[test]
+    fn a_close_writes_the_turn_a_state_stands_at() {
+        let right = HostScreen {
+            origin: IVec2::new(2560, 0),
+            ..one_screen()
+        };
+        let kept = Kept::holding(SAVED);
+        let mut memory = memory(&kept);
+        let resting = HostWindow {
+            screens: vec![one_screen(), right],
+            ..window_at((300, 200), (1200, 800))
+        };
+        memory.arm(
+            Duration::ZERO,
+            Opened {
+                ordinary: Some(saved_ordinary()),
+                ..default()
+            },
+            Some(&resting),
+        );
+        let now = stand(&mut memory, &resting, Duration::ZERO, secs(3.0));
+        let mut there = HostWindow {
+            screen: Some(right),
+            screens: vec![one_screen(), right],
+            ..window_at((2552, -8), (2560, 1377))
+        };
+        there.maximised = true;
+        let now = stand(&mut memory, &there, now, secs(0.25));
+        memory.close(Some(now), Some(&there));
+        let last = kept
+            .documents()
+            .pop()
+            .expect("the state written at the close");
+        let shared = arranged(&last, mark()).unwrap();
+        assert_eq!((shared.maximised, shared.turn), (true, 1));
+    }
+
     /// Between two screens alike side by side, a window moved from one to
     /// the other at the same size and place from the corner, as
     /// Win+Shift+Arrow moves it, or maximised on one and then the other, is

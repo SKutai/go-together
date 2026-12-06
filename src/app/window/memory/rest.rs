@@ -340,9 +340,10 @@ impl Rests {
 
     /// The game's end with a state entered or left that has not come to
     /// rest, the last reading showing the window `on` a screen in
-    /// `states`: where that is the screen the window last rested on, its
-    /// two states are written, and the window itself is not; where it is
-    /// another, nothing is written for either.
+    /// `states`: where that is the screen the window last rested on, or one
+    /// alike it, its two states are written with the turn the window stands
+    /// at, and the window itself is not; where it is another, nothing is
+    /// written for either.
     pub(crate) fn unrested_states(
         &mut self,
         on: Option<ScreenUsed>,
@@ -359,10 +360,10 @@ impl Rests {
             let write = Write::States {
                 maximised: states.maximised,
                 fullscreen: states.fullscreen,
-                filling: self.filling(rested),
+                filling: self.filling(on),
                 over_filling: self.asked.is_some(),
             };
-            document.use_screen(rested, write, connected, false);
+            document.use_screen(on, write, connected, false);
             self.states = states;
         }
     }
