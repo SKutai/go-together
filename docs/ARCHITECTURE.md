@@ -570,9 +570,12 @@ leave. Where no maximised size comes within half a second - a desktop with no
 window manager sends none, and an X11 window manager ignores a request from a
 window not yet mapped - the window is shown at 1040x900 and asked again on the
 next frame, once it is shown, and is drawn at 1040x900 until the maximised size
-arrives, if it does. With no primary monitor known the window cannot be
-centred, but it is maximised where every monitor listed is short of room, and
-otherwise shown at 1040x900 where the platform puts it. That is Wayland, which
+arrives, if it does. A monitor listed at a size or scale outside what is kept
+of a screen (the next subject), as one of 0 by 0 pixels, is not counted. With
+no primary monitor known, as where such a monitor is listed as the primary
+one, the window cannot be centred, but it is maximised where every monitor
+counted is short of room, and otherwise shown at 1040x900 where the platform
+puts it. That is Wayland, which
 names no primary monitor but lists its outputs, and lets a window be maximised
 though not positioned, nor hidden, so there the first frames are drawn at
 1040x900 until the maximised size arrives. Under Wayland the game has been run
@@ -640,8 +643,9 @@ Which arrangement opens, and how, is a rule over numbers alone
   written to the arrangement of the screen it is on, the screen holding most
   of the window. An ordinary window becomes that screen's arrangement; a
   state entered or left writes that screen's two states, over its own
-  ordinary window, or where it has none the window the opening fitted
-  there. What the opening did for itself is not written, so a window
+  ordinary window, or where it has none over the window the opening fitted
+  there, or else over the size last settled, with no place. What the
+  opening did for itself is not written, so a window
   fitted to its own screen leaves the file as it was but for the order of use,
   and one opened from another screen's arrangement leaves it exactly as it
   was. Nor is what the system does when the list of screens changes: any
@@ -789,9 +793,11 @@ Eight limits are known, each given with how it is known:
   a screen unplugged or plugged in, a changed resolution, another screen
   made primary - was seen while the game ran (under Xvfb and under sway's
   Xwayland, 2026-12-06). Where libXrandr cannot be loaded, the log says so
-  and the change is seen only at the next start: what the window does
-  after it is taken as the player's and written to the arrangement of the
-  screen that was primary at the start.
+  and the change is seen at the next start, or when something else makes
+  winit read the list again, as a change of an XSETTINGS manager's settings
+  does (read in winit's source and not tried): until then, what the window
+  does after it is taken as the player's and written to the arrangement of
+  the screen that was primary at the start.
 - A window manager may place the window as it likes whatever the game asks:
   xfwm4 put it in the top-left corner, on a first run too (seen).
 - The size a desktop gives the window as it opens is not the player's and is

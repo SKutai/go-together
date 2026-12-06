@@ -49,6 +49,8 @@
 //! window across two screens, one above the other, has its title bar on the
 //! upper one. A title bar whose top lies in the lowest 80 of the upper
 //! screen, and more than 8 above the lower one, is reached on neither.
+//! Every screen listed counts, those left out of the choosing too
+//! ([`plan_reaching`]), since they are still on the desk.
 //!
 //! Under X11 ([`HostKind::Centred`]) the game can read where its window is
 //! but keeps no place. It asks for the centre of the primary screen, as a
@@ -190,17 +192,42 @@ pub(crate) struct OpeningPlan {
 /// empty is no screen listed.
 pub(crate) fn within_bounds(reading: HostWindow) -> HostWindow {
     let kept = |screen: &HostScreen| mark(screen).within_bounds();
-    let primary = reading.primary.and_then(|index| {
-        let primary = reading.screens.get(index)?;
-        kept(primary).then(|| reading.screens[..index].iter().filter(|s| kept(s)).count())
-    });
-    let screens = reading.screens.iter().copied().filter(kept).collect();
+    let (screens, primary) = keeping(&reading.screens, reading.primary, kept);
     HostWindow {
         screen: reading.screen.filter(kept),
         screens,
         primary,
         ..reading
     }
+}
+
+/// `screens` with every screen known by `left_out` left out, and which of
+/// those left is the primary one, `primary` being the primary one's index
+/// in `screens`: none where the primary one was left out.
+pub(crate) fn leaving_out(
+    screens: &[HostScreen],
+    primary: Option<usize>,
+    left_out: ScreenMark,
+) -> (Vec<HostScreen>, Option<usize>) {
+    keeping(screens, primary, |screen| mark(screen) != left_out)
+}
+
+/// The screens of `screens` that `kept` keeps, in the order listed, and
+/// the index among them of the one at `primary` in `screens`, where it is
+/// kept.
+fn keeping(
+    screens: &[HostScreen],
+    primary: Option<usize>,
+    kept: impl Fn(&HostScreen) -> bool,
+) -> (Vec<HostScreen>, Option<usize>) {
+    let primary = primary.and_then(|index| {
+        let primary = screens.get(index)?;
+        kept(primary).then(|| screens[..index].iter().filter(|s| kept(s)).count())
+    });
+    (
+        screens.iter().copied().filter(|s| kept(s)).collect(),
+        primary,
+    )
 }
 
 /// The marks of `screens`, each once, in the order listed, leaving out a
@@ -259,6 +286,20 @@ pub(crate) fn plan(
     screens: &[HostScreen],
     primary: Option<usize>,
 ) -> OpeningPlan {
+    plan_reaching(saved, kind, screens, primary, screens)
+}
+
+/// As [`plan`], choosing among `screens` alone, with the title bar counted
+/// as reached on any of `listed`: every screen listed now, of which
+/// `screens` may leave some out. A screen left out of the choosing is still
+/// on the desk, and a window's title bar may stand on it.
+pub(crate) fn plan_reaching(
+    saved: &Arrangements,
+    kind: HostKind,
+    screens: &[HostScreen],
+    primary: Option<usize>,
+    listed: &[HostScreen],
+) -> OpeningPlan {
     let last = saved.last_arrangement();
     let unplaced = OpeningPlan {
         size: last.map_or(UVec2::new(WINDOW_WIDTH, WINDOW_HEIGHT), |last| last.size),
@@ -307,7 +348,7 @@ pub(crate) fn plan(
         };
         if let (Some(unit), Some(place)) = (unit, own.place) {
             let frame = frame_of(unit, target.origin + place, own.size, target.scale);
-            if title_bar_reached(unit, frame, screens) && fits_within(own.size, target) {
+            if title_bar_reached(unit, frame, listed) && fits_within(own.size, target) {
                 return OpeningPlan {
                     size: own.size,
                     placing: Placing::At(frame.origin),
@@ -933,6 +974,77 @@ mod tests {
         assert_eq!(scale_of(&on_the_monitor, &[laptop, monitor]), Some(1.0));
         assert_eq!(pixels_at(&on_the_monitor, 1.0), UVec2::new(7680, 4000));
         assert_eq!(pixels_at(&on_the_monitor, 3.0), UVec2::new(23_040, 12_000));
+    }
+
+    /// A reading keeps only the screens within the document's bounds, here
+    /// leaving out one of 0 by 0 pixels listed first, and the primary
+    /// screen stays the same screen in the list that is left: listed after
+    /// the one left out, it is found one place earlier, and left out
+    /// itself, there is none. The window's own screen is none where it was
+    /// left out, and a list of nothing else is no screen listed. Under X11,
+    /// with the primary screen left out, the window is left where the
+    /// platform puts it rather than centred on a primary screen of no size.
+    #[test]
+    fn a_reading_keeps_the_screens_within_the_bounds_and_its_primary_one() {
+        let out = screen((-100, 0), (0, 0), 1.0);
+        let a = screen((0, 0), (2560, 1440), 1.0);
+        let b = screen((2560, 0), (1920, 1080), 1.0);
+        let read = |screen: Option<HostScreen>, screens: Vec<HostScreen>, primary| {
+            let reading = within_bounds(HostWindow {
+                screen,
+                screens,
+                primary,
+                ..super::super::track::testing::window_at((40, 40), (1200, 800))
+            });
+            (reading.screen, reading.screens, reading.primary)
+        };
+        assert_eq!(
+            read(Some(a), vec![out, a, b], Some(2)),
+            (Some(a), vec![a, b], Some(1)),
+            "the primary listed after the one left out"
+        );
+        assert_eq!(
+            read(Some(a), vec![out, a, b], Some(0)),
+            (Some(a), vec![a, b], None),
+            "the primary left out"
+        );
+        assert_eq!(
+            read(Some(out), vec![out, a, b], Some(1)),
+            (None, vec![a, b], Some(0)),
+            "the window's own screen left out"
+        );
+        assert_eq!(
+            read(Some(out), vec![out], Some(0)),
+            (None, Vec::new(), None),
+            "nothing left"
+        );
+
+        let first_run = Arrangements::default();
+        let (_, screens, primary) = read(Some(a), vec![out, a, b], Some(0));
+        let left_out = plan(&first_run, HostKind::Centred, &screens, primary);
+        assert_eq!(left_out.placing, Placing::Left);
+        // The control: the same list with the primary screen kept.
+        let (_, screens, primary) = read(Some(a), vec![out, a, b], Some(1));
+        let kept = plan(&first_run, HostKind::Centred, &screens, primary);
+        assert_eq!(kept.placing, Placing::CentredOnPrimary);
+    }
+
+    /// Leaving a screen out of a list leaves out every screen alike it, and
+    /// the primary screen stays the same screen in the list that is left,
+    /// or is none where it was left out.
+    #[test]
+    fn leaving_a_screen_out_leaves_out_those_alike_it() {
+        let a = screen((0, 0), (2560, 1440), 1.0);
+        let b = screen((2560, 0), (1920, 1080), 1.0);
+        let alike_a = screen((4480, 0), (2560, 1440), 1.0);
+        let screens = [a, b, alike_a];
+        let a_mark = mark(&a);
+        assert_eq!(leaving_out(&screens, Some(1), a_mark), (vec![b], Some(0)));
+        assert_eq!(leaving_out(&screens, Some(2), a_mark), (vec![b], None));
+        assert_eq!(
+            leaving_out(&screens, None, mark(&b)),
+            (vec![a, alike_a], None)
+        );
     }
 }
 

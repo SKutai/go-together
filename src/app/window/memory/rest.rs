@@ -15,7 +15,8 @@
 //!   state. That screen's two states are written over its own ordinary
 //!   window, or where it has none over the filling ([`Rests::filling`]).
 //! - **A state is entered or left on the same screen**: that screen's two
-//!   states as they are now, over its own ordinary window. Under Wayland,
+//!   states as they are now, over its own ordinary window, or where it has
+//!   none over the filling. Under Wayland,
 //!   until the player's own window is written in the run, they go over
 //!   the size the opening asked for instead: that of the arrangement used
 //!   last, which may be an X11 session's. Where the ordinary window the
@@ -50,7 +51,10 @@
 //! a fullscreen is kept, a maximise the opening borrowed on a Mac to enter
 //! fullscreen from is never among them, and a maximise a first run made
 //! for itself is: on a screen where a first run maximises, a state the
-//! player changes alone keeps the window opening maximised there.
+//! player changes alone keeps the window opening maximised there. That is
+//! so unless the screen has an arrangement of its own, which the start did
+//! not open (`super::restore` says when): there the first run's maximise
+//! is the opening's own, and never among them.
 //!
 //! The game's end goes by the last reading ([`Rests::unrested_states`]): a
 //! state entered or left that has not yet come to rest is written where
@@ -298,8 +302,9 @@ impl Rests {
         self.beneath_not_theirs = false;
     }
 
-    /// The window came to rest `on` a screen in `states`, at least one of
-    /// them: see the module docs for what is written.
+    /// The window came to rest `on` a screen in `states`: at least one of
+    /// them, or none where it rests in a maximise that is the opening's own
+    /// and not held. See the module docs for what is written.
     pub(crate) fn in_state(
         &mut self,
         on: ScreenUsed,
@@ -1120,8 +1125,8 @@ mod tests {
         story.opens("T", 'T', "T 1440x740 centred, maximised (lent from S)");
     }
 
-    /// Where the system put the window where it is, every rest after that
-    /// takes what the system did, the player's ordinary one too: a later
+    /// Where the system put the window where it is, the next rest ends
+    /// that, the player's ordinary one too: a later
     /// rest of the system's in a state, with the window put nowhere, leaves
     /// the window beneath it the player's, and it is written when the
     /// player leaves the state.

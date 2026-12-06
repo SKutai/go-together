@@ -47,9 +47,9 @@
 //!   together, where the game opens on the one used last. The same the
 //!   other way: when the window's screen goes while the game runs, the
 //!   system brings the window to another, and nothing is kept there until
-//!   the player moves, resizes or changes it. A move or a resize then
-//!   replaces that screen's own arrangement, and a change of state alone
-//!   keeps it.
+//!   the player moves, resizes or changes it, wherever the running game
+//!   sees the change (below). A move or a resize then replaces that
+//!   screen's own arrangement, and a change of state alone keeps it.
 //! - **A place, on Linux.** The desktop places every window there. Under
 //!   X11 the game asks for the centre of the primary screen, as a first run
 //!   does, and a window manager may put the window elsewhere all the same:
@@ -88,7 +88,12 @@
 //!   out again, as a monitor made primary on Windows does in taking the
 //!   desktop's corner, looks like the system carrying the window to a
 //!   screen that came back: the ordinary window the player first comes to
-//!   on leaving the maximise or fullscreen it rested in is not written.
+//!   on leaving the maximise or fullscreen it rested in is not written. And
+//!   a maximise or fullscreen the player enters within a second of a screen
+//!   alike the window's own joining is taken as the system's entering it
+//!   again: it rests as the first rest after a change in the list, which
+//!   writes nothing, and the ordinary window first come to on leaving it is
+//!   not written either.
 //! - A screen the game has an arrangement for that the system lists and
 //!   that shows nothing - a monitor switched off that stays listed, a
 //!   television on another input - takes the start where it is the one
@@ -124,10 +129,12 @@
 //!   under Xvfb and under sway's Xwayland, 2026-12-06). Where libXrandr
 //!   cannot be loaded, the log says so and the game reads the screens as
 //!   it starts: a screen unplugged or plugged in, a changed resolution and
-//!   another screen made primary are seen at the next start and not
-//!   before, and what the window does after such a change is taken as the
-//!   player's and written to the arrangement of the screen that was primary
-//!   at the start.
+//!   another screen made primary are seen at the next start, or when
+//!   something else makes winit read the list again, as a change of an
+//!   XSETTINGS manager's settings does (read in winit's source and not
+//!   tried), and until then what the window does after such a change is
+//!   taken as the player's and written to the arrangement of the screen
+//!   that was primary at the start.
 //! - On Linux the game cannot tell whether a screen leaving the list was
 //!   the window's own, so it takes any that leaves to be, and under X11 a
 //!   change of the primary screen too; a screen joining counts only where
@@ -163,8 +170,9 @@ mod track;
 
 use bevy::ecs::system::NonSendMarker;
 use bevy::prelude::*;
-use bevy::window::{PrimaryWindow, WindowCloseRequested};
+use bevy::window::{Monitor, PrimaryWindow, WindowCloseRequested};
 
+use self::remembered::ScreenMark;
 use self::restore::{RememberedOpening, open_the_remembered_window};
 use self::track::{Asked, Opened, remember_the_window, remember_the_window_as_it_closes};
 use super::{
@@ -225,6 +233,15 @@ pub(crate) fn add_systems(app: &mut App) -> bool {
             .after(start_remembering_after_a_first_run),
     );
     restores
+}
+
+/// Whether `monitor` is within the bounds of what is kept of a screen, as
+/// every screen a reading lists is judged (`fit::within_bounds`): the
+/// first run's opening counts no other monitor, so that it judges its
+/// maximise from the same list as [`a_first_run_maximises`].
+pub(crate) fn within_bounds(monitor: &Monitor) -> bool {
+    let pixels = UVec2::new(monitor.physical_width, monitor.physical_height);
+    ScreenMark::of(pixels, monitor.scale_factor).within_bounds()
 }
 
 /// Whether a first run maximises its window on the screens `reading`
@@ -417,6 +434,74 @@ mod tests {
         });
         run_for(&mut app, 40);
         assert!(kept.saves.lock().unwrap().is_empty());
+    }
+
+    /// A monitor outside the bounds of what is kept of a screen, here one
+    /// of 0 by 0 pixels listed as the primary monitor, is counted neither
+    /// by the first run's opening nor by the memory, which leaves such a
+    /// screen out of every reading. With a monitor of room beside it, the
+    /// window is shown at once where the platform puts it, and the memory
+    /// agrees that the first run maximised nothing. Counted, the monitor of
+    /// no size would have had no room, and the window would have been
+    /// maximised by an opening the memory did not take for a first run's.
+    /// So too where it is the only monitor listed and none is primary.
+    #[test]
+    fn a_first_run_counts_no_monitor_outside_the_bounds() {
+        let nothing = HostScreen {
+            origin: IVec2::new(5000, 5000),
+            pixels: UVec2::ZERO,
+            scale: 1.0,
+        };
+        let reading = HostWindow {
+            screens: vec![nothing, one_screen()],
+            primary: Some(0),
+            ..window_at((30, 30), (1040, 900))
+        };
+        assert!(a_first_run_maximises(&reading), "counted");
+        assert!(!a_first_run_maximises(&fit::within_bounds(reading.clone())));
+
+        let kept = Kept::default();
+        let host = host(Some(DesktopUnit::Pixels), StateReturn::BeforeShown);
+        system_shows(Some(reading));
+        let mut app = memory_app(host, &kept);
+        let listed = |pixels: UVec2| Monitor {
+            name: None,
+            physical_width: pixels.x,
+            physical_height: pixels.y,
+            physical_position: IVec2::ZERO,
+            refresh_rate_millihertz: None,
+            scale_factor: 1.0,
+            video_modes: Vec::new(),
+        };
+        app.world_mut().spawn((listed(UVec2::ZERO), PrimaryMonitor));
+        app.world_mut().spawn(listed(UVec2::new(2560, 1440)));
+        app.update();
+        let mut opened = window(&mut app);
+        assert!(opened.visible);
+        assert_eq!(opened.position, WindowPosition::Automatic);
+        assert_eq!(opened.internal.take_maximize_request(), None);
+        assert!(app.world().resource::<WindowMemory>().is_armed());
+        run_for(&mut app, 12);
+        assert!(kept.saves.lock().unwrap().is_empty());
+
+        // No primary monitor, and none listed but the one of no size: no
+        // monitor counted, so the window is shown at once and not
+        // maximised, as with none listed at all.
+        let alone = HostWindow {
+            screens: vec![nothing],
+            primary: None,
+            ..window_at((30, 30), (1040, 900))
+        };
+        assert!(a_first_run_maximises(&alone), "counted");
+        assert!(!a_first_run_maximises(&fit::within_bounds(alone.clone())));
+        let kept = Kept::default();
+        system_shows(Some(alone));
+        let mut app = memory_app(host, &kept);
+        app.world_mut().spawn(listed(UVec2::ZERO));
+        app.update();
+        let mut opened = window(&mut app);
+        assert!(opened.visible);
+        assert_eq!(opened.internal.take_maximize_request(), None);
     }
 
     /// A close request reads the window a last time and waits for the
