@@ -557,11 +557,11 @@ mod tests {
     }
 
     /// The screen a window is kept on is the one holding most of it, by the
-    /// frame's corner and the inside's size. A window lying half and half across two unlike
-    /// screens is where it matters: the system's own answer goes by the
-    /// whole frame, which is wider than the inside the game keeps, and for
-    /// a few pixels either side of the middle the two would name different
-    /// screens.
+    /// frame's corner and the inside's size. A window lying half and half
+    /// across two unlike screens is where it matters: the system's own
+    /// answer goes by the whole frame, which is wider than the inside the
+    /// game keeps, and for a few pixels either side of the middle the two
+    /// would name different screens.
     #[test]
     fn the_screen_kept_is_the_one_holding_most_of_the_window() {
         let two = [

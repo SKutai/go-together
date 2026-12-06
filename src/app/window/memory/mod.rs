@@ -110,6 +110,14 @@
 //!   is written to the monitor's arrangement, in place of the one it had.
 //!   Asking for the centre of another screen could be tried and has not
 //!   been.
+//! - On Linux the game cannot tell whether a screen leaving the list was
+//!   the window's own, so it takes any that leaves to be, and under X11 a
+//!   change of the primary screen too; a screen joining counts only where
+//!   X11 makes it primary. After that, the ordinary window the player first
+//!   comes to on leaving the maximise or fullscreen the window rested in
+//!   is taken as the system's and not written, even where the system left
+//!   the window alone, and a state the opening still waited for is given
+//!   up.
 //! - Sixteen screens: a screen goes when sixteen others have been used
 //!   after it.
 //! - Not seen on a machine: a cable pulled from a Windows 11 machine

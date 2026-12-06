@@ -484,8 +484,8 @@ impl WindowMemory {
     /// The screen `reading` shows the window on, as the document knows
     /// screens: on a host that keeps a place, the listed screen holding
     /// most of the window ([`fit::screen_to_keep`]), with the window's turn
-    /// among screens alike; under X11 the primary screen, and whether the window
-    /// stands on one alike it; under Wayland the one arrangement that
+    /// among screens alike; under X11 the primary screen, and whether the
+    /// window stands on one alike it; under Wayland the one arrangement that
     /// belongs to no screen. `None` where the window lies on no listed
     /// screen.
     fn on<'a>(&self, reading: &'a HostWindow) -> Option<(ScreenUsed, Option<&'a HostScreen>)> {
@@ -762,6 +762,7 @@ impl WindowMemory {
     /// system does to the window as a screen leaves or joins is its doing,
     /// not the player's: see the module docs.
     fn take_the_screens(&mut self, now: Duration, reading: &HostWindow) {
+        let wayland = HostKind::of(self.host.place, reading.place) == HostKind::Unplaced;
         let Some(tracker) = self.tracker.as_mut() else {
             return;
         };
@@ -803,14 +804,18 @@ impl WindowMemory {
             let on = tracker.last_on.or(tracker.rests.rested());
             let left = match on.map(|on| on.kind) {
                 Some(ScreenKind::Placed) => on.and_then(|on| on.mark).is_some_and(fewer),
-                // Under X11 a change of the primary screen is the window's
-                // screen leaving, and so is any screen leaving, the window's
-                // own being unknown to the document; under Wayland any
-                // screen leaving.
+                // Under X11, where the document knows the window only by
+                // the primary screen, a change of the primary screen is the
+                // window's own screen leaving, and so is any screen leaving.
+                // Under Wayland, where the game is told nothing of the
+                // window's screen and winit names no primary one, any
+                // screen leaving is, and nothing else: a screen joining at
+                // the head of the list is not.
                 _ => {
-                    primary_mark(before, *primary_before)
-                        != primary_mark(&reading.screens, reading.primary)
-                        || fit::marks_of(before).into_iter().any(fewer)
+                    let primary_changed = !wayland
+                        && primary_mark(before, *primary_before)
+                            != primary_mark(&reading.screens, reading.primary);
+                    primary_changed || fit::marks_of(before).into_iter().any(fewer)
                 }
             };
             if left {
@@ -2941,11 +2946,13 @@ mod tests {
     /// is theirs, the window they leave a state for included: the control
     /// is the same with no change in the list. Under X11, where the
     /// document knows the window only by the primary screen, any screen
-    /// leaving is taken as the window's own. Where the system carried the
-    /// window in its state from a screen that went, or put it on a screen
-    /// that came, the ordinary window beneath that state is the system's:
-    /// the window the player then leaves the state for is not written, and
-    /// the flag is, over the window the screen keeps.
+    /// leaving is taken as the window's own; under Wayland, where the game
+    /// knows nothing of the window's screen, so is any screen leaving, and
+    /// a screen joining at the head of the list is not. Where the system
+    /// carried the window in its state from a screen that went, or put it
+    /// on a screen that came, the ordinary window beneath that state is the
+    /// system's: the window the player then leaves the state for is not
+    /// written, and the flag is, over the window the screen keeps.
     #[test]
     fn any_change_in_the_list_of_screens_makes_the_next_rest_the_systems() {
         let resting = window_at((300, 200), (1200, 800));
@@ -3078,6 +3085,62 @@ mod tests {
                 screen: the_televisions(),
             }
         );
+
+        // Under Wayland, where the game is told nothing of the window's
+        // screen and winit names no primary one, only a screen leaving is
+        // the window's own. A television that joins at the head of the
+        // list leaves the window the player then comes to theirs; once it
+        // goes, the window beneath the maximise is the system's.
+        let under_wayland = |reading: HostWindow| HostWindow {
+            place: None,
+            minimised: None,
+            primary: None,
+            ..reading
+        };
+        let television_first = |reading: HostWindow| HostWindow {
+            screens: vec![television(), one_screen()],
+            ..reading
+        };
+        let run = |television_goes: bool| {
+            let kept = Kept::holding(
+                r#"{"version":1,"screens":[{"kind":"wayland","used":1,"size":[1200,800],"maximised":false,"fullscreen":false}]}"#,
+            );
+            let (mut memory, _) =
+                WindowMemory::load(host(None, StateReturn::BeforeShown), Box::new(kept.clone()));
+            let resting = under_wayland(resting.clone());
+            let maximised = under_wayland(maximised.clone());
+            memory.arm(
+                Duration::ZERO,
+                Opened {
+                    ordinary: memory.ordinary_in(&resting),
+                    ..default()
+                },
+                Some(&resting),
+            );
+            let now = stand(&mut memory, &resting, Duration::ZERO, secs(3.0));
+            let now = stand(&mut memory, &maximised, now, secs(3.0));
+            assert_eq!(kept.saved().len(), 1, "the player's maximise");
+            let mut now = stand(
+                &mut memory,
+                &television_first(maximised.clone()),
+                now,
+                secs(3.0),
+            );
+            let mut dropped = under_wayland(dropped.clone());
+            if television_goes {
+                now = stand(&mut memory, &maximised, now, secs(3.0));
+            } else {
+                dropped = television_first(dropped);
+            }
+            assert_eq!(kept.saved().len(), 1);
+            stand(&mut memory, &dropped, now, secs(3.0));
+            let saved = kept.saved();
+            assert_eq!(saved.len(), 2, "the flag, which the player changed");
+            assert!(!saved[1].maximised);
+            saved[1].size
+        };
+        assert_eq!(run(false), UVec2::new(1100, 700), "the player's window");
+        assert_eq!(run(true), UVec2::new(1200, 800), "the system's window");
     }
 
     /// A move still settling when the window is minimised is taken with

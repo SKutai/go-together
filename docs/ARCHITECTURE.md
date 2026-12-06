@@ -660,7 +660,9 @@ Which arrangement opens, and how, is a rule over numbers alone
   where not. Under Wayland a program cannot ask for a place and is told
   nothing of its screens, so one arrangement serves them all: the game asks
   for its size and states, tests nothing and leaves the fitting to the
-  compositor.
+  compositor. Since under neither can the game tell which screen the window
+  was on, any screen leaving the list while it runs is taken as the
+  window's own, and under X11 so is a change of the primary screen.
 
 What that costs a player - a window resting a second on a screen in the
 middle of a drag becomes that screen's arrangement, a screen listed and

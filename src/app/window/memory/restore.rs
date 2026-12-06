@@ -100,10 +100,11 @@
 //! it drawn, along the top edge in that moment and fading for some 0.15 s
 //! more. What a real PC shows of that moment has not been seen. A first
 //! run that is maximised has it too, for 24 to 49 ms by the same flag
-//! where it was timed (`crate::app::window`). The window still waits hidden for the maximised
-//! size afterwards, so that the frame it is shown with is drawn at that
-//! size, and it is never on screen as an ordinary window. A remembered
-//! fullscreen with an ordinary window beneath is entered wholly hidden.
+//! where it was timed (`crate::app::window`). The window still waits
+//! hidden for the maximised size afterwards, so that the frame it is shown
+//! with is drawn at that size, and it is never on screen as an ordinary
+//! window. A remembered fullscreen with an ordinary window beneath is
+//! entered wholly hidden.
 //!
 //! The place is not given as the window is made. A Mac reads a place at
 //! creation as the corner of the window's inside and reports the corner of
@@ -143,7 +144,9 @@
 //! maximise it made for itself on a Mac, which it asks back first. A Mac
 //! whose screen was locked refused the fullscreen so on 2026-12-05, and the
 //! window was shown ordinary once the two seconds had passed, with the file
-//! kept for the next start. A fullscreen
+//! kept for the next start until the player changes the window; what they
+//! do then is written with the states as the game holds them, and the
+//! fullscreen that never came is not among them. A fullscreen
 //! that winit never reported is taken back out of `Window::mode` then: Bevy
 //! asks winit for a mode only when it differs from the last one it asked
 //! for, so a mode left there would make the next press of F11 ask for
@@ -1147,11 +1150,12 @@ mod tests {
     /// window stands and goes, so the file keeps its fullscreen for the
     /// next start, and a maximise the player makes once the wait is over is
     /// written, with the states as the game holds them: the fullscreen that
-    /// never came is not among them. The second leg has the maximise never arriving either: the
-    /// window stays hidden to the end of the system's showing, and is then
-    /// shown by the game, with nothing written. In the third the system
-    /// keeps the zoom the opening asked back, and the tracker asks once
-    /// more, two seconds (`TAKING_BACK`) after the arming and not before.
+    /// never came is not among them. The second leg has the maximise never
+    /// arriving either: the window stays hidden to the end of the system's
+    /// showing, and is then shown by the game, with nothing written. In the
+    /// third the system keeps the zoom the opening asked back, and the
+    /// tracker asks once more, two seconds (`TAKING_BACK`) after the arming
+    /// and not before.
     #[test]
     fn a_macs_fullscreen_refused_by_a_locked_screen_keeps_the_file() {
         let saved = r#"{"version":1,"screens":[{"kind":"placed","width":3420,"height":2214,"scale":2000,"turn":0,"used":1,"size":[1280,800],"place":[215,153],"maximised":false,"fullscreen":true}]}"#;
