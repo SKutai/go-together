@@ -3862,6 +3862,223 @@ mod tests {
         }
     }
 
+    /// The stories of screens that leave and come back while the game runs,
+    /// told as readings, as the system gives them: a laptop's screen `L`
+    /// and a monitor `M` to its right.
+    ///
+    /// - Fullscreen on `M`, `M` unplugged, and the system carries the window
+    ///   to `L`, still fullscreen: nothing is written. The player then
+    ///   leaves fullscreen there: `L`'s own arrangement stays, or where it
+    ///   has none, it gets the system's window with no place.
+    /// - Windows, maximised on `M`, the display goes: shown maximised on `L`
+    ///   and restored there, or brought to `L` ordinary and maximised again
+    ///   on `M` as it returns. Nothing is written either way.
+    /// - `M` unplugged, the system puts the window on `L`, and the player
+    ///   presses the fullscreen key: `L`'s own window stays beneath.
+    /// - A Mac, zoomed on `M`, the cable pulled and put back, so that the
+    ///   system zooms it again on `M`; the player un-zooms there: `M`'s own
+    ///   window stays.
+    #[test]
+    fn screens_that_leave_and_come_back_while_the_game_runs() {
+        let l = one_screen();
+        let m = HostScreen {
+            origin: IVec2::new(2560, 0),
+            pixels: UVec2::new(1920, 1080),
+            scale: 1.0,
+        };
+        let marks = [ScreenMark::of(l.pixels, 1.0), ScreenMark::of(m.pixels, 1.0)];
+        type Kept4 = (UVec2, Option<IVec2>, bool, bool);
+        let entry = |screen: HostScreen,
+                     used: u32,
+                     window: ((u32, u32), (i32, i32)),
+                     states: (bool, bool)| {
+            let ((width, height), (x, y)) = window;
+            format!(
+                r#"{{"kind":"placed","width":{},"height":{},"scale":1000,"turn":0,"used":{used},"size":[{width},{height}],"place":[{x},{y}],"maximised":{},"fullscreen":{}}}"#,
+                screen.pixels.x, screen.pixels.y, states.0, states.1
+            )
+        };
+        let reading = |on: HostScreen,
+                       screens: &[HostScreen],
+                       window: ((u32, u32), (i32, i32)),
+                       states: (bool, bool)| {
+            let ((width, height), (x, y)) = window;
+            HostWindow {
+                place: Some(on.origin + IVec2::new(x, y)),
+                pixels: UVec2::new(width, height),
+                maximised: states.0,
+                fullscreen: states.1,
+                screen: Some(on),
+                screens: screens.to_vec(),
+                ..window_at((0, 0), (1, 1))
+            }
+        };
+        // Starts on `M` with `entries`, in `states`, over `M`'s own window,
+        // and feeds `steps` for three seconds each. Answers the arrangements
+        // of `L` and `M` at the end, and how many documents were written.
+        let run = |place: Option<DesktopUnit>,
+                   entries: Vec<String>,
+                   own: ((u32, u32), (i32, i32)),
+                   states: (bool, bool),
+                   first: HostWindow,
+                   steps: Vec<HostWindow>| {
+            let held = format!(r#"{{"version":1,"screens":[{}]}}"#, entries.join(","));
+            let kept = Kept::holding(&held);
+            let (mut memory, _) = WindowMemory::load(
+                host(place, StateReturn::BeforeShown),
+                Box::new(kept.clone()),
+            );
+            let asked = |state: bool| if state { Asked::Entered } else { Asked::No };
+            let ((width, height), (x, y)) = own;
+            memory.arm(
+                Duration::ZERO,
+                Opened {
+                    ordinary: Some(Ordinary {
+                        window: rest::Window {
+                            size: UVec2::new(width, height),
+                            place: Some(IVec2::new(x, y)),
+                        },
+                        on: placed(Some(marks[1])),
+                    }),
+                    maximised: asked(states.0),
+                    fullscreen: asked(states.1),
+                    ..default()
+                },
+                Some(&first),
+            );
+            let mut now = stand(&mut memory, &first, Duration::ZERO, secs(3.0));
+            for step in &steps {
+                now = stand(&mut memory, step, now, secs(3.0));
+            }
+            let documents = kept.documents();
+            let last = documents
+                .last()
+                .cloned()
+                .unwrap_or_else(|| Arrangements::from_json(&held).unwrap());
+            let of = |mark| -> Option<Kept4> {
+                arranged(&last, Some(mark))
+                    .map(|kept| (kept.size, kept.place, kept.maximised, kept.fullscreen))
+            };
+            (of(marks[0]), of(marks[1]), documents.len())
+        };
+        let kept4 =
+            |window: ((u32, u32), Option<(i32, i32)>), states: (bool, bool)| -> Option<Kept4> {
+                let ((width, height), place) = window;
+                Some((
+                    UVec2::new(width, height),
+                    place.map(|(x, y)| IVec2::new(x, y)),
+                    states.0,
+                    states.1,
+                ))
+            };
+        let both = [l, m];
+        let alone = [l];
+
+        // Fullscreen on M, M unplugged, and left on L or not.
+        let m_own = ((1800, 1000), (60, 40));
+        for (laptop_arranged, leaves) in [(true, false), (true, true), (false, true)] {
+            let mut entries = vec![entry(m, 2, m_own, (false, true))];
+            if laptop_arranged {
+                entries.push(entry(l, 1, ((1300, 800), (200, 100)), (false, false)));
+            }
+            let fullscreen = reading(m, &both, ((1920, 1080), (0, 0)), (false, true));
+            let mut steps = vec![reading(l, &alone, ((2560, 1440), (0, 0)), (false, true))];
+            if leaves {
+                steps.push(reading(l, &alone, ((1710, 1070), (0, 37)), (false, false)));
+            }
+            let (on_l, on_m, written) =
+                run(WINDOWS, entries, m_own, (false, true), fullscreen, steps);
+            let case = format!("L arranged: {laptop_arranged}, left: {leaves}");
+            assert_eq!(
+                on_m,
+                kept4(((1800, 1000), Some((60, 40))), (false, true)),
+                "{case}"
+            );
+            match (laptop_arranged, leaves) {
+                (_, false) => assert_eq!(written, 0, "{case}"),
+                (true, true) => assert_eq!(
+                    on_l,
+                    kept4(((1300, 800), Some((200, 100))), (false, false)),
+                    "{case}"
+                ),
+                (false, true) => {
+                    assert_eq!(on_l, kept4(((1710, 1070), None), (false, false)), "{case}")
+                }
+            }
+        }
+
+        // Windows: maximised on M, the display goes.
+        for restored in [true, false] {
+            let entries = vec![
+                entry(m, 2, m_own, (true, false)),
+                entry(l, 1, ((1100, 700), (60, 40)), (false, false)),
+            ];
+            let maximised = reading(m, &both, ((1920, 1040), (0, 0)), (true, false));
+            let steps = if restored {
+                vec![
+                    reading(l, &alone, ((2560, 1400), (0, 0)), (true, false)),
+                    reading(l, &alone, ((1280, 640), (0, 0)), (false, false)),
+                ]
+            } else {
+                vec![
+                    reading(l, &alone, ((1920, 1040), (0, 0)), (false, false)),
+                    maximised.clone(),
+                ]
+            };
+            let (on_l, on_m, _) = run(WINDOWS, entries, m_own, (true, false), maximised, steps);
+            assert_eq!(
+                (on_l, on_m),
+                (
+                    kept4(((1100, 700), Some((60, 40))), (false, false)),
+                    kept4(((1800, 1000), Some((60, 40))), (true, false))
+                ),
+                "restored: {restored}"
+            );
+        }
+
+        // M unplugged, the system puts the window on L, the fullscreen key.
+        let m_own = ((1200, 800), (380, 70));
+        let entries = vec![
+            entry(m, 2, m_own, (false, false)),
+            entry(l, 1, ((1100, 700), (150, 90)), (false, false)),
+        ];
+        let resting = reading(m, &both, m_own, (false, false));
+        let steps = vec![
+            reading(l, &alone, ((1200, 800), (312, 82)), (false, false)),
+            reading(l, &alone, ((2560, 1440), (0, 0)), (false, true)),
+        ];
+        let (on_l, _, _) = run(WINDOWS, entries, m_own, (false, false), resting, steps);
+        assert_eq!(on_l, kept4(((1100, 700), Some((150, 90))), (false, true)));
+
+        // A Mac: zoomed on M, the cable pulled and put back, un-zoomed on M.
+        let m_own = ((1800, 1000), (60, 40));
+        let entries = vec![
+            entry(m, 2, m_own, (true, false)),
+            entry(l, 1, ((1710, 947), (0, 90)), (false, false)),
+        ];
+        let zoomed = reading(m, &both, ((1920, 1055), (0, 25)), (true, false));
+        let steps = vec![
+            reading(l, &alone, ((1710, 1000), (0, 60)), (false, false)),
+            zoomed.clone(),
+            reading(m, &both, ((1700, 1000), (100, 40)), (false, false)),
+        ];
+        let (on_l, on_m, _) = run(
+            Some(DesktopUnit::Points),
+            entries,
+            m_own,
+            (true, false),
+            zoomed,
+            steps,
+        );
+        assert_eq!(
+            (on_l, on_m),
+            (
+                kept4(((1710, 947), Some((0, 90))), (false, false)),
+                kept4(((1800, 1000), Some((60, 40))), (false, false))
+            )
+        );
+    }
+
     /// Under Wayland a start asks for the size of the arrangement used last,
     /// of any kind: here an X11 session's, in a data folder X11 and Wayland
     /// share. A state the player then changes alone is written over that

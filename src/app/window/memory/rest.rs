@@ -596,7 +596,10 @@ mod tests {
             self.connected.retain(|&connected| connected != name);
         }
 
-        /// After a change in the list, the system leaves the window so.
+        /// After a change in the list, the system leaves the window so, and
+        /// is taken to have put it there. Whether it did is the tracker's
+        /// to tell from the readings, so the stories that turn on it are
+        /// told as readings in `track`'s tests as well.
         fn system(
             &mut self,
             name: char,
