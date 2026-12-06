@@ -1787,9 +1787,12 @@ mod tests {
 
     /// A screen unplugged while the game is open takes the window to
     /// another, and none of that is the player's: the arrangement stays in
-    /// the document, so that the screen's return brings it back. What the
-    /// player does afterwards is written. The control is the same move
-    /// with no change in the list of screens, which is the player's carry.
+    /// the document, so that the screen's return brings it back, also
+    /// where the system takes the window out of a state in the same
+    /// reading, moves it a reading after the list changed, or the game
+    /// closes on that reading. What the player does once the window has
+    /// rested is written. The control is the same move with no change in
+    /// the list of screens, which is the player's carry.
     #[test]
     fn what_the_system_does_as_screens_come_and_go_is_not_written() {
         const ON_THE_TELEVISION: &str = r#"{"version":1,"screens":[{"kind":"placed","width":3840,"height":2160,"scale":1500,"turn":0,"used":1,"size":[1600,1000],"place":[440,300],"maximised":false,"fullscreen":false}]}"#;
@@ -1832,23 +1835,56 @@ mod tests {
         assert_eq!(kept.saved()[0].place, Some(IVec2::new(740, 500)));
 
         // A flag that changes with the list is the system's too: the
-        // television goes while the window is fullscreen on it, and the
-        // system brings the window out of fullscreen on the other screen.
+        // television goes while the window is fullscreen or maximised on
+        // it, and the system brings the window out of that state on the
+        // other screen in the same reading as the list's change.
+        for fullscreen in [true, false] {
+            let kept = Kept::holding(ON_THE_TELEVISION);
+            let (mut memory, now) = start(&kept);
+            let mut in_state = on_the_television(window_at((2560, 0), (3840, 2160)));
+            in_state.fullscreen = fullscreen;
+            in_state.maximised = !fullscreen;
+            let now = stand(&mut memory, &in_state, now, secs(5.0));
+            assert_eq!(kept.saved().len(), 1, "the player's state");
+            let now = stand(&mut memory, &moved, now, secs(10.0));
+            assert_eq!(kept.saved().len(), 1, "unplugged in the state");
+            let last = kept.saved()[0];
+            assert_eq!((last.fullscreen, last.maximised), (fullscreen, !fullscreen));
+            assert_eq!(last.screen, the_televisions());
+            assert_eq!(last.place, Some(IVec2::new(440, 300)));
+            // Closing then writes nothing either.
+            memory.close(Some(now), Some(&moved));
+            assert_eq!(kept.saved().len(), 1);
+        }
+
+        // The system is given until the window's next rest. Here the list
+        // loses the television a reading before the system moves the
+        // window, and the move comes three quarters of a second later: it
+        // is the system's. A move once the window has rested is the
+        // player's.
         let kept = Kept::holding(ON_THE_TELEVISION);
         let (mut memory, now) = start(&kept);
-        let mut fullscreen = on_the_television(window_at((2560, 0), (3840, 2160)));
-        fullscreen.fullscreen = true;
-        let now = stand(&mut memory, &fullscreen, now, secs(5.0));
-        assert_eq!(kept.saved().len(), 1, "the player's fullscreen");
-        let now = stand(&mut memory, &moved, now, secs(10.0));
-        assert_eq!(kept.saved().len(), 1, "unplugged while fullscreen");
-        let last = kept.saved()[0];
-        assert!(last.fullscreen);
-        assert_eq!(last.screen, the_televisions());
-        assert_eq!(last.place, Some(IVec2::new(440, 300)));
-        // Closing then writes nothing either.
+        let gone = HostWindow {
+            screens: vec![one_screen()],
+            screen: None,
+            ..resting.clone()
+        };
+        let now = stand(&mut memory, &gone, now, secs(0.75));
+        let now = stand(&mut memory, &moved, now, secs(3.0));
+        assert!(kept.saves.lock().unwrap().is_empty(), "the system's move");
+        let later = window_at((600, 300), (1600, 1000));
+        stand(&mut memory, &later, now, secs(3.0));
+        assert_eq!(kept.saved().len(), 1, "the player's move");
+        assert_eq!(kept.saved()[0].place, Some(IVec2::new(600, 300)));
+        assert_eq!(kept.saved()[0].screen, mark());
+
+        // A close whose last reading is the first to show the list
+        // changed, with the window moved by the system, writes nothing:
+        // that reading is the system's.
+        let kept = Kept::holding(ON_THE_TELEVISION);
+        let (mut memory, now) = start(&kept);
         memory.close(Some(now), Some(&moved));
-        assert_eq!(kept.saved().len(), 1);
+        assert!(kept.saves.lock().unwrap().is_empty(), "closed as it moved");
 
         // The control: the same move with both screens still listed.
         let kept = Kept::holding(ON_THE_TELEVISION);
@@ -1857,6 +1893,34 @@ mod tests {
         assert_eq!(kept.saved().len(), 1);
         assert_eq!(kept.saved()[0].place, Some(IVec2::new(440, 300)));
         assert_eq!(kept.saved()[0].screen, mark());
+    }
+
+    /// A state first seen in the reading the close takes is written, for
+    /// the screen the window last rested on and over its own window: the
+    /// player pressed the key and quit with no reading between.
+    #[test]
+    fn a_state_first_seen_at_the_close_is_written() {
+        let kept = Kept::holding(SAVED);
+        let mut memory = memory(&kept);
+        let resting = window_at((300, 200), (1200, 800));
+        memory.arm(
+            Duration::ZERO,
+            Opened {
+                ordinary: Some(saved_ordinary()),
+                ..default()
+            },
+            Some(&resting),
+        );
+        let now = stand(&mut memory, &resting, Duration::ZERO, secs(3.0));
+        assert!(kept.saves.lock().unwrap().is_empty());
+        let mut fullscreen = window_at((0, 0), (2560, 1440));
+        fullscreen.fullscreen = true;
+        memory.close(Some(now), Some(&fullscreen));
+        let saved = kept.saved();
+        assert_eq!(saved.len(), 1);
+        assert!(saved[0].fullscreen && !saved[0].maximised);
+        assert_eq!(saved[0].size, UVec2::new(1200, 800));
+        assert_eq!(saved[0].place, Some(IVec2::new(300, 200)));
     }
 
     /// A minimised window is never read: Windows reports it far off every
