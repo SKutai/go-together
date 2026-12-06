@@ -1125,8 +1125,8 @@ mod tests {
         story.opens("T", 'T', "T 1440x740 centred, maximised (lent from S)");
     }
 
-    /// Where the system put the window where it is, every rest after that
-    /// takes what the system did, the player's ordinary one too: a later
+    /// Where the system put the window where it is, the next rest ends
+    /// that, the player's ordinary one too: a later
     /// rest of the system's in a state, with the window put nowhere, leaves
     /// the window beneath it the player's, and it is written when the
     /// player leaves the state.
