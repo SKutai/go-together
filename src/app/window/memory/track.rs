@@ -2524,41 +2524,56 @@ mod tests {
     /// be where it is going. Here the window opens in it on a screen whose
     /// own window is 1200x800 at (300, 200), is dragged out to 1100x700 at
     /// (700, 400), and the game quits half a second later: nothing is
-    /// written. The control quits three seconds after the drag, and the
-    /// window dragged out is written as that screen's own.
+    /// written. The control is the same quit half a second after the
+    /// screen's own window, opened ordinary, is moved and resized there,
+    /// which changes no flag: the quit writes the window as that screen's
+    /// own.
     #[test]
     fn a_quit_just_after_leaving_the_openings_own_maximise_writes_nothing() {
         let l = one_screen();
+        let on_l = |place: (i32, i32), size: (u32, u32)| HostWindow {
+            screen: Some(l),
+            screens: vec![l],
+            ..window_at(place, size)
+        };
         let maximised_on_l = HostWindow {
             maximised: true,
-            screen: Some(l),
-            screens: vec![l],
-            ..window_at((0, 25), (2560, 1375))
+            ..on_l((0, 25), (2560, 1375))
         };
-        let dragged_out = HostWindow {
-            screen: Some(l),
-            screens: vec![l],
-            ..window_at((700, 400), (1100, 700))
+        let ordinary_on_l = on_l((300, 200), (1200, 800));
+        let dragged_out = on_l((700, 400), (1100, 700));
+        let in_its_own = Opened {
+            ordinary: Some(saved_ordinary()),
+            maximised: Asked::Entered,
+            maximise_its_own: true,
+            ..default()
         };
-        for (after, written) in [(secs(0.5), false), (secs(3.0), true)] {
+        let ordinary = Opened {
+            ordinary: Some(saved_ordinary()),
+            ..default()
+        };
+        for (name, opened, from, written) in [
+            (
+                "out of the opening's own maximise",
+                in_its_own,
+                &maximised_on_l,
+                false,
+            ),
+            ("the control", ordinary, &ordinary_on_l, true),
+        ] {
             let kept = Kept::holding(SAVED);
             let mut memory = memory(&kept);
-            memory.arm(
-                Duration::ZERO,
-                Opened {
-                    ordinary: Some(saved_ordinary()),
-                    maximised: Asked::Entered,
-                    maximise_its_own: true,
-                    ..default()
-                },
-                Some(&maximised_on_l),
+            memory.arm(Duration::ZERO, opened, Some(from));
+            let now = stand(&mut memory, from, Duration::ZERO, secs(5.0));
+            assert!(kept.saves.lock().unwrap().is_empty(), "{name}: the start");
+            let now = stand(&mut memory, &dragged_out, now, secs(0.5));
+            assert!(
+                kept.saves.lock().unwrap().is_empty(),
+                "{name}: before the quit"
             );
-            let now = stand(&mut memory, &maximised_on_l, Duration::ZERO, secs(5.0));
-            assert!(kept.saves.lock().unwrap().is_empty(), "the start");
-            let now = stand(&mut memory, &dragged_out, now, after);
             memory.close(Some(now), Some(&dragged_out));
             let last = kept.documents().pop();
-            assert_eq!(last.is_some(), written, "a quit {after:?} after");
+            assert_eq!(last.is_some(), written, "{name}: the quit");
             if let Some(last) = last {
                 let own = arranged(&last, mark()).expect("the screen's own");
                 assert_eq!(
