@@ -325,6 +325,9 @@ pub(crate) struct Opened {
     /// The index in the document of the screen whose own arrangement
     /// opened, where one did: the start counts as a use of it.
     pub(crate) own: Option<usize>,
+    /// Under Wayland, the size the opening asked for: a state the player
+    /// changes alone is written over it until they size the window.
+    pub(crate) asked: Option<UVec2>,
 }
 
 /// What has become of a maximise the opening borrowed
@@ -640,7 +643,7 @@ impl WindowMemory {
                 Borrowed::No
             },
             opening_fullscreen_until: (opened.fullscreen == Asked::Entered).then_some(now + SETTLE),
-            rests: Rests::start(on, window, seen, opened.ordinary_unread),
+            rests: Rests::start(on, window, seen, opened.ordinary_unread, opened.asked),
         });
         if let Some(own) = opened.own
             && self.record.started_on(own)
@@ -3648,6 +3651,66 @@ mod tests {
         };
         stand(&mut memory, &joined, now, secs(5.0));
         assert!(kept.saves.lock().unwrap().is_empty(), "the list's doing");
+    }
+
+    /// Under Wayland a start asks for the size of the arrangement used last,
+    /// of any kind: here an X11 session's, in a data folder X11 and Wayland
+    /// share. A state the player then changes alone is written over that
+    /// size, not over the Wayland arrangement's own older one, on the way
+    /// in and on the way out. A window the player sizes first is theirs,
+    /// and a state after it goes over that.
+    #[test]
+    fn under_wayland_a_state_alone_goes_over_the_size_asked_for() {
+        let shared = r#"{"version":1,"screens":[{"kind":"x11","width":2560,"height":1440,"scale":1000,"used":2,"size":[1600,900],"maximised":false,"fullscreen":false,"on_its_screen":true},{"kind":"wayland","used":1,"size":[1200,700],"maximised":false,"fullscreen":false}]}"#;
+        let under_wayland = |size: (u32, u32), fullscreen: bool| HostWindow {
+            place: None,
+            minimised: None,
+            primary: None,
+            fullscreen,
+            ..window_at((0, 0), size)
+        };
+        let waylands = |document: &Arrangements| {
+            document
+                .find(ScreenKind::Wayland, None)
+                .and_then(|index| document.screen(index).arrangement)
+                .expect("the Wayland arrangement")
+        };
+        for resized in [false, true] {
+            let kept = Kept::holding(shared);
+            let (mut memory, _) =
+                WindowMemory::load(host(None, StateReturn::BeforeShown), Box::new(kept.clone()));
+            let resting = under_wayland((1600, 900), false);
+            memory.arm(
+                Duration::ZERO,
+                Opened {
+                    ordinary: memory.ordinary_in(&resting),
+                    asked: Some(UVec2::new(1600, 900)),
+                    ..default()
+                },
+                Some(&resting),
+            );
+            let mut now = stand(&mut memory, &resting, Duration::ZERO, secs(3.0));
+            let size = if resized { (1400, 800) } else { (1600, 900) };
+            let ordinary = under_wayland(size, false);
+            now = stand(&mut memory, &ordinary, now, secs(3.0));
+            let fullscreen = under_wayland((2560, 1440), true);
+            now = stand(&mut memory, &fullscreen, now, secs(3.0));
+            stand(&mut memory, &ordinary, now, secs(3.0));
+            let documents = kept.documents();
+            let written: Vec<_> = documents
+                .iter()
+                .map(|document| {
+                    let arranged = waylands(document);
+                    (arranged.size, arranged.fullscreen)
+                })
+                .collect();
+            let size = UVec2::new(size.0, size.1);
+            let mut expected = vec![(size, true), (size, false)];
+            if resized {
+                expected.insert(0, (size, false));
+            }
+            assert_eq!(written, expected, "resized first: {resized}");
+        }
     }
 
     /// A move still settling when the window is minimised is taken with

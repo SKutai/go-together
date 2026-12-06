@@ -290,11 +290,16 @@ pub(crate) enum Write {
     Window { size: UVec2, place: Option<IVec2> },
     /// The window came to rest in a state, or left one: the two states as
     /// the game holds them, over the arrangement's own ordinary window, or
-    /// over `filling` where the screen has none yet.
+    /// over `filling` where the screen has none yet or `over_filling` says.
     States {
         maximised: bool,
         fullscreen: bool,
         filling: (UVec2, Option<IVec2>),
+        /// Whether the states go over `filling` even where the screen has
+        /// an ordinary window of its own: under Wayland, where `filling`
+        /// is the size the game asked for at this start, until the
+        /// player's own window is written.
+        over_filling: bool,
     },
 }
 
@@ -542,6 +547,7 @@ impl Arrangements {
                 Write::States {
                     maximised,
                     fullscreen,
+                    over_filling: false,
                     ..
                 },
                 Some(before),
@@ -556,8 +562,9 @@ impl Arrangements {
                     maximised,
                     fullscreen,
                     filling: (size, place),
+                    ..
                 },
-                None,
+                _,
             ) => Arrangement {
                 size,
                 place,
@@ -1123,6 +1130,7 @@ mod arrangements_tests {
             maximised,
             fullscreen,
             filling: (UVec2::new(1300, 800), None),
+            over_filling: false,
         };
         let mut arrangements = Arrangements::default();
         let on_the_laptop = placed(laptop);

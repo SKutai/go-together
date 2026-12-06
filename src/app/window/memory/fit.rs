@@ -528,6 +528,7 @@ mod tests {
             maximised,
             fullscreen,
             filling: (UVec2::ZERO, None),
+            over_filling: false,
         };
         arrangements.use_screen(screen, states, &[], false);
         arrangements
@@ -939,6 +940,7 @@ mod arranged_tests {
                     maximised,
                     fullscreen,
                     filling,
+                    over_filling: false,
                 };
                 arrangements.use_screen(screen, states, &[], false);
             }

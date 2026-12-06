@@ -15,10 +15,14 @@
 //!   state. That screen's two states are written over its own ordinary
 //!   window, or where it has none over the filling ([`Rests::filling`]).
 //! - **A state is entered or left on the same screen**: that screen's two
-//!   states as they are now. Where the ordinary window the player comes
-//!   to on leaving a state is not the starting point there, the window is
-//!   written too, unless it is the system's (below), or given by a Linux
-//!   desktop on the way out of a state the opening entered.
+//!   states as they are now, over its own ordinary window. Under Wayland,
+//!   until the player's own window is written in the run, they go over
+//!   the size the opening asked for instead: that of the arrangement used
+//!   last, which may be an X11 session's. Where the ordinary window the
+//!   player comes to on leaving a state is not the starting point there,
+//!   the window is written too, unless it is the system's (below), or
+//!   given by a Linux desktop on the way out of a state the opening
+//!   entered.
 //! - **An ordinary window changes at rest on the same screen**: that
 //!   screen's arrangement becomes it, unless it is the first to settle
 //!   under a Linux opening that asked for a state without reading the
@@ -114,6 +118,10 @@ pub(crate) struct Rests {
     /// of the opening's that arrives late has the desktop's window beneath
     /// it too.
     unread: bool,
+    /// Under Wayland, the size the opening asked for, until the player's
+    /// own ordinary window is written: a state changed alone is written
+    /// over it, not over the arrangement's own window.
+    asked: Option<UVec2>,
 }
 
 impl Rests {
@@ -122,12 +130,14 @@ impl Rests {
     /// `beneath_not_theirs` says the opening did not read the ordinary
     /// window: the one shown when its state is first left, or the first to
     /// settle while a state it asked for has not arrived, is the
-    /// desktop's, not the player's.
+    /// desktop's, not the player's. `asked` is the size the opening asked
+    /// for under Wayland, and `None` elsewhere.
     pub(crate) fn start(
         on: Option<ScreenUsed>,
         window: Option<Window>,
         states: States,
         beneath_not_theirs: bool,
+        asked: Option<UVec2>,
     ) -> Self {
         let mark = on.and_then(|on| on.mark);
         Self {
@@ -140,6 +150,7 @@ impl Rests {
             systems_next: false,
             systems_put_it: false,
             unread: beneath_not_theirs,
+            asked,
         }
     }
 
@@ -181,8 +192,12 @@ impl Rests {
     /// The ordinary window a state written to `on` is made over where that
     /// screen has none of its own: the window the opening fitted there,
     /// with its place, or else the size last settled in this run, with
-    /// none.
+    /// none. Under Wayland, until the player's own window is written, the
+    /// size the opening asked for.
     fn filling(&self, on: ScreenUsed) -> (UVec2, Option<IVec2>) {
+        if let Some(asked) = self.asked {
+            return (asked, None);
+        }
         match self.fitted {
             Some((mark, window)) if mark == on.mark => (window.size, window.place),
             _ => (
@@ -223,18 +238,20 @@ impl Rests {
         };
         // Every rest takes what the system did to the window.
         self.systems_put_it = false;
-        match self.rested {
-            _ if std::mem::take(&mut self.systems_next) => {}
+        let written = match self.rested {
+            _ if std::mem::take(&mut self.systems_next) => false,
             // The first rest where the opening knew neither the window nor
             // its screen is the starting point.
-            None => {}
+            None => false,
             Some(rested) if !same(rested, on) => {
                 document.use_screen(on, write, connected, true);
+                true
             }
             Some(_) if self.states.any() => {
                 let theirs = !std::mem::take(&mut self.beneath_not_theirs);
                 if theirs && known != Some(window) {
                     document.use_screen(on, write, connected, false);
+                    true
                 } else {
                     // The system's window is the starting point, and the
                     // size a filling is made of.
@@ -243,21 +260,29 @@ impl Rests {
                         maximised: false,
                         fullscreen: false,
                         filling: self.filling(on),
+                        over_filling: self.asked.is_some(),
                     };
                     document.use_screen(on, states, connected, false);
+                    false
                 }
             }
             // Moved to another turn among screens alike: a use, though the
             // arrangement comes out as it was.
             Some(rested) if rested.turn != on.turn => {
                 document.use_screen(on, write, connected, false);
+                true
             }
             // Where the opening did not read the window, the first to settle
             // is the desktop's: the starting point, unwritten.
             Some(_) if known.is_some_and(|known| known != window) && !self.beneath_not_theirs => {
                 document.use_screen(on, write, connected, false);
+                true
             }
-            Some(_) => {}
+            Some(_) => false,
+        };
+        // The player's own window is what a state goes over from now on.
+        if written {
+            self.asked = None;
         }
         self.know(on, window);
         self.rested = Some(on);
@@ -278,6 +303,7 @@ impl Rests {
             maximised: states.maximised,
             fullscreen: states.fullscreen,
             filling: self.filling(on),
+            over_filling: self.asked.is_some(),
         };
         // Every rest takes what the system did to the window.
         let put_it = std::mem::take(&mut self.systems_put_it);
@@ -329,6 +355,7 @@ impl Rests {
                 maximised: states.maximised,
                 fullscreen: states.fullscreen,
                 filling: self.filling(rested),
+                over_filling: self.asked.is_some(),
             };
             document.use_screen(rested, write, connected, false);
             self.states = states;
@@ -435,6 +462,7 @@ mod tests {
                         maximised,
                         fullscreen,
                         filling: (UVec2::ZERO, None),
+                        over_filling: false,
                     };
                     self.document
                         .use_screen(self.spot(name), states, &[], false);
@@ -501,7 +529,7 @@ mod tests {
                 size: plan.size,
                 place: Some(place),
             };
-            self.rests = Rests::start(Some(self.spot(name)), Some(window), held, false);
+            self.rests = Rests::start(Some(self.spot(name)), Some(window), held, false, None);
         }
 
         fn rest(&mut self, name: char, size: (u32, u32), place: (i32, i32)) {

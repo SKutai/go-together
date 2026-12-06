@@ -448,6 +448,11 @@ pub(crate) fn open_the_remembered_window(
         opening.steps = steps_for(&plan, kind, host.maximised, host.fullscreen, now);
         opening.unit = host.place;
         opening.opened.own = plan.own;
+        // Under Wayland a state the player changes alone is written over
+        // the size asked for here.
+        if kind == HostKind::Unplaced {
+            opening.opened.asked = Some(plan.size);
+        }
         // Where the window cannot be read ordinary before a state is
         // entered, the plan is all that is known of the window beneath.
         let enters_a_state = opening
@@ -1642,6 +1647,47 @@ mod tests {
         assert_eq!(
             first.mode,
             WindowMode::BorderlessFullscreen(MonitorSelection::Current)
+        );
+    }
+
+    /// Under Wayland the opening asks for the size of the arrangement used
+    /// last, here an X11 session's in a data folder the two share, and a
+    /// state the player then changes alone is written over that size, not
+    /// over the Wayland arrangement's own.
+    #[test]
+    fn under_wayland_a_state_changed_alone_goes_over_the_size_asked_for() {
+        let shared = r#"{"version":1,"screens":[{"kind":"x11","width":2560,"height":1440,"scale":1000,"used":2,"size":[1600,900],"maximised":false,"fullscreen":false,"on_its_screen":true},{"kind":"wayland","used":1,"size":[1200,700],"maximised":false,"fullscreen":false}]}"#;
+        let kept = Kept::holding(shared);
+        system_shows(Some(HostWindow {
+            place: None,
+            minimised: None,
+            primary: None,
+            ..window_at((0, 0), (1600, 900))
+        }));
+        let mut app = memory_app(host(None, StateReturn::AsShown), &kept);
+        app.update();
+        assert_eq!(window(&mut app).size(), Vec2::new(1600.0, 900.0));
+        for _ in 0..12 {
+            wait(&mut app, Duration::from_millis(250));
+            app.update();
+        }
+        assert!(armed(&app) && kept.saves.lock().unwrap().is_empty());
+        system_changes(|shown| {
+            shown.fullscreen = true;
+            shown.pixels = UVec2::new(2560, 1440);
+        });
+        for _ in 0..12 {
+            wait(&mut app, Duration::from_millis(250));
+            app.update();
+        }
+        let written = kept.documents().pop().expect("the player's fullscreen");
+        let waylands = written
+            .find(ScreenKind::Wayland, None)
+            .and_then(|index| written.screen(index).arrangement)
+            .expect("the Wayland arrangement");
+        assert_eq!(
+            (waylands.size, waylands.fullscreen),
+            (UVec2::new(1600, 900), true)
         );
     }
 

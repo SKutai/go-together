@@ -658,11 +658,14 @@ Which arrangement opens, and how, is a rule over numbers alone
   arrangement belongs to the screen that is primary, and opens at its size
   where it was written on a screen alike the primary one and cut as above
   where not. Under Wayland a program cannot ask for a place and is told
-  nothing of its screens, so one arrangement serves them all: the game asks
-  for its size and states, tests nothing and leaves the fitting to the
-  compositor. Since under neither can the game tell which screen the window
-  was on, any screen leaving the list while it runs is taken as the
-  window's own, and under X11 so is a change of the primary screen.
+  nothing of its screens, so one arrangement serves them all. The game asks
+  for the size and states of the arrangement used last, which is that one
+  unless an X11 session sharing the data folder has written since, tests
+  nothing and leaves the fitting to the compositor; a state the player then
+  changes before sizing the window is written over the size asked for.
+  Since under neither can the game tell which screen the window was on, any
+  screen leaving the list while it runs is taken as the window's own, and
+  under X11 so is a change of the primary screen.
 
 What that costs a player - a window resting a second on a screen in the
 middle of a drag becomes that screen's arrangement, a screen listed and
