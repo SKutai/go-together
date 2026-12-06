@@ -4147,6 +4147,131 @@ mod tests {
         }
     }
 
+    /// The list of screens is read while the window is minimised too. A
+    /// screen that leaves and comes back meanwhile is a change: the window
+    /// restored maximised rests as the system's, and the window the player
+    /// then leaves the maximise for is theirs.
+    #[test]
+    fn the_list_is_read_while_the_window_is_minimised() {
+        let kept = Kept::holding(SAVED);
+        let mut memory = memory(&kept);
+        let resting = with_both(window_at((300, 200), (1200, 800)));
+        memory.arm(
+            Duration::ZERO,
+            Opened {
+                ordinary: Some(saved_ordinary()),
+                ..default()
+            },
+            Some(&resting),
+        );
+        let now = stand(&mut memory, &resting, Duration::ZERO, secs(3.0));
+        let minimised = HostWindow {
+            minimised: Some(true),
+            ..resting.clone()
+        };
+        let now = stand(&mut memory, &minimised, now, secs(1.0));
+        let alone = HostWindow {
+            screens: vec![one_screen()],
+            ..minimised.clone()
+        };
+        let now = stand(&mut memory, &alone, now, secs(1.0));
+        let now = stand(&mut memory, &minimised, now, secs(1.0));
+        let mut maximised = with_both(window_at((-8, -8), (2560, 1377)));
+        maximised.maximised = true;
+        let now = stand(&mut memory, &maximised, now, secs(3.0));
+        assert!(kept.saves.lock().unwrap().is_empty(), "the system's rest");
+        stand(
+            &mut memory,
+            &with_both(window_at((500, 300), (1100, 700))),
+            now,
+            secs(3.0),
+        );
+        let saved = kept.saved();
+        assert_eq!(saved.len(), 1);
+        assert_eq!(
+            (saved[0].size, saved[0].maximised),
+            (UVec2::new(1100, 700), false)
+        );
+    }
+
+    /// A close after a change in the list, with a state left and not yet
+    /// at rest, writes nothing: the leaving is given up with the rest that
+    /// would have been the system's. The control is the same close with
+    /// no change in the list, which writes the leaving.
+    #[test]
+    fn a_close_after_a_change_in_the_list_gives_up_a_state_left() {
+        for joined in [true, false] {
+            let kept = Kept::holding(SAVED);
+            let mut memory = memory(&kept);
+            let resting = window_at((300, 200), (1200, 800));
+            memory.arm(
+                Duration::ZERO,
+                Opened {
+                    ordinary: Some(saved_ordinary()),
+                    ..default()
+                },
+                Some(&resting),
+            );
+            let now = stand(&mut memory, &resting, Duration::ZERO, secs(3.0));
+            let mut fullscreen = window_at((0, 0), (2560, 1440));
+            fullscreen.fullscreen = true;
+            let now = stand(&mut memory, &fullscreen, now, secs(3.0));
+            assert_eq!(kept.saved().len(), 1, "the player's fullscreen");
+            let listed = |reading: HostWindow| if joined { with_both(reading) } else { reading };
+            let now = stand(
+                &mut memory,
+                &listed(fullscreen.clone()),
+                now,
+                Duration::ZERO,
+            );
+            let left = listed(resting.clone());
+            let now = stand(&mut memory, &left, now, Duration::ZERO);
+            memory.close(Some(now), Some(&left));
+            let saved = kept.saved();
+            if joined {
+                assert_eq!(saved.len(), 1, "given up");
+            } else {
+                assert_eq!(saved.len(), 2, "the leaving");
+                assert!(!saved[1].fullscreen);
+            }
+        }
+    }
+
+    /// A close 1.5 seconds after a flag's change, the window still moving
+    /// as the system's way out of the maximise animates it, is within
+    /// [`CLOSING_GUARD`]: the flag is written, over the screen's own
+    /// window, and the last reading's window is not.
+    #[test]
+    fn a_close_within_the_guard_writes_the_flag_and_not_the_window() {
+        let kept = Kept::holding(SAVED);
+        let mut memory = memory(&kept);
+        let resting = window_at((300, 200), (1200, 800));
+        memory.arm(
+            Duration::ZERO,
+            Opened {
+                ordinary: Some(saved_ordinary()),
+                ..default()
+            },
+            Some(&resting),
+        );
+        let now = stand(&mut memory, &resting, Duration::ZERO, secs(3.0));
+        let mut maximised = window_at((-8, -8), (2560, 1377));
+        maximised.maximised = true;
+        let mut now = stand(&mut memory, &maximised, now, secs(3.0));
+        assert_eq!(kept.saved().len(), 1, "the player's maximise");
+        let mut last = maximised.clone();
+        for step in 0..7 {
+            last = window_at((100 + 20 * step, 80), (2000 - 100 * step as u32, 1100));
+            now = stand(&mut memory, &last, now, Duration::ZERO);
+        }
+        memory.close(Some(now - SAMPLE_EVERY), Some(&last));
+        assert_eq!(
+            kept.saved().last(),
+            Some(&UsedLast::of_json(SAVED)),
+            "the flag, over the screen's own window"
+        );
+    }
+
     /// Under Wayland a start asks for the size of the arrangement used last,
     /// of any kind: here an X11 session's, in a data folder X11 and Wayland
     /// share. A state the player then changes alone is written over that
