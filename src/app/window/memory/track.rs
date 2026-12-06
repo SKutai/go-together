@@ -790,11 +790,12 @@ impl WindowMemory {
         // screens alike, or onto a screen whose corner is not the last
         // one's, or where the window went from neither state into one. The
         // corner also counts a join that lays the window's own screen out
-        // again, and the state one the player entering a state just as a
-        // screen alike joins, neither of which the game can tell apart. The
-        // state counts where the corner cannot: an alike screen coming back
-        // as the main or primary one on the left takes the desktop's corner
-        // the other held while it was away, at the same turn.
+        // again, and the state counts the player entering a state just as a
+        // screen alike joins: the game can tell neither from the system's
+        // doing. The state counts where the corner cannot: an alike screen
+        // coming back as the main or primary one on the left takes the
+        // desktop's corner the other held while it was away, at the same
+        // turn.
         let moved = before.map(|before| (before.mark, before.turn))
             != on.map(|on| (on.mark, on.turn))
             || corner_before
@@ -810,8 +811,10 @@ impl WindowMemory {
         }
         // The opening's own maximise is its own on the screen the window
         // last rested on alone: the window maximised on another, carried
-        // there by the player or the system, is in a maximise held.
-        let where_it_was = |on: Option<ScreenUsed>| on.map(|on| (on.kind, on.mark, on.turn));
+        // there by the player or the system, is in a maximise held. Screens
+        // alike share one arrangement, so a maximise at another turn among
+        // them, as where one joins or leaves on the left, is still its own.
+        let where_it_was = |on: Option<ScreenUsed>| on.map(|on| (on.kind, on.mark));
         let in_its_own = tracker.its_own == ItsOwn::Standing
             && reading.maximised
             && !reading.fullscreen
@@ -2339,8 +2342,12 @@ mod tests {
     /// at (300, 200), with a second screen beside it. Carried to the second
     /// in it, as Windows does with Win+Shift+Arrow, the window is in a
     /// maximise held, and that screen's arrangement is written maximised,
-    /// as at any carry in a state. Asked for and not yet seen when the
-    /// window's own screen leaves, the maximise is given up, as any state
+    /// as at any carry in a state. A screen alike its own joining or leaving
+    /// on the left changes only the window's turn among them, and alike
+    /// screens share one arrangement, so the maximise is still the
+    /// opening's own: the fullscreen key then writes the fullscreen alone.
+    /// Asked for and not yet seen when the window's own screen leaves, the
+    /// maximise is given up, as any state
     /// the opening waits for is then: one that arrives after that is the
     /// player's, and written. The control is the same maximise arriving
     /// late with no screen leaving, which is the opening's own and written
@@ -2367,12 +2374,17 @@ mod tests {
         };
         let ordinary_on_l = on(l, &[l, m], (300, 200), (1200, 800));
         let maximised_on_l = maximised(on(l, &[l, m], (0, 25), (2560, 1375)));
-        let start = |kept: &Kept, asked: Asked, reading: &HostWindow| {
+        // The window read as the opening ends, at its turn among screens
+        // alike.
+        let start_at = |kept: &Kept, asked: Asked, reading: &HostWindow, turn: u32| {
             let mut memory = memory(kept);
             memory.arm(
                 Duration::ZERO,
                 Opened {
-                    ordinary: Some(saved_ordinary()),
+                    ordinary: Some(Ordinary {
+                        on: placed(mark()).map(|on| ScreenUsed { turn, ..on }),
+                        ..saved_ordinary()
+                    }),
                     maximised: asked,
                     maximise_its_own: true,
                     ..default()
@@ -2383,6 +2395,8 @@ mod tests {
             assert!(kept.saves.lock().unwrap().is_empty());
             (memory, now)
         };
+        let start =
+            |kept: &Kept, asked: Asked, reading: &HostWindow| start_at(kept, asked, reading, 0);
         let m_mark = Some(ScreenMark::of(m.pixels, m.scale));
 
         // Carried in it to the other screen.
@@ -2409,6 +2423,53 @@ mod tests {
         let saved = kept.saved();
         assert_eq!(saved.len(), 1);
         assert_eq!((saved[0].screen, saved[0].maximised), (m_mark, true));
+
+        // A screen alike its own joining on the left, and one leaving there:
+        // the window stays where it is, at another turn, still in the
+        // opening's own maximise, so the fullscreen key writes the
+        // fullscreen alone.
+        let alike_on_the_left = HostScreen {
+            origin: IVec2::new(-2560, 0),
+            ..l
+        };
+        let fullscreen_on_l = |screens: &[HostScreen]| HostWindow {
+            fullscreen: true,
+            ..on(l, screens, (0, 0), (2560, 1440))
+        };
+        for (before, turn, after) in [
+            (vec![l], 0, vec![l, alike_on_the_left]),
+            (vec![alike_on_the_left, l], 1, vec![l]),
+        ] {
+            let kept = Kept::holding(SAVED);
+            let (mut memory, now) = start_at(
+                &kept,
+                Asked::Entered,
+                &maximised(on(l, &before, (0, 25), (2560, 1375))),
+                turn,
+            );
+            let now = stand(
+                &mut memory,
+                &maximised(on(l, &after, (0, 25), (2560, 1375))),
+                now,
+                secs(5.0),
+            );
+            assert!(
+                kept.saves.lock().unwrap().is_empty(),
+                "{} screens to {}: nothing at the change",
+                before.len(),
+                after.len()
+            );
+            stand(&mut memory, &fullscreen_on_l(&after), now, secs(5.0));
+            let written = kept.documents().pop().expect("the fullscreen key");
+            let shared = arranged(&written, mark()).expect("the screen's own");
+            assert_eq!(
+                (shared.maximised, shared.fullscreen),
+                (false, true),
+                "{} screens to {}: the fullscreen alone",
+                before.len(),
+                after.len()
+            );
+        }
 
         // The control: arriving late, its screen still there.
         let kept = Kept::holding(SAVED);
