@@ -124,9 +124,9 @@
 //!   and has not been.
 //! - Under X11 the game reads the screens as it starts. winit 0.30.13 keeps
 //!   the list it read first until something makes it read the list again,
-//!   so a screen unplugged or plugged in, a changed resolution and another
-//!   screen made primary are seen at the next start (seen under Xvfb and
-//!   under sway's Xwayland, 2026-12-06; `track`). On a desktop that runs an
+//!   so an output switched off, a changed resolution and another screen
+//!   made primary are seen at the next start (seen under Xvfb and under
+//!   sway's Xwayland, 2026-12-06; `track`). On a desktop that runs an
 //!   XSETTINGS manager, one already running as the game starts, a change of
 //!   its settings makes winit read the list again (read in winit's source
 //!   and not tried), and whether a desktop changes them as its screens
@@ -152,8 +152,9 @@
 //!   monitor connected, and mirroring; a Mac with "Displays have separate
 //!   Spaces" off; how a Mac carries a zoomed or fullscreen window between
 //!   screens, and what it un-zooms to after a zoom it entered again on a
-//!   screen that came back; X11 with two outputs; an X11 desktop that runs
-//!   an XSETTINGS manager.
+//!   screen that came back; X11 with two outputs, but for two headless
+//!   outputs of sway's Xwayland in a container; a monitor unplugged under
+//!   X11; an X11 desktop that runs an XSETTINGS manager.
 //!
 //! # A first run stays a first run
 //!

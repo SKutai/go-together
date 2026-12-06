@@ -737,8 +737,10 @@ Not seen:
   with a monitor connected, mirroring, a Mac with "Displays have separate
   Spaces" off, how a Mac carries a zoomed or fullscreen window between
   screens and what it un-zooms to after a zoom it entered again on a screen
-  that came back, and X11 with two outputs, but for two screens of sway's
-  Xwayland in a container, were not tried at all.
+  that came back, a monitor unplugged under X11, which winit may still list
+  where nothing switches its output off (read in winit's source), and X11
+  with two outputs, but for two screens of sway's Xwayland in a container,
+  were not tried at all.
 - A Mac with its Dock showing, where the maximised frame stops short of the
   Dock and the fullscreen one does not, so that a fullscreen start may show a
   step of the Dock's thickness; a Mac whose menu bar shows on the desktop, as
@@ -798,15 +800,17 @@ Eight limits are known, each given with how it is known:
   something makes it read the list again, so a change in the list - a screen
   unplugged or plugged in, a changed resolution, another screen made
   primary - is seen on a Mac, on Windows and under Wayland, and under X11 at
-  the next start (seen under Xvfb and under sway's Xwayland, 2026-12-06).
-  What the window does after such a change, until the list is read again,
-  is taken as the player's and written to the arrangement of the screen that
-  was primary at the start. On a desktop that runs an XSETTINGS manager, one
-  already running as the game starts, a change of its settings makes winit
-  read the list again (read in winit's source and not tried); no setup the
-  game was tried on runs one, and whether a desktop changes those settings
-  as its screens change is not seen. From the moment the list is read again,
-  the rules for a list that changes apply.
+  the next start (seen under Xvfb and under sway's Xwayland on 2026-12-06
+  for an output switched off, a changed resolution and another output made
+  primary; no cable was pulled). What the window does after such a change,
+  until the list is read again, is taken as the player's and written to the
+  arrangement of the screen that was primary at the start. On a desktop that
+  runs an XSETTINGS manager, one already running as the game starts, a
+  change of its settings makes winit read the list again (read in winit's
+  source and not tried); no setup the game was tried on runs one, and
+  whether a desktop changes those settings as its screens change is not
+  seen. From the moment the list is read again, the rules for a list that
+  changes apply.
 - A window manager may place the window as it likes whatever the game asks:
   xfwm4 put it in the top-left corner, on a first run too (seen).
 - The size a desktop gives the window as it opens is not the player's and is
