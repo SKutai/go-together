@@ -150,14 +150,15 @@
 //! that rest is the player's, but for one thing. Where the change put the
 //! window in its state where it rests - the window's own screen left, and
 //! the system carried it in its state to another, or a screen joined and
-//! the window was first read on it within [`SETTLE`], as when the system
-//! enters a state again on a screen that came back - the ordinary window
-//! the player first comes to on leaving that state is the system's too,
-//! since it is the window the system put beneath the state. The game
-//! never brings an arrangement back while it runs, so a screen
-//! unplugged while the game is open takes the window to another unwritten,
-//! and the arrangement of the screen that went is there when it comes back
-//! at the next start. The list is read while the window is minimised too,
+//! the window was first read on it within [`SETTLE`] of its joining, as
+//! when the system enters a state again on a screen that came back - the
+//! ordinary window the player first comes to on leaving that state is the
+//! system's too, since it is the window the system put beneath the state;
+//! a second change in the list before that rest leaves it so. The game
+//! never brings an arrangement back while it runs, so a screen unplugged
+//! while the game is open takes the window to another unwritten, and the
+//! arrangement of the screen that went is there when it comes back at the
+//! next start. The list is read while the window is minimised too,
 //! when nothing else is. Where the window's own screen left - under X11,
 //! where the primary screen changed or any screen left, and under Wayland
 //! where any screen left - a state the opening still waited for is given
@@ -364,10 +365,10 @@ struct Tracker {
     /// The screens the system last listed and which of them was primary,
     /// once a reading has listed them.
     screens: Option<(Vec<HostScreen>, Option<usize>)>,
-    /// The screens that joined at the last change in the list, and when:
-    /// a window first read on one of them within [`SETTLE`] was put there
-    /// by the system.
-    joined: Option<(Vec<ScreenMark>, Duration)>,
+    /// The screens that joined the list within [`SETTLE`], each with when
+    /// it joined: a window first read on one of them within [`SETTLE`] of
+    /// its joining was put there by the system.
+    joined: Vec<(ScreenMark, Duration)>,
     /// The screen the last reading showed the window on, and the ordinary
     /// window it showed, if it was of one: what the game's end goes by
     /// where it has no frame to read in.
@@ -629,7 +630,7 @@ impl WindowMemory {
             settling: None,
             standing: None,
             screens: reading.map(|reading| (reading.screens.clone(), reading.primary)),
-            joined: None,
+            joined: Vec::new(),
             last_on: on,
             last_ordinary: None,
             borrowed: if opened.borrowed_maximise {
@@ -696,9 +697,8 @@ impl WindowMemory {
             return;
         };
         tracker.last_on = on;
-        let on_a_joined_screen = tracker.joined.as_ref().is_some_and(|(joined, at)| {
-            now.saturating_sub(*at) <= SETTLE
-                && on.is_some_and(|on| on.mark.is_some_and(|mark| joined.contains(&mark)))
+        let on_a_joined_screen = tracker.joined.iter().any(|&(joined, at)| {
+            now.saturating_sub(at) <= SETTLE && on.is_some_and(|on| on.mark == Some(joined))
         });
         if on_a_joined_screen {
             tracker.rests.systems_put_it();
@@ -793,13 +793,14 @@ impl WindowMemory {
             };
             let fewer = |mark| count(&reading.screens, mark) < count(before, mark);
             let more = |mark: &ScreenMark| count(&reading.screens, *mark) > count(before, *mark);
-            tracker.joined = Some((
-                fit::marks_of(&reading.screens)
-                    .into_iter()
-                    .filter(more)
-                    .collect(),
-                now,
-            ));
+            // Each join is kept with its own time until SETTLE has passed,
+            // so a second change soon after does not hide it.
+            tracker
+                .joined
+                .retain(|&(_, at)| now.saturating_sub(at) <= SETTLE);
+            for mark in fit::marks_of(&reading.screens).into_iter().filter(more) {
+                tracker.joined.push((mark, now));
+            }
             let primary_mark = |screens: &[HostScreen], primary: Option<usize>| {
                 primary
                     .and_then(|index| screens.get(index))
@@ -3368,6 +3369,114 @@ mod tests {
         };
         assert_eq!(run(false), UVec2::new(1100, 700), "the player's window");
         assert_eq!(run(true), UVec2::new(1200, 800), "the system's window");
+    }
+
+    /// Where the system put the window in its state with a change in the
+    /// list, a second change before the window rests - another monitor, or
+    /// the screens laid out again - leaves that so: the window beneath is
+    /// still the system's. Once where the window's own screen left and the
+    /// system carried it maximised to the first, and once where a screen
+    /// joined and the system put it maximised there; each beside the same
+    /// with no second change.
+    #[test]
+    fn a_second_change_in_the_list_keeps_the_window_beneath_the_systems() {
+        let third = HostScreen {
+            origin: IVec2::new(-1920, 0),
+            pixels: UVec2::new(1920, 1080),
+            scale: 1.0,
+        };
+        let with = |screens: &[HostScreen], reading: HostWindow| HostWindow {
+            screens: screens.to_vec(),
+            ..reading
+        };
+        let mut maximised = window_at((-8, -8), (2560, 1377));
+        maximised.maximised = true;
+        let mut on_it = on_the_television(window_at((2552, -8), (3840, 2097)));
+        on_it.maximised = true;
+        for second_change in [false, true] {
+            // The television leaves while the window is maximised on it.
+            let kept = Kept::holding(SAVED);
+            let mut memory = memory(&kept);
+            let resting = with_both(window_at((300, 200), (1200, 800)));
+            memory.arm(
+                Duration::ZERO,
+                Opened {
+                    ordinary: Some(saved_ordinary()),
+                    ..default()
+                },
+                Some(&resting),
+            );
+            let now = stand(&mut memory, &resting, Duration::ZERO, secs(3.0));
+            let now = stand(&mut memory, &on_it, now, secs(3.0));
+            assert_eq!(kept.saved().len(), 1);
+            memory.sample(now, &maximised);
+            let now = now + SAMPLE_EVERY;
+            let screens = if second_change {
+                vec![one_screen(), third]
+            } else {
+                vec![one_screen()]
+            };
+            let now = stand(
+                &mut memory,
+                &with(&screens, maximised.clone()),
+                now,
+                secs(3.0),
+            );
+            assert_eq!(kept.saved().len(), 1, "the system's rest");
+            let beneath = with(&screens, window_at((440, 300), (1600, 1000)));
+            stand(&mut memory, &beneath, now, secs(3.0));
+            let first = arranged(kept.documents().last().unwrap(), mark()).unwrap();
+            assert_eq!(
+                (first.size, first.place, first.maximised),
+                (UVec2::new(1200, 800), Some(IVec2::new(300, 200)), false),
+                "a screen left, second change {second_change}"
+            );
+
+            // The television joins while the window is maximised on the
+            // first screen, and the system puts it maximised there.
+            drop(memory);
+            let kept = Kept::holding(SAVED);
+            let mut memory = self::memory(&kept);
+            let resting = window_at((300, 200), (1200, 800));
+            memory.arm(
+                Duration::ZERO,
+                Opened {
+                    ordinary: Some(saved_ordinary()),
+                    ..default()
+                },
+                Some(&resting),
+            );
+            let now = stand(&mut memory, &resting, Duration::ZERO, secs(3.0));
+            let now = stand(&mut memory, &maximised, now, secs(3.0));
+            assert_eq!(kept.saved().len(), 1, "the player's maximise");
+            let now = stand(&mut memory, &with_both(maximised.clone()), now, secs(0.25));
+            let screens = if second_change {
+                vec![one_screen(), television(), third]
+            } else {
+                vec![one_screen(), television()]
+            };
+            // The second change comes before the system's move, within a
+            // second of the television joining.
+            let now = stand(
+                &mut memory,
+                &with(&screens, maximised.clone()),
+                now,
+                secs(0.0),
+            );
+            let now = stand(&mut memory, &with(&screens, on_it.clone()), now, secs(3.0));
+            assert_eq!(kept.saved().len(), 1, "put there by the system");
+            let left_there = HostWindow {
+                screens: screens.clone(),
+                ..on_the_television(window_at((3000, 400), (1650, 1050)))
+            };
+            stand(&mut memory, &left_there, now, secs(3.0));
+            let televisions = arranged(kept.documents().last().unwrap(), the_televisions());
+            assert_eq!(
+                televisions.map(|arranged| (arranged.place, arranged.maximised)),
+                Some((None, false)),
+                "a screen joined, second change {second_change}"
+            );
+        }
     }
 
     /// A move still settling when the window is minimised is taken with

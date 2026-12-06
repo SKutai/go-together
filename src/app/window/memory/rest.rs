@@ -155,10 +155,11 @@ impl Rests {
         self.beneath_not_theirs |= self.unread && fullscreen;
     }
 
-    /// The next rest is the system's: see the module docs.
+    /// The next rest is the system's: see the module docs. A second
+    /// change before that rest leaves what the first said of the window,
+    /// which the rest takes.
     pub(crate) fn systems_next(&mut self) {
         self.systems_next = true;
-        self.systems_put_it = false;
     }
 
     /// The system put the window where it is, with the change that made
@@ -216,10 +217,10 @@ impl Rests {
             size: window.size,
             place: window.place,
         };
+        // Every rest takes what the system did to the window.
+        self.systems_put_it = false;
         match self.rested {
-            _ if std::mem::take(&mut self.systems_next) => {
-                self.systems_put_it = false;
-            }
+            _ if std::mem::take(&mut self.systems_next) => {}
             // The first rest where the opening knew neither the window nor
             // its screen is the starting point.
             None => {}
@@ -269,10 +270,12 @@ impl Rests {
             fullscreen: states.fullscreen,
             filling: self.filling(on),
         };
+        // Every rest takes what the system did to the window.
+        let put_it = std::mem::take(&mut self.systems_put_it);
         if std::mem::take(&mut self.systems_next) {
             // Put in this state where it is by the system: the window
             // beneath is the system's.
-            if std::mem::take(&mut self.systems_put_it) {
+            if put_it {
                 self.beneath_not_theirs = true;
             }
         } else {
