@@ -154,10 +154,10 @@ to the arrangement of the screen that was primary at the start.
   game writes one line in its log saying so and goes on as it would without
   the block: the screens are those it read as it started, and a change is
   seen at the next start, or when something else makes winit read the list
-  again. winit itself does not start on an X server without RandR, so the
-  call always finds it. Under Wayland the block is never reached, since
-  winit's display there is not Xlib's, and macOS, Windows and the browser
-  build do not compile it.
+  again. winit itself does not start on an X server without RandR (read in
+  winit's source and not tried), so the call always finds it. Under Wayland
+  the block is never reached, since winit's display there is not Xlib's, and
+  macOS, Windows and the browser build do not compile it.
 
 The block was tried in a container on 2026-12-06. Under sway's Xwayland
 with two outputs, a running game saw another output made primary, an
