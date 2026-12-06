@@ -81,8 +81,8 @@
 
 use bevy::math::{DVec2, IVec2, UVec2, Vec2};
 
-use super::remembered::{RememberedWindow, ScreenMark};
-use crate::app::visuals::{MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH};
+use super::remembered::{Arrangements, Opens, RememberedWindow, ScreenKind, ScreenMark};
+use crate::app::visuals::{MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, WINDOW_HEIGHT, WINDOW_WIDTH};
 use crate::app::window::{OPENING_ALLOWANCE, Opening, opening_for, opening_on};
 use crate::platform::{DesktopUnit, HostScreen};
 
@@ -167,6 +167,9 @@ pub(crate) struct OpeningPlan {
     /// Whether rule 3 put the ordinary window on the screen kept for a
     /// state, another than the one it was saved on.
     pub(crate) on_the_states_screen: bool,
+    /// The index in the document of the screen whose own arrangement
+    /// opens, where one does.
+    pub(crate) own: Option<usize>,
 }
 
 /// How `saved` opens on a host of `kind` that lists `screens`, of which
@@ -186,6 +189,7 @@ pub(crate) fn plan(
         screen: None,
         as_saved: true,
         on_the_states_screen: false,
+        own: None,
     };
     let unit = match kind {
         HostKind::Unplaced => return unplaced,
@@ -262,6 +266,151 @@ pub(crate) fn plan(
         screen: Some(mark(target)),
         as_saved: same_screen,
         on_the_states_screen: for_the_state.is_some(),
+        ..unplaced
+    }
+}
+
+/// The marks of `screens`, each once, in the order listed.
+pub(crate) fn marks_of(screens: &[HostScreen]) -> Vec<ScreenMark> {
+    let mut marks = Vec::new();
+    for screen in screens {
+        if !marks.contains(&mark(screen)) {
+            marks.push(mark(screen));
+        }
+    }
+    marks
+}
+
+/// The indices of the screens among `screens` known by `kept`, counted
+/// from the left and then from the top.
+fn alike(screens: &[HostScreen], kept: ScreenMark) -> Vec<usize> {
+    let mut alike: Vec<usize> = (0..screens.len())
+        .filter(|&index| mark(&screens[index]) == kept)
+        .collect();
+    alike.sort_by_key(|&index| (screens[index].origin.x, screens[index].origin.y));
+    alike
+}
+
+/// The turn of the screen at `index` among those alike it in `screens`,
+/// counted from the left and then from the top: 0 for the first.
+pub(crate) fn turn_of(screens: &[HostScreen], index: usize) -> u32 {
+    alike(screens, mark(&screens[index]))
+        .iter()
+        .position(|&alike| alike == index)
+        .unwrap_or(0) as u32
+}
+
+/// Whether a window `size` logical pixels inside is no larger than
+/// `screen`'s whole size in logical pixels, either way.
+fn fits_within(size: UVec2, screen: &HostScreen) -> bool {
+    let room = logical(screen);
+    size.as_vec2().cmple(room).all()
+}
+
+/// How `saved` opens on a host of `kind` that lists `screens`, of which
+/// `primary` is the primary one: on a screen with an arrangement of its
+/// own as that arrangement has it, and where no connected screen has one,
+/// on the primary screen from the arrangement used last. See the module
+/// docs.
+pub(crate) fn plan_arranged(
+    saved: &Arrangements,
+    kind: HostKind,
+    screens: &[HostScreen],
+    primary: Option<usize>,
+) -> OpeningPlan {
+    let last = saved.last_arrangement();
+    let unplaced = OpeningPlan {
+        size: last.map_or(UVec2::new(WINDOW_WIDTH, WINDOW_HEIGHT), |last| last.size),
+        placing: Placing::Left,
+        maximised: last.is_some_and(|last| last.maximised),
+        first_run_maximised: false,
+        fullscreen: last.is_some_and(|last| last.fullscreen),
+        screen: None,
+        as_saved: true,
+        on_the_states_screen: false,
+        own: None,
+    };
+    let unit = match kind {
+        HostKind::Unplaced => return unplaced,
+        HostKind::Placed(unit) => Some(unit),
+        HostKind::Centred => None,
+    };
+    let primary_screen = primary.and_then(|index| screens.get(index));
+    let Some(first) = primary_screen.or(screens.first()) else {
+        return OpeningPlan {
+            maximised: false,
+            fullscreen: false,
+            ..unplaced
+        };
+    };
+    let connected = marks_of(screens);
+    let opens = match unit {
+        Some(_) => saved.opens(ScreenKind::Placed, &connected, primary_screen.map(mark)),
+        None => saved.opens(ScreenKind::X11, &connected, Some(mark(first))),
+    };
+    let centred = |target: &HostScreen, size: UVec2| match unit {
+        Some(unit) => Placing::At(centred_on(unit, target, size)),
+        None if primary.is_some() => Placing::CentredOnPrimary,
+        None => Placing::Left,
+    };
+    if let Opens::Own(index) = opens
+        && let (Some(own), Some(kept)) = (saved.screen(index).arrangement, saved.screen(index).mark)
+    {
+        // Of several screens alike, the one in the same turn, or the last.
+        let target = match unit {
+            Some(_) => {
+                let alike = alike(screens, kept);
+                let turn = (own.turn as usize).min(alike.len().saturating_sub(1));
+                alike.get(turn).map_or(first, |&index| &screens[index])
+            }
+            None => first,
+        };
+        if let (Some(unit), Some(place)) = (unit, own.place) {
+            let frame = frame_of(unit, target.origin + place, own.size, target.scale);
+            if title_bar_reached(unit, frame, screens) && fits_within(own.size, target) {
+                return OpeningPlan {
+                    size: own.size,
+                    placing: Placing::At(frame.origin),
+                    maximised: own.maximised,
+                    fullscreen: own.fullscreen,
+                    screen: Some(kept),
+                    own: Some(index),
+                    ..unplaced
+                };
+            }
+        }
+        // Under X11, a size written on a screen alike the primary one is
+        // its own; anything else is cut to fit, centred on the screen.
+        let as_saved = unit.is_none() && own.on_its_screen;
+        let size = if as_saved {
+            own.size
+        } else {
+            cut_to(own.size, target)
+        };
+        return OpeningPlan {
+            size,
+            placing: centred(target, size),
+            maximised: own.maximised,
+            fullscreen: own.fullscreen,
+            screen: Some(kept),
+            as_saved,
+            own: Some(index),
+            ..unplaced
+        };
+    }
+    // No connected screen is arranged: the primary one, from the
+    // arrangement used last, as a first run would open there.
+    let size = cut_to(unplaced.size, first);
+    let first_run = match primary_screen {
+        Some(_) => Some(opening_for(logical(first))),
+        None => opening_on(None, &screens.iter().map(logical).collect::<Vec<_>>()),
+    };
+    OpeningPlan {
+        size,
+        placing: centred(first, size),
+        first_run_maximised: first_run == Some(Opening::Maximised),
+        screen: Some(mark(first)),
+        as_saved: false,
         ..unplaced
     }
 }
@@ -1242,5 +1391,270 @@ mod tests {
         let cut = plan(&large, HostKind::Centred, &dense, Some(1));
         assert!(!cut.as_saved);
         assert_eq!(pixels_of(&cut, 3.0, &dense), UVec2::new(1920, 920));
+    }
+}
+
+#[cfg(test)]
+mod arranged_tests {
+    use super::super::remembered::{ScreenUsed, Write};
+    use super::*;
+
+    fn screen(origin: (i32, i32), pixels: (u32, u32), scale: f64) -> HostScreen {
+        HostScreen {
+            origin: IVec2::new(origin.0, origin.1),
+            pixels: UVec2::new(pixels.0, pixels.1),
+            scale,
+        }
+    }
+
+    /// One arrangement written to the screen `on`, as the player would
+    /// leave it: `window` is its size and place from the screen's corner,
+    /// and `states` its two states.
+    struct Left {
+        on: HostScreen,
+        turn: u32,
+        window: ((u32, u32), Option<(i32, i32)>),
+        states: (bool, bool),
+    }
+
+    /// The arrangements `left` describe, written in order, the last the one
+    /// used last, with no choice between screens.
+    fn arranged(kind: ScreenKind, left: &[Left]) -> Arrangements {
+        let mut arrangements = Arrangements::default();
+        for left in left {
+            let ((width, height), place) = left.window;
+            let screen = ScreenUsed {
+                kind,
+                mark: (kind != ScreenKind::Wayland).then_some(mark(&left.on)),
+                turn: left.turn,
+                on_its_screen: true,
+            };
+            let window = Write::Window {
+                size: UVec2::new(width, height),
+                place: place.map(|(x, y)| IVec2::new(x, y)),
+            };
+            arrangements.use_screen(screen, window, &[], false);
+            let (maximised, fullscreen) = left.states;
+            if maximised || fullscreen {
+                let filling = (UVec2::ZERO, None);
+                let states = Write::States {
+                    maximised,
+                    fullscreen,
+                    filling,
+                };
+                arrangements.use_screen(screen, states, &[], false);
+            }
+        }
+        arrangements
+    }
+
+    const MAC: HostKind = HostKind::Placed(DesktopUnit::Points);
+    const WINDOWS: HostKind = HostKind::Placed(DesktopUnit::Pixels);
+
+    /// A screen's own window opens at its place, measured from the screen's
+    /// corner wherever the screen now lies, and in its own states: on a Mac
+    /// whose monitor stood above the laptop's screen and now stands beside
+    /// it.
+    #[test]
+    fn a_screens_own_window_opens_at_its_place_wherever_the_screen_lies() {
+        let laptop = screen((0, 0), (3420, 2214), 2.0);
+        let above = screen((-105, -1080), (1920, 1080), 1.0);
+        let arrangements = arranged(
+            ScreenKind::Placed,
+            &[
+                Left {
+                    on: laptop,
+                    turn: 0,
+                    window: ((1200, 700), Some((100, 80))),
+                    states: (false, false),
+                },
+                Left {
+                    on: above,
+                    turn: 0,
+                    window: ((1600, 900), Some((60, 40))),
+                    states: (true, false),
+                },
+            ],
+        );
+        let plan = plan_arranged(&arrangements, MAC, &[laptop, above], Some(0));
+        assert_eq!(plan.placing, Placing::At(IVec2::new(-45, -1040)));
+        assert_eq!(plan.size, UVec2::new(1600, 900));
+        assert!(plan.as_saved && plan.maximised && !plan.first_run_maximised);
+        assert_eq!(plan.own, Some(1));
+
+        let beside = HostScreen {
+            origin: IVec2::new(1710, 0),
+            ..above
+        };
+        let plan = plan_arranged(&arrangements, MAC, &[laptop, beside], Some(0));
+        assert_eq!(plan.placing, Placing::At(IVec2::new(1770, 40)));
+
+        // The laptop's own, with the monitor away.
+        let plan = plan_arranged(&arrangements, MAC, &[laptop], Some(0));
+        assert_eq!(plan.placing, Placing::At(IVec2::new(100, 80)));
+        assert_eq!((plan.size, plan.maximised), (UVec2::new(1200, 700), false));
+    }
+
+    /// Of several screens alike, the window opens on the one in the same
+    /// turn from the left as the one it was left on, and on the last of
+    /// them where fewer are connected.
+    #[test]
+    fn of_screens_alike_the_one_in_the_same_turn_opens() {
+        let left_one = screen((0, 0), (1920, 1080), 1.0);
+        let right_one = screen((1920, 0), (1920, 1080), 1.0);
+        let arrangements = arranged(
+            ScreenKind::Placed,
+            &[Left {
+                on: right_one,
+                turn: 1,
+                window: ((1200, 700), Some((100, 100))),
+                states: (false, false),
+            }],
+        );
+        for listed in [[left_one, right_one], [right_one, left_one]] {
+            let plan = plan_arranged(&arrangements, WINDOWS, &listed, Some(0));
+            assert_eq!(plan.placing, Placing::At(IVec2::new(2020, 100)));
+        }
+        let plan = plan_arranged(&arrangements, WINDOWS, &[left_one], Some(0));
+        assert_eq!(plan.placing, Placing::At(IVec2::new(100, 100)));
+        assert_eq!(turn_of(&[right_one, left_one], 0), 1);
+        assert_eq!(turn_of(&[right_one, left_one], 1), 0);
+    }
+
+    /// A screen's own window whose title bar cannot be reached, or that is
+    /// larger than its screen, or that has no place, opens centred on that
+    /// screen and cut to fit, in its own states only: not maximised because
+    /// a first run would be there.
+    #[test]
+    fn a_screens_own_window_that_cannot_stand_there_is_centred_and_cut() {
+        let small = screen((0, 0), (1366, 768), 1.0);
+        for (window, states) in [
+            (((1100, 600), Some((100, 700))), (false, true)),
+            (((1400, 700), Some((0, 0))), (false, false)),
+            (((1100, 700), None), (false, false)),
+        ] {
+            let arrangements = arranged(
+                ScreenKind::Placed,
+                &[Left {
+                    on: small,
+                    turn: 0,
+                    window,
+                    states,
+                }],
+            );
+            let plan = plan_arranged(&arrangements, WINDOWS, &[small], Some(0));
+            let cut = UVec2::new(window.0.0.min(1366), window.0.1.min(608));
+            assert_eq!(plan.size, cut, "{window:?}");
+            assert_eq!(
+                plan.placing,
+                Placing::At(centred_on(DesktopUnit::Pixels, &small, cut))
+            );
+            assert!(!plan.as_saved && !plan.first_run_maximised && !plan.maximised);
+            assert_eq!(plan.fullscreen, states.1);
+            assert_eq!(plan.own, Some(0));
+        }
+    }
+
+    /// Where no connected screen has an arrangement, the primary screen
+    /// opens as a first run would there, at the size of the arrangement
+    /// used last cut to fit, in that arrangement's states, and maximised
+    /// as well where a first run is.
+    #[test]
+    fn with_no_screen_arranged_the_primary_one_borrows_the_last() {
+        let monitor = screen((0, 0), (2560, 1440), 1.0);
+        let small = screen((0, 0), (1366, 768), 1.0);
+        let other = screen((1366, 0), (1920, 1080), 1.0);
+        let arrangements = arranged(
+            ScreenKind::Placed,
+            &[Left {
+                on: monitor,
+                turn: 0,
+                window: ((1800, 1000), Some((300, 60))),
+                states: (false, true),
+            }],
+        );
+        let plan = plan_arranged(&arrangements, WINDOWS, &[other, small], Some(1));
+        assert_eq!(plan.size, UVec2::new(1366, 608));
+        assert_eq!(
+            plan.placing,
+            Placing::At(centred_on(DesktopUnit::Pixels, &small, plan.size))
+        );
+        assert!(plan.first_run_maximised && plan.fullscreen && !plan.as_saved);
+        assert_eq!(plan.own, None);
+        assert_eq!(plan.screen, Some(mark(&small)));
+
+        // With no screen listed, the size alone and neither state.
+        let plan = plan_arranged(&arrangements, WINDOWS, &[], None);
+        assert_eq!(
+            (plan.size, plan.placing),
+            (UVec2::new(1800, 1000), Placing::Left)
+        );
+        assert!(!plan.fullscreen && !plan.maximised);
+    }
+
+    /// Under X11 the primary screen's own arrangement opens at its size
+    /// where it was written on a screen alike the primary one and cut to
+    /// fit where it was not, and a primary screen with none borrows the
+    /// one used last. Under Wayland the one used last opens, untested.
+    #[test]
+    fn linux_opens_the_primary_screens_own_or_the_last() {
+        let laptop = screen((0, 0), (1920, 1200), 1.0);
+        let monitor = screen((1920, 0), (3840, 2160), 1.0);
+        let mut arrangements = arranged(
+            ScreenKind::X11,
+            &[Left {
+                on: laptop,
+                turn: 0,
+                window: ((1900, 1100), None),
+                states: (true, false),
+            }],
+        );
+        let plan = plan_arranged(
+            &arrangements,
+            HostKind::Centred,
+            &[laptop, monitor],
+            Some(0),
+        );
+        assert_eq!(
+            (plan.size, plan.placing),
+            (UVec2::new(1900, 1100), Placing::CentredOnPrimary)
+        );
+        assert!(plan.as_saved && plan.maximised);
+
+        let written_elsewhere = ScreenUsed {
+            kind: ScreenKind::X11,
+            mark: Some(mark(&laptop)),
+            turn: 0,
+            on_its_screen: false,
+        };
+        let window = Write::Window {
+            size: UVec2::new(1900, 1100),
+            place: None,
+        };
+        arrangements.use_screen(written_elsewhere, window, &[], false);
+        let plan = plan_arranged(
+            &arrangements,
+            HostKind::Centred,
+            &[laptop, monitor],
+            Some(0),
+        );
+        assert_eq!(plan.size, UVec2::new(1900, 1040));
+        assert!(!plan.as_saved && !plan.maximised);
+
+        let plan = plan_arranged(
+            &arrangements,
+            HostKind::Centred,
+            &[laptop, monitor],
+            Some(1),
+        );
+        assert_eq!((plan.size, plan.own), (UVec2::new(1900, 1100), None));
+        assert_eq!(plan.screen, Some(mark(&monitor)));
+
+        let plan = plan_arranged(&arrangements, HostKind::Unplaced, &[], None);
+        assert_eq!(
+            (plan.size, plan.placing),
+            (UVec2::new(1900, 1100), Placing::Left)
+        );
+        assert!(plan.as_saved);
     }
 }
