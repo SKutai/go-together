@@ -4,13 +4,14 @@
 //! The window is made before the game knows which arrangement opens, so it
 //! is made at the size of the arrangement used last (`super::remembered`),
 //! ordinary and with no place, and hidden where the host can hide one.
-//! Where another arrangement opens, the first frame asks for its size: on
-//! a Mac and on Windows while the window is still hidden, and under X11 as
+//! Where the plan's size is another, because another arrangement opens or
+//! the size is cut to fit its screen, the first frame asks for it: on a
+//! Mac and on Windows while the window is still hidden, and under X11 as
 //! the window is first shown. Under Wayland the arrangement used last is
-//! the one that opens. [`open_the_remembered_window`] then
-//! runs each frame until the window is shown and each state asked of it
-//! has arrived or been given up, and starts the tracker (`super::track`)
-//! from what the opening did.
+//! the one that opens. [`open_the_remembered_window`] then runs each frame
+//! until the window is shown and each state asked of it has arrived or
+//! been given up, and starts the tracker (`super::track`) from what the
+//! opening did.
 //!
 //! # The order
 //!

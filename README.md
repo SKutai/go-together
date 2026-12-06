@@ -157,15 +157,23 @@ during a match, and the chord's F never moves a player or types a letter.
 A desktop build opens its window as you left it on the screen it opens on.
 It remembers the window for each screen you use it on: its size, maximised or
 fullscreen if it was, and on a Mac and on Windows where it stood. With several
-screens connected the window opens on the one you last chose among them, by
-carrying the window there. If none of the screens connected has been used, the
-window opens centred on the main one at the size you used last, cut down to
-fit it. On Linux the desktop decides where a window goes, so only the size and
-those two states come back, kept for the main screen under X11 and for every
-screen alike under Wayland, and under X11 fullscreen comes back where F11
-entered it and not where the desktop's own shortcut did. Under Wayland the
-game only asks for the last size and leaves the fitting to the desktop. To make the game
-forget its window, delete `window.json` from the folder
+screens connected the window opens on the one you last chose among them.
+Carrying the window to a screen chooses it over every screen connected then;
+using a screen in any other way chooses it only over the connected screens it
+has never been chosen against, so between two screens you have used together
+without carrying the window from one to the other, the first you used opens.
+If none of the screens connected has been used, the window opens centred on the
+main one at the size you used last, cut down to fit it. On Linux the desktop
+decides where a window goes, so only the size and those two states come back,
+kept for the main screen under X11 and for every screen alike under Wayland,
+and under X11 fullscreen comes back where F11 entered it and not where the
+desktop's own shortcut did. Under Wayland the game only asks for the last size
+and leaves the fitting to the desktop. A window that rests for a second on a
+screen in the middle of a drag counts as carried there, two screens of the same
+size and scale share one arrangement, and a screen is forgotten once sixteen
+others have been used after it: the module docs of
+[src/app/window/memory/mod.rs](src/app/window/memory/mod.rs) list every such
+limit. To make the game forget its window, delete `window.json` from the folder
 [Local data and compatibility](#local-data-and-compatibility) names: the game
 has no button for that. The browser build's canvas fills its page, and
 remembers nothing.

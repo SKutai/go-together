@@ -893,12 +893,12 @@ mod arrangements_tests {
         }
     }
 
-    /// Plays one of the stories the choice between screens was agreed by,
-    /// step by step. `mS/C` carries the window to screen `S` with the
-    /// screens `C` connected, `uS/C` uses `S` where the window already
-    /// stood, `sC=S` is a start with `C` connected that opens `S` from its
-    /// own arrangement, and `sC<S` one that lends the arrangement used last,
-    /// `S`'s, or none where `S` is `-`.
+    /// Plays a story of which screen opens, step by step. `mS/C` carries
+    /// the window to screen `S` with the screens `C` connected, `uS/C` uses
+    /// `S` where the window already stood, `sC=S` is a start with `C`
+    /// connected that opens `S` from its own arrangement, and `sC<S` one
+    /// that lends the arrangement used last, `S`'s, or none where `S` is
+    /// `-`.
     fn story(title: &str, steps: &str) {
         let mut arrangements = Arrangements::default();
         let connected = |names: &str| names.chars().map(named).collect::<Vec<_>>();
@@ -947,8 +947,8 @@ mod arrangements_tests {
         }
     }
 
-    /// The stories the choice between screens was agreed by, each with what
-    /// every start opens. The document is read back whole after each step.
+    /// Stories of which screen opens, each with what every start opens.
+    /// The document is read back whole after each step.
     #[test]
     fn the_screen_that_opens_is_the_one_the_player_last_chose() {
         for (title, steps) in [

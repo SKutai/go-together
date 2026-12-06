@@ -285,8 +285,9 @@ pub(crate) fn load_window_memory(app: &mut App) -> Option<String> {
 /// The window as the game makes it for `app`: [`primary_window`]'s, at the
 /// size of the arrangement used last where `app` holds a remembered window
 /// ([`load_window_memory`]), which is the size it opens at unless another
-/// screen's arrangement opens. Which does, its size, its place and its
-/// states come after it is made (`memory::restore`).
+/// screen's arrangement opens or the size is cut to fit its screen
+/// (`memory::fit`). Which opens, its size, its place and its states come
+/// after it is made (`memory::restore`).
 pub(crate) fn opening_window(app: &App, platform: &WindowPlatformConfig) -> Window {
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(size) = memory::saved_size(app) {

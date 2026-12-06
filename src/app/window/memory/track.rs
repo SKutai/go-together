@@ -3310,8 +3310,10 @@ mod tests {
         stand(&mut memory, &left_there, now, secs(3.0));
         // The flag, which the player changed, over the size last settled,
         // since the television has no window of its own: the size of the
-        // window the system showed, 733 by 467 read back at the minimum,
-        // and no place, since that window is the system's.
+        // window the system showed, 733 by 467, written so and read back at
+        // the minimum, and no place, since that window is the system's.
+        let written = kept.saves.lock().unwrap()[1].clone();
+        assert!(written.contains(r#""size":[733,467]"#), "{written}");
         let saved = kept.saved();
         assert_eq!(saved.len(), 2);
         assert_eq!(

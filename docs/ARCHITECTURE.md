@@ -640,32 +640,32 @@ Which arrangement opens, and how, is a rule over numbers alone
   written to the arrangement of the screen it is on, the screen holding most
   of the window. An ordinary window becomes that screen's arrangement; a
   state entered or left writes that screen's two states, over its own
-  ordinary window. What the opening did for itself is not written, so a
-  window fitted to its screen or opened from another screen's arrangement
-  leaves the file as it was, but for the order of use. Nor is what the
-  system does when the list of screens changes: any change in it makes the
-  window's next rest the system's. On 2026-12-05 macOS 26.6.2 moved the
-  window in the same reading as the change in the list, and Windows 11 30 to
-  340 ms after it. The game never brings an arrangement back while it runs,
-  so a window carried to a screen while the game runs becomes that screen's
-  arrangement at the size it has. Nor is the maximise the game makes for
-  itself on a Mac, on the way into a remembered fullscreen (a Mac's
-  fullscreen, below), ever the player's: it is taken back when that
-  fullscreen is first left, and the file never says maximised for it.
+  ordinary window. What the opening did for itself is not written, so a window
+  fitted to its own screen leaves the file as it was but for the order of use,
+  and one opened from another screen's arrangement leaves it exactly as it
+  was. Nor is what the system does when the list of screens changes: any
+  change in it makes the window's next rest the system's. On 2026-12-05 macOS
+  26.6.2 moved the window in the same reading as the change in the list, and
+  Windows 11 30 to 340 ms after it. The game never brings an arrangement back
+  while it runs, so a window carried to a screen while the game runs becomes
+  that screen's arrangement at the size it has. Nor is the maximise the game
+  makes for itself on a Mac, on the way into a remembered fullscreen (a Mac's
+  fullscreen, below), ever the player's: it is taken back when that fullscreen
+  is first left, and the file never says maximised for it.
 - **On Linux no place is kept.** Under X11 the game can ask for a place, and
   a window manager may put the window elsewhere all the same, so the game
   asks for what a first run asks for, the centre of the primary screen; an
   arrangement belongs to the screen that is primary, and opens at its size
   where it was written on a screen alike the primary one and cut as above
-  where not. Under Wayland a program cannot ask for a place and is told
-  nothing of its screens, so one arrangement serves them all. The game asks
-  for the size and states of the arrangement used last, which is that one
-  unless an X11 session sharing the data folder has written since, tests
-  nothing and leaves the fitting to the compositor; a state the player then
-  changes before sizing the window is written over the size asked for.
-  Since under neither can the game tell which screen the window was on, any
-  screen leaving the list while it runs is taken as the window's own, and
-  under X11 so is a change of the primary screen.
+  where not, maximised as well where a first run is maximised there. Under
+  Wayland a program cannot ask for a place and is told nothing of its screens,
+  so one arrangement serves them all. The game asks for the size and states of
+  the arrangement used last, which is that one unless an X11 session sharing
+  the data folder has written since, tests nothing and leaves the fitting to
+  the compositor; a state the player then changes before sizing the window is
+  written over the size asked for. Since under neither can the game tell which
+  screen the window was on, any screen leaving the list while it runs is taken
+  as the window's own, and under X11 so is a change of the primary screen.
 
 What that costs a player - a window resting a second on a screen in the
 middle of a drag becomes that screen's arrangement, a screen listed and
@@ -721,10 +721,12 @@ Not seen:
   Windows virtual machine, with a build that kept one window for every
   screen: what the systems did then is told in `memory::restore` and
   `memory::track`. The rules this build keeps for each screen stand on their
-  tests. Windows' displays side by side, sleep and wake with a monitor
-  connected, mirroring, a Mac with "Displays have separate Spaces" off, how a
-  Mac carries a zoomed or fullscreen window between screens, and X11 with two
-  outputs were not tried at all.
+  tests. Windows' displays side by side, a cable pulled from a Windows 11
+  machine (the virtual machine's display switch is not that), sleep and wake
+  with a monitor connected, mirroring, a Mac with "Displays have separate
+  Spaces" off, how a Mac carries a zoomed or fullscreen window between
+  screens and what it un-zooms to after a zoom it entered again on a screen
+  that came back, and X11 with two outputs were not tried at all.
 - A Mac with its Dock showing, where the maximised frame stops short of the
   Dock and the fullscreen one does not, so that a fullscreen start may show a
   step of the Dock's thickness; a Mac whose menu bar shows on the desktop, as

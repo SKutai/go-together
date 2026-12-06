@@ -47,7 +47,9 @@
 //!   together, where the game opens on the one used last. The same the
 //!   other way: when the window's screen goes while the game runs, the
 //!   system brings the window to another, and nothing is kept there until
-//!   the player moves, resizes or changes it.
+//!   the player moves, resizes or changes it. A move or a resize then
+//!   replaces that screen's own arrangement, and a change of state alone
+//!   keeps it.
 //! - **A place, on Linux.** The desktop places every window there. Under
 //!   X11 the game asks for the centre of the primary screen, as a first run
 //!   does, and a window manager may put the window elsewhere all the same:

@@ -380,8 +380,9 @@ mod tests {
     const BIG: (u32, u32) = (2560, 1440);
     const SMALL: (u32, u32) = (1512, 982);
 
-    /// One of the stories the rules for each screen were agreed by, told
-    /// to the fitting and to [`Rests`] as the tracker would tell them. A
+    /// A story of the window on several screens - starts, carries, states
+    /// and screens coming and going - told to the fitting and to [`Rests`]
+    /// as the tracker would tell them, with what each start opens. A
     /// screen is a letter with a size in points at a scale of 1, each far
     /// from the others.
     struct Story {
@@ -702,10 +703,12 @@ mod tests {
         }
     }
 
-    /// The owner's own story, and a first run maximised on a small laptop,
-    /// left on the laptop or dragged out of it to the monitor.
+    /// A laptop used at a desk with a monitor and away from it by turns,
+    /// from a first run on the laptop with the window dragged to the
+    /// monitor. And a first run maximised on a small laptop, left on the
+    /// laptop or dragged out of it to the monitor.
     #[test]
-    fn a_first_run_and_the_owners_desk() {
+    fn a_first_run_and_a_laptop_at_a_desk() {
         let mut story = Story::new(&[('L', L), ('M', M)]);
         story.opens("LM", 'L', "L 1040x900 centred, ordinary (a first run)");
         story.rest('M', (1800, 1000), (60, 40));
