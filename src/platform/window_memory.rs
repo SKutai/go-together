@@ -285,7 +285,8 @@ fn in_desktop_units(unit: DesktopUnit, physical: IVec2, scale: f64) -> IVec2 {
 pub(crate) const WINDOW_STATE_FILE_NAME: &str = "window.json";
 /// The most a window state file may hold, checked before it is read and
 /// before it is written: 4 KiB, where the longest the document's bounds
-/// allow is under 250 bytes.
+/// allow, sixteen screens' arrangements and every choice between them, is
+/// 3,445 bytes.
 const MAX_WINDOW_STATE_BYTES: usize = 4 * 1024;
 
 /// The storage the game keeps its window's state in.
@@ -303,9 +304,9 @@ pub(crate) fn window_state_storage() -> Box<dyn WindowStateStorage> {
 /// cannot be rebuilt from anything else: it is the only record of what it
 /// holds. Nothing about it is ever shown to the player: a file that cannot
 /// be read is no file, and a write that fails is a line in the log. And it
-/// is written while the game runs, at any moment the window has changed,
-/// a Match included, where the cache is written once, before the game has a
-/// window.
+/// is written while the game runs, whenever the window comes to rest after
+/// a change, a Match included, where the cache is written once, before the
+/// game has a window.
 ///
 /// That last is why its writes leave the main thread. An atomic write waits
 /// on the disk three times on a Mac and on Linux, for the file and two

@@ -1108,9 +1108,10 @@ mod arrangements_tests {
         assert_eq!(Arrangements::from_json(&json), Ok(arrangements));
     }
 
-    /// A full document - sixteen screens, every choice between them, and
-    /// every number at its bound - stays under the 4 KiB the storage takes
-    /// and reads back.
+    /// The longest document the bounds allow - sixteen screens, every
+    /// choice between them, every number at its longest and both flags
+    /// `false` - is 3,445 bytes, under the 4 KiB the storage takes, and
+    /// reads back.
     #[test]
     fn a_full_document_fits_the_storage() {
         let mut arrangements = Arrangements::default();
@@ -1124,8 +1125,8 @@ mod arrangements_tests {
                 arrangement: Some(Arrangement {
                     size: UVec2::splat(MAX_REMEMBERED_SIDE),
                     place: Some(IVec2::splat(-MAX_PLACE)),
-                    maximised: true,
-                    fullscreen: true,
+                    maximised: false,
+                    fullscreen: false,
                     turn: MAX_SCREENS as u32 - 1,
                     on_its_screen: true,
                 }),
@@ -1138,7 +1139,8 @@ mod arrangements_tests {
             }
         }
         let json = arrangements.to_json();
-        assert!(json.len() <= 4096, "{} bytes", json.len());
+        assert_eq!(json.len(), 3445);
+        assert!(json.len() <= 4096);
         assert_eq!(Arrangements::from_json(&json), Ok(arrangements));
     }
 
