@@ -725,6 +725,18 @@ impl Arrangements {
         self.make_room(index, screen.kind, connected);
     }
 
+    /// Says the player chose the screen known by `a` over the one known by
+    /// `b`, knowing either where it is not known yet.
+    #[cfg(test)]
+    pub(crate) fn chosen_over(&mut self, a: ScreenMark, b: ScreenMark) {
+        let mut index = |mark| {
+            self.find(ScreenKind::Placed, Some(mark))
+                .unwrap_or_else(|| self.know(ScreenKind::Placed, Some(mark)))
+        };
+        let pair = (index(a), index(b));
+        self.chosen.push(pair);
+    }
+
     /// Adds a screen the document did not know, without an arrangement,
     /// and answers its index.
     fn know(&mut self, kind: ScreenKind, mark: Option<ScreenMark>) -> usize {

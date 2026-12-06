@@ -63,6 +63,7 @@
 
 mod fit;
 mod remembered;
+mod rest;
 mod restore;
 mod track;
 

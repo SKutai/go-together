@@ -579,7 +579,7 @@ fn cut_to(size: UVec2, screen: &HostScreen) -> UVec2 {
 /// at or below it, since a place is kept in whole points: on a screen of
 /// scale 2 an odd pixel is half a point, and the corner is then a pixel
 /// above and to the left of a first run's.
-fn centred_on(unit: DesktopUnit, screen: &HostScreen, size: UVec2) -> IVec2 {
+pub(crate) fn centred_on(unit: DesktopUnit, screen: &HostScreen, size: UVec2) -> IVec2 {
     let inside = (size.as_dvec2() * screen.scale).round();
     let spare = ((screen.pixels.as_dvec2() - inside).max(DVec2::ZERO) / 2.0).round();
     let spare = match unit {
