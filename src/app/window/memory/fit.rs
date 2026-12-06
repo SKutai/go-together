@@ -20,8 +20,9 @@
 //!    fewer are connected now, on the last of them. Two things are tested:
 //!    that the window's title bar can be reached where it would stand, and
 //!    that the window is no larger than its screen, the inside's size
-//!    against the screen's whole size. Nothing stricter is asked, since that
-//!    would cut a window the player sized on that very screen.
+//!    against the screen's whole size, in the screen's own pixels. Nothing
+//!    stricter is asked, since that would cut a window the player sized on
+//!    that very screen.
 //! 2. **Fitted.** Where either test fails, or the arrangement has no place,
 //!    the window opens on that screen centred as a first run is centred, at
 //!    its size cut down to that screen less [`OPENING_ALLOWANCE`] and never
@@ -215,10 +216,13 @@ pub(crate) fn turn_of(screens: &[HostScreen], index: usize) -> u32 {
 }
 
 /// Whether a window `size` logical pixels inside is no larger than
-/// `screen`'s whole size in logical pixels, either way.
+/// `screen`'s whole size either way, compared in the screen's own pixels: a
+/// size is kept rounded to a logical pixel, so at a fractional scale a
+/// window exactly as large as its screen is kept a fraction of a pixel
+/// larger than the screen's logical size.
 fn fits_within(size: UVec2, screen: &HostScreen) -> bool {
-    let room = logical(screen);
-    size.as_vec2().cmple(room).all()
+    let pixels = (size.as_dvec2() * screen.scale).round();
+    pixels.cmple(screen.pixels.as_dvec2()).all()
 }
 
 /// How `saved` opens on a host of `kind` that lists `screens`, of which
@@ -1070,6 +1074,28 @@ mod arranged_tests {
             assert!(!planned.as_saved && !planned.first_run_maximised && !planned.maximised);
             assert_eq!(planned.fullscreen, states.1);
             assert_eq!(planned.own, Some(0));
+        }
+    }
+
+    /// A window as wide as its screen at a fractional scale fits it: 1366
+    /// pixels at 125% are kept as 1093, a fifth of a pixel over the screen's
+    /// 1092.8, and are 1366 again in the screen's own pixels. One pixel
+    /// more does not fit.
+    #[test]
+    fn a_window_as_wide_as_its_screen_at_a_fractional_scale_fits() {
+        let small = screen((0, 0), (1366, 768), 1.25);
+        for (width, fits) in [(1093, true), (1094, false)] {
+            let arrangements = arranged(
+                ScreenKind::Placed,
+                &[Left {
+                    on: small,
+                    turn: 0,
+                    window: ((width, 500), Some((0, 100))),
+                    states: (false, false),
+                }],
+            );
+            let planned = plan(&arrangements, WINDOWS, &[small], Some(0));
+            assert_eq!(planned.as_saved, fits, "{width}");
         }
     }
 
