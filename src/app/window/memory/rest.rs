@@ -131,20 +131,25 @@ impl Rests {
     /// window: the one shown when its state is first left, or the first to
     /// settle while a state it asked for has not arrived, is the
     /// desktop's, not the player's. `asked` is the size the opening asked
-    /// for under Wayland, and `None` elsewhere.
+    /// for under Wayland, and `None` elsewhere. `fitted` says `window` is
+    /// the one the opening fitted on that screen, and not one it found
+    /// standing on another than it planned.
     pub(crate) fn start(
         on: Option<ScreenUsed>,
         window: Option<Window>,
         states: States,
         beneath_not_theirs: bool,
         asked: Option<UVec2>,
+        fitted: bool,
     ) -> Self {
         let mark = on.and_then(|on| on.mark);
         Self {
             rested: on,
             states,
             known: window.map(|window| (mark, window)).into_iter().collect(),
-            fitted: window.filter(|_| on.is_some()).map(|window| (mark, window)),
+            fitted: window
+                .filter(|_| fitted && on.is_some())
+                .map(|window| (mark, window)),
             read: window.map(|window| window.size),
             beneath_not_theirs,
             systems_next: false,
@@ -530,7 +535,7 @@ mod tests {
                 size: plan.size,
                 place: Some(place),
             };
-            self.rests = Rests::start(Some(self.spot(name)), Some(window), held, false, None);
+            self.rests = Rests::start(Some(self.spot(name)), Some(window), held, false, None, true);
         }
 
         fn rest(&mut self, name: char, size: (u32, u32), place: (i32, i32)) {

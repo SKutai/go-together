@@ -378,6 +378,14 @@ fn steps_for(
     steps
 }
 
+/// Whether `ordinary`, as a reading measures it, stands on another screen
+/// than the one `plan` was made for.
+fn off_its_screen(ordinary: Option<Ordinary>, plan: &OpeningPlan) -> bool {
+    ordinary
+        .and_then(|ordinary| ordinary.on)
+        .is_some_and(|on| on.mark != plan.screen)
+}
+
 /// Opens the window as it was remembered: see the module docs. winit's
 /// windows live on the main thread, so this runs there.
 pub(crate) fn open_the_remembered_window(
@@ -514,6 +522,7 @@ pub(crate) fn open_the_remembered_window(
                 // screens, as the tracker finds it, so a hidden window
                 // that the system says stands on no screen has one here.
                 opening.opened.ordinary = reading.as_ref().map(|reading| memory.as_kept(reading));
+                opening.opened.off_its_screen = off_its_screen(opening.opened.ordinary, &plan);
             }
             Step::Enter {
                 maximised,
@@ -624,6 +633,7 @@ pub(crate) fn open_the_remembered_window(
                 // the end of the wait is taken all the same.
                 if let Some(reading) = reading.as_ref() {
                     opening.opened.ordinary = Some(memory.as_kept(reading));
+                    opening.opened.off_its_screen = off_its_screen(opening.opened.ordinary, &plan);
                 }
             }
             Step::NextFrame => {
@@ -830,6 +840,64 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A window the opening fitted on one screen and that is read on
+    /// another, here placed across two with most of it on the screen to
+    /// the left, is not the window fitted there: a state the player then
+    /// changes alone on that screen, which has no arrangement, is written
+    /// over the window's size with no place.
+    #[test]
+    fn a_window_read_on_another_screen_than_planned_is_not_fitted_there() {
+        let saved = r#"{"version":1,"screens":[{"kind":"placed","width":2560,"height":1440,"scale":1000,"turn":0,"used":1,"size":[1600,1000],"place":[-1000,100],"maximised":false,"fullscreen":false}]}"#;
+        let kept = Kept::holding(saved);
+        let left = crate::platform::HostScreen {
+            origin: IVec2::ZERO,
+            pixels: UVec2::new(1920, 1080),
+            scale: 1.0,
+        };
+        let right = crate::platform::HostScreen {
+            origin: IVec2::new(1920, 0),
+            ..one_screen()
+        };
+        system_shows(Some(HostWindow {
+            screen: Some(right),
+            screens: vec![left, right],
+            ..window_at((2000, 100), (1600, 1000))
+        }));
+        let mut app = memory_app(host(WINDOWS, StateReturn::BeforeShown), &kept);
+        app.update();
+        assert_eq!(
+            window(&mut app).position,
+            WindowPosition::At(IVec2::new(920, 100))
+        );
+        system_follows(&mut app);
+        system_changes(|shown| shown.screen = Some(left));
+        app.update();
+        assert!(window(&mut app).visible && armed(&app));
+        for _ in 0..8 {
+            wait(&mut app, Duration::from_millis(250));
+            app.update();
+        }
+        system_changes(|shown| {
+            shown.fullscreen = true;
+            shown.place = Some(IVec2::ZERO);
+            shown.pixels = left.pixels;
+        });
+        for _ in 0..12 {
+            wait(&mut app, Duration::from_millis(250));
+            app.update();
+        }
+        assert_eq!(
+            kept.saved(),
+            [UsedLast {
+                size: UVec2::new(1600, 1000),
+                place: None,
+                maximised: false,
+                fullscreen: true,
+                screen: Some(ScreenMark::of(left.pixels, 1.0)),
+            }]
+        );
     }
 
     /// A window the system never reports where it was asked to stand is

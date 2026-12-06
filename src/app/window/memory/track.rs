@@ -328,6 +328,11 @@ pub(crate) struct Opened {
     /// Under Wayland, the size the opening asked for: a state the player
     /// changes alone is written over it until they size the window.
     pub(crate) asked: Option<UVec2>,
+    /// Whether the reading `ordinary` was taken from measures the window
+    /// on another screen than the one the opening planned it for, as where
+    /// most of a window placed across two lies on the other: that window
+    /// is known there, but it is not one the opening fitted there.
+    pub(crate) off_its_screen: bool,
 }
 
 /// What has become of a maximise the opening borrowed
@@ -643,7 +648,14 @@ impl WindowMemory {
                 Borrowed::No
             },
             opening_fullscreen_until: (opened.fullscreen == Asked::Entered).then_some(now + SETTLE),
-            rests: Rests::start(on, window, seen, opened.ordinary_unread, opened.asked),
+            rests: Rests::start(
+                on,
+                window,
+                seen,
+                opened.ordinary_unread,
+                opened.asked,
+                !opened.off_its_screen,
+            ),
         });
         if let Some(own) = opened.own
             && self.record.started_on(own)
