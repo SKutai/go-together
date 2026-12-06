@@ -110,12 +110,13 @@
 //! clear of fullscreen shows the window no longer maximised. Until then
 //! nothing is read of maximised, nor of the ordinary window, at the game's
 //! end as well, where the fullscreen the player left is written alone,
-//! over the screen's own window. The two seconds count from the first
-//! reading in which winit no longer says fullscreen: by the green button
-//! that is the end of the system's way out, by the game's own key its
-//! beginning. Where the
-//! fullscreen never came, they count from the arming, the opening having
-//! asked for the maximise back already. Where the window is still
+//! over the screen's own window. A fullscreen comes to rest under the mark
+//! as it would without it, with the maximise not among its states. The
+//! two seconds count from the first reading in which winit no longer says
+//! fullscreen: by the green button that is the end of the system's way
+//! out, by the game's own key its beginning. Where the fullscreen never
+//! came, they count from the arming, the opening having asked for the
+//! maximise back already. Where the window is still
 //! maximised when they are over, the game asks the system to un-maximise
 //! it, once ([`WindowMemory::take_unmaximise`], carried out by
 //! [`remember_the_window`]), and writes nothing; a maximise still the
@@ -720,7 +721,9 @@ impl WindowMemory {
         }
         tracker.settling = None;
         let seen = tracker.seen;
-        if !seen.any() || on.is_none() || tracker.holding_the_mark(now) {
+        // Under the mark too: the states seen never hold the borrowed
+        // maximise, so a rest there is of the fullscreen alone.
+        if !seen.any() || on.is_none() {
             tracker.standing = None;
             return;
         }
@@ -2280,6 +2283,57 @@ mod tests {
                 }
                 assert_eq!(kept.saved(), vec![UsedLast::of_json(SAVED)], "{label}");
             }
+        }
+    }
+
+    /// The television the game opened fullscreen on goes, and the system
+    /// carries the window, still fullscreen, to the first screen, which has
+    /// no arrangement; a minute later the player leaves fullscreen there.
+    /// That screen gets one: neither state, the size of the window the
+    /// system shows, and no place, since the window is the system's; the
+    /// television's still says fullscreen. So also where the opening
+    /// entered that fullscreen by way of a maximise it borrowed, whose mark
+    /// keeps the ordinary window unread but not a fullscreen at rest.
+    #[test]
+    fn a_fullscreen_carried_to_a_screen_with_no_arrangement_gives_it_one() {
+        const ON_THE_TELEVISION: &str = r#"{"version":1,"screens":[{"kind":"placed","width":3840,"height":2160,"scale":1500,"turn":0,"used":1,"size":[1600,1000],"place":[440,300],"maximised":false,"fullscreen":true}]}"#;
+        for borrowed in [true, false] {
+            let kept = Kept::holding(ON_THE_TELEVISION);
+            let mut memory = memory(&kept);
+            let mut there = on_the_television(window_at((2560, 0), (3840, 2160)));
+            there.fullscreen = true;
+            memory.arm(
+                Duration::ZERO,
+                Opened {
+                    ordinary: Some(Ordinary {
+                        window: rest::Window {
+                            size: UVec2::new(1600, 1000),
+                            place: Some(IVec2::new(440, 300)),
+                        },
+                        on: placed(the_televisions()),
+                    }),
+                    fullscreen: Asked::Entered,
+                    borrowed_maximise: borrowed,
+                    ..default()
+                },
+                Some(&there),
+            );
+            let now = stand(&mut memory, &there, Duration::ZERO, secs(5.0));
+            let mut carried = window_at((0, 0), (2560, 1440));
+            carried.fullscreen = true;
+            let now = stand(&mut memory, &carried, now, secs(60.0));
+            let left = window_at((480, 220), (1600, 1000));
+            let now = stand(&mut memory, &left, now, secs(10.0));
+            memory.close(Some(now), Some(&left));
+            let last = kept.documents().pop().expect("a document written");
+            let first = arranged(&last, mark()).expect("the first screen arranged");
+            assert_eq!(
+                (first.size, first.place, first.maximised, first.fullscreen),
+                (UVec2::new(1600, 1000), None, false, false),
+                "borrowed {borrowed}"
+            );
+            let televisions = arranged(&last, the_televisions()).unwrap();
+            assert!(televisions.fullscreen, "borrowed {borrowed}");
         }
     }
 
