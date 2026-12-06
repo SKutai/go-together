@@ -468,18 +468,28 @@ version was yanked. An accepted finding that no longer applies fails the scan,
 and so does one that has since gained a fix the game could take: the list of
 what is accepted stays a list of what is still true.
 
-It runs **weekly, on manual dispatch, and on a release's tag** - never on a pull
-request or on a push to a branch, and it is not one of the required checks. A
-new advisory is not a statement about the change in front of a reviewer, so it
-should not block one, and the advisory database moves on its own timeline rather
-than with this repository's commits, so a weekly answer is as current as a
-per-push one in every way that matters. The Actions tab's *Run workflow* button
-is there for when it is not. The command above, run on a contributor's own
-machine, answers for advisories, since the tool fetches the advisory database on
-every run. For yanked versions its answer is only as fresh as that machine's
-copy of the registry index, for the reason the paragraph on the workflow's cache
-gives below; run with `CARGO_HOME` set to an empty folder, it answers as the
-workflow does.
+A run's log can warn of a yanked version just above a scan that passes, and the
+two do not conflict. The warning is Cargo's, printed while it builds the scan's
+tool, which every tag's run does and any other run does when it has no cached
+copy of the tool. It is about the tool's own lockfile, which `--locked` holds
+the install to as it was published, and so about crates the tool is made of. The
+scan reads the game's crates, and its own last line is its answer. On 2026-12-05
+the tag's run of the [release workflow](DISTRIBUTION.md#on-a-tag) printed
+"package `sha2 v0.11.2` in Cargo.lock is yanked in registry `crates-io`" as it
+installed `cargo-deny` 0.22.2, and the scan after it ended `advisories ok`.
+
+The scan runs **weekly, on manual dispatch, and on a release's tag** - never on
+a pull request or on a push to a branch, and it is not one of the required
+checks. A new advisory is not a statement about the change in front of a
+reviewer, so it should not block one, and the advisory database moves on its own
+timeline rather than with this repository's commits, so a weekly answer is as
+current as a per-push one in every way that matters. The Actions tab's *Run
+workflow* button is there for when it is not. The command above, run on a
+contributor's own machine, answers for advisories, since the tool fetches the
+advisory database on every run. For yanked versions its answer is only as fresh
+as that machine's copy of the registry index, for the reason the paragraph on
+the workflow's cache gives below; run with `CARGO_HOME` set to an empty folder,
+it answers as the workflow does.
 
 It also runs on a runner of its own. A scheduled scan has no commit's job to
 ride on in any case; and in September 2026, when the scan was `cargo audit` and
@@ -567,19 +577,34 @@ rather than posting it.
 
 ## Distribution status
 
-No release has been published yet: no download of the game, and no release's
-checksums or attestations. The
-[release workflow](DISTRIBUTION.md#the-release-workflow) is to build every
-download on GitHub's runners from a version tag, check it, and give each file a
-SHA-256 and an attestation of build provenance, in a draft release that a person
-publishes. Today it makes the browser, Windows, macOS and Linux downloads. No
-download is signed with a certificate that Windows or macOS recognises, and none
-is notarized, so Windows may warn before the game first runs, and macOS will not
-open it the first time until the player allows it, as the next paragraph says;
-checking a download's sum and attestation, as
-[Checking a download](DISTRIBUTION.md#checking-a-download) says, is what tells a
-player that it is the file this repository built. Do not infer authenticity from
-a filename alone.
+No release has been published yet, and no download of the game. The
+[release workflow](DISTRIBUTION.md#the-release-workflow) builds every download
+on GitHub's runners from a version tag, checks it, and gives each file a SHA-256
+and all of them together one attestation of build provenance, in a draft release
+that a person publishes. It makes the browser, Windows, macOS and Linux
+downloads. It has done all of that once, on 2026-12-05, in a rehearsal of the
+first release: a `v1.0.0-rc.1` tag, whose draft has not been published. Three
+things of that rehearsal are within reach all the same. The tag is public, and
+GitHub makes a page for any tag at the address a release would have: this tag's
+is titled "Release v1.0.0-rc.1", and holds the tag's message and GitHub's
+archives of the source, and no download of the game. The attestation is public,
+as an attestation is from the moment it is made, and names five files by their
+SHA-256: the four downloads and their sums file. And until 2026-12-19 the tag's
+run of the workflow keeps those five files as its artifacts, where anyone signed
+in to GitHub can fetch them. None of the three is a release, and what was made
+and what was checked of it is in
+[The rehearsal of 2026-12-05](DISTRIBUTION.md#the-rehearsal-of-2026-12-05).
+
+No download is signed with a certificate that Windows or macOS recognises, and
+none is notarized, so Windows may warn before the game first runs, and macOS
+will not open it the first time until the player allows it, as the next
+paragraph says. What tells a player that a download is the file this repository
+built is its attestation, checked as
+[Checking a download](DISTRIBUTION.md#checking-a-download) says, which as
+written there takes GitHub's CLI signed in to a GitHub account; that section
+says which accounts it has been tried from. A player without a GitHub account
+has the release's sums file, and a matching sum is only as good as the page it
+was read from. Do not infer authenticity from a filename alone.
 
 The macOS download is signed ad hoc, with no certificate. An ad-hoc signature
 names nobody: it holds the hashes of what the application bundle contains, so
@@ -589,9 +614,10 @@ made it, so it is no evidence that a copy came from this project, and the first
 time a player opens a downloaded copy, macOS will not open it until they choose
 Open Anyway in System Settings > Privacy & Security; see
 [The macOS application](DISTRIBUTION.md#the-macos-application). What ties a
-download to the project is its line in the release's sums file and its
-attestation of build provenance, which
-[Checking a download](DISTRIBUTION.md#checking-a-download) says how to check.
+download to the project is its attestation of build provenance, and its line in
+the release's sums file for as far as the release's page is trusted;
+[Checking a download](DISTRIBUTION.md#checking-a-download) says how to check
+each, and what the first needs.
 
 A release build is made so that it carries no path of the machine that built
 it - a compiled program otherwise holds its builder's home folder, and so
