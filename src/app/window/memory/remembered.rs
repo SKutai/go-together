@@ -65,8 +65,9 @@
 //! game reads the screens, which is the one that was primary at the start
 //! (`super::track`). It keeps a flag of its own, whether the window then
 //! stood on a screen alike the primary one, which is all the opening needs
-//! to know whether the size fits. Under Wayland the game can tell no screen from another, and
-//! keeps one arrangement that belongs to none ([`ScreenKind::Wayland`]).
+//! to know whether the size fits. Under Wayland the game can tell no screen
+//! from another, and keeps one arrangement that belongs to none
+//! ([`ScreenKind::Wayland`]).
 //! Each start takes for its own only an arrangement of its own kind; the
 //! one used last lends its size and states to any.
 //!
