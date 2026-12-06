@@ -1564,6 +1564,7 @@ finds, Wayland's where `WAYLAND_DISPLAY` is set and X11's otherwise.
 | `libXcursor.so.1` | X11 | the pointer | `libxcursor1` | `libXcursor` | `libxcursor` |
 | `libXi.so.6` | X11 | input | `libxi6` | `libXi` | `libxi` |
 | `libxkbcommon-x11.so.0` | X11 | the keyboard | `libxkbcommon-x11-0` | `libxkbcommon-x11` | `libxkbcommon-x11` |
+| `libXrandr.so.2` | X11, where there is one | seeing the screens change while the game runs | `libxrandr2` | `libXrandr` | `libxrandr` |
 | `libwayland-client.so.0` | Wayland | the window | `libwayland-client0` | `libwayland-client` | `wayland` |
 
 Each package named there is the one that held the library in the
@@ -1576,6 +1577,12 @@ with the CPU, slowly, for a machine with no other: it is in
 rebuilds it answers only when `RH_SW_VULKAN=1` is set, so a machine there
 with no GPU driver, such as a virtual one, starts the game only with that
 set.
+
+The game does without libXrandr: under X11 without it, the game says so
+once in its log and sees a change in the screens only at its next start
+([Unsafe code](SECURITY.md#unsafe-code) says why it opens the library).
+Its package was seen in Ubuntu 24.04 alone, in a container on 2026-12-06;
+the names given for Fedora's and Arch's were not looked at there.
 
 ### Where it has been tried
 

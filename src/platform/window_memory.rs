@@ -40,6 +40,25 @@
 //! one executable, chosen between by winit from the environment as the game
 //! starts.
 //!
+//! # Screens that change under X11
+//!
+//! winit 0.30.13 keeps the list of X11 screens it read first, and reads it
+//! again only on an event of the X server's RandR extension, the one that
+//! tells of screens joining, leaving, changing mode or made primary. It
+//! asks the server for those events, but it reads events through Xlib, and
+//! Xlib turns an extension's events into events only once a library has
+//! told it how; winit's own X11 libraries never tell it for RandR. So Xlib
+//! drops each of them, and a running game would never see the screens
+//! change. On Linux, `hear_screen_changes` tells it, once, the first time a
+//! window of an X11 session is read: it calls `XRRQueryExtension` from
+//! libXrandr on the Xlib display winit opened. Under Wayland it does
+//! nothing, and other hosts do not have it. Where libXrandr cannot be
+//! loaded, the game says so once in the log and reads the screens as it
+//! starts, as it would without the call. It is the crate's one `unsafe`
+//! block, and `docs/SECURITY.md`'s "Unsafe code" gives why it is sound. If
+//! winit comes to convert RandR's events itself, the call has nothing left
+//! to do and can go.
+//!
 //! # The document
 //!
 //! [`NativeWindowStateStorage`] keeps the document as `window.json` in the
@@ -212,8 +231,64 @@ const DESKTOP_UNIT: DesktopUnit = if cfg!(target_os = "macos") {
 fn read(entity: Entity) -> Option<HostWindow> {
     bevy::winit::WINIT_WINDOWS.with_borrow(|windows| {
         let window = windows.get_window(entity)?;
+        #[cfg(target_os = "linux")]
+        hear_screen_changes(window);
         Some(reading(window))
     })
+}
+
+/// Has Xlib turn the X server's RandR events into events, once, where
+/// `window` belongs to an X11 session, so that winit reads the screens
+/// again when they change: see the module docs. Where libXrandr cannot be
+/// loaded it says so once in the log, and the screens stay those read as
+/// the game started. On the main thread only, as [`read`] is.
+///
+/// The one call, `XRRQueryExtension`, is sound for these reasons, which
+/// `docs/SECURITY.md` gives at more length. Its display is the one winit
+/// opened for its event loop, lent by winit's own window for as long as
+/// the call takes. It runs on the thread winit runs that loop on, since
+/// winit's windows are found only there, from the game's frame and never
+/// inside a call of winit's into Xlib; and winit called `XInitThreads`
+/// before it opened the display, so Xlib locks the display for each of its
+/// own calls besides. It asks the server whether it has RandR and records
+/// how RandR's events and errors are converted, in libXrandr's list of
+/// displays and in Xlib's tables for this one; the only memory of the
+/// game's it writes is the two numbers it answers, here two locals. From
+/// then on Xlib calls into libXrandr for each RandR event and as the
+/// display closes, so libXrandr has to stay loaded for the rest of the run,
+/// and does: x11-dl keeps each library it opens in a static of its own,
+/// which is never dropped.
+#[cfg(target_os = "linux")]
+fn hear_screen_changes(window: &Window) {
+    use std::sync::Once;
+    use winit::raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
+    use x11_dl::xrandr::Xrandr;
+
+    static TOLD: Once = Once::new();
+    let Ok(handle) = window.display_handle() else {
+        return;
+    };
+    let RawDisplayHandle::Xlib(xlib) = handle.as_raw() else {
+        return;
+    };
+    let Some(display) = xlib.display else {
+        return;
+    };
+    TOLD.call_once(|| {
+        let Ok(xrandr) = Xrandr::open() else {
+            bevy::log::warn!(
+                "libXrandr could not be loaded, so the game reads the screens only as it \
+                 starts: a screen that joins, leaves or changes while it runs is seen at the \
+                 next start"
+            );
+            return;
+        };
+        let (mut event_base, mut error_base) = (0, 0);
+        // SAFETY: see this function's docs.
+        unsafe {
+            (xrandr.XRRQueryExtension)(display.as_ptr().cast(), &mut event_base, &mut error_base);
+        }
+    });
 }
 
 /// Asks winit to maximise the window `entity` names and then to make it

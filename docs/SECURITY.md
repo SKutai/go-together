@@ -92,6 +92,60 @@ record that fails to deserialize may have been written by a newer version of
 the application rather than corrupted; see `docs/ARCHITECTURE.md`'s platform
 adapter boundary.
 
+## Unsafe code
+
+The crate has one `unsafe` block, which only the Linux build compiles:
+`hear_screen_changes` in `src/platform/window_memory.rs`, which lets a
+running game see the screens change under X11. winit 0.30.13 reads the
+list of screens again only on an event of the X server's RandR extension,
+which the server sends as a screen joins, leaves, changes mode or is made
+primary. winit asks the server for those events, but it reads events
+through Xlib, which turns an extension's events into events only once a
+library has registered how, and drops the rest; none of the libraries
+winit opens registers RandR's. Without the block, a running game under X11
+never sees the screens change, and what the window does after a change is
+written to the arrangement of the screen that was primary at the start.
+
+- **What it calls.** One function of libXrandr, `XRRQueryExtension`, once
+  in a run, given the Xlib display winit opened for its event loop and two
+  integers of the game's own for its answers. libXrandr is opened as winit
+  opens its X11 libraries, with `dlopen`, through the bindings winit uses
+  (`x11-dl`, at winit's version). The function asks the server whether it
+  has RandR, a round trip like any request, and registers with Xlib how
+  RandR's events and errors are converted, and a hook for when the display
+  closes. The only memory of the game's it writes is its two answers,
+  which the game does not read.
+- **On which thread.** The thread winit runs its event loop on, the game's
+  main thread. The block is reached only through one of winit's windows,
+  which are kept in a value local to that thread, from a system of the
+  game's frame, while the window lends its display handle. winit called
+  `XInitThreads` before it opened the display, so Xlib locks the display
+  around each call of its own, and no call of winit's into Xlib is under
+  way on that thread while the game's frame runs.
+- **Why it is sound.** The display is open for the whole call, since
+  winit's window lends it for that long. The arguments are what the
+  function asks for: a display, and two places to write an integer. The
+  call is made once, behind `std::sync::Once`. From then on Xlib calls into
+  libXrandr for each RandR event and as the display closes, so libXrandr
+  has to stay loaded for the rest of the run, and it does: `x11-dl` keeps
+  each library it opens in a static of its own, which is never dropped.
+- **Without libXrandr.** Where neither `libXrandr.so.2` nor `libXrandr.so`
+  can be opened, the game
+  writes one line in its log saying so and goes on as it would without the
+  block: the screens are those it read as it started, and a change is seen
+  at the next start. An X server without RandR answers so, and nothing is
+  registered. Under Wayland the block is never reached, since winit's
+  display there is not Xlib's, and macOS, Windows and the browser build do
+  not compile it.
+
+The block was tried in a container on 2026-12-06. Under sway's Xwayland
+with two outputs, a running game saw another output made primary, an
+output leave and join, and an output's mode change; under Xvfb it saw its
+one screen change mode and change back; and it went on running through
+each. If winit comes to convert RandR's events itself, the block has
+nothing left to do and should go; a move to another winit is the time to
+look.
+
 ## Match state privacy and a future network boundary
 
 Go Together runs as one local, shared-screen process today: there is no
