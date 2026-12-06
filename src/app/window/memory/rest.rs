@@ -110,11 +110,18 @@ impl Rests {
         }
     }
 
-    /// The opening's own states as they came to stand after all: a state it
-    /// asked for that arrived late, or one that fell away as the window
-    /// opened. Part of the starting point, and never written.
-    pub(crate) fn opening_states(&mut self, states: States) {
-        self.states = states;
+    /// A maximise the opening asked for arrived late: part of the starting
+    /// point, and never written. The fullscreen stays as held.
+    pub(crate) fn openings_maximise(&mut self) {
+        self.states.maximised = true;
+    }
+
+    /// A fullscreen of the opening's came to stand after all: one it asked
+    /// for that arrived late (`true`), or one that fell away as the window
+    /// opened (`false`). Part of the starting point, and never written. The
+    /// maximise stays as held.
+    pub(crate) fn openings_fullscreen(&mut self, fullscreen: bool) {
+        self.states.fullscreen = fullscreen;
     }
 
     /// The next rest is the system's: see the module docs.
@@ -122,19 +129,9 @@ impl Rests {
         self.systems_next = true;
     }
 
-    /// Whether the next rest is the system's.
-    pub(crate) fn is_systems_next(&self) -> bool {
-        self.systems_next
-    }
-
     /// The screen the window last came to rest on.
     pub(crate) fn rested(&self) -> Option<ScreenUsed> {
         self.rested
-    }
-
-    /// The states the window last came to rest in.
-    pub(crate) fn states(&self) -> States {
-        self.states
     }
 
     /// The ordinary window a state written to `on` is made over where that
@@ -395,7 +392,7 @@ mod tests {
                 .map(|&name| self.screen(name))
                 .collect();
             let primary = self.connected.iter().position(|&name| name == primary);
-            let plan = fit::plan_arranged(&self.document, MAC, &screens, primary);
+            let plan = fit::plan(&self.document, MAC, &screens, primary);
             let name = self.name_of(plan.screen);
             let target = self.screen(name);
             let Placing::At(corner) = plan.placing else {
@@ -421,7 +418,7 @@ mod tests {
                 None => {
                     let last = self.document.used_last().unwrap();
                     format!(
-                        "as Q4, from {}",
+                        "lent from {}",
                         self.name_of(self.document.screen(last).mark)
                     )
                 }
@@ -522,6 +519,47 @@ mod tests {
             self.states_now(Some(name), window);
         }
 
+        /// The player leaves a state, and the game closes before the window
+        /// has come to rest.
+        fn leave_unrested(&mut self, maximised: bool) {
+            if maximised {
+                self.held.maximised = false;
+            } else {
+                self.held.fullscreen = false;
+            }
+        }
+
+        /// The game's end, from the last reading: the window on `name`, as
+        /// the ordinary `window` where it shows one, with a flag changed
+        /// within the guard or not; or minimised, which counts as on the
+        /// screen it last rested on.
+        fn close(
+            &mut self,
+            name: Option<char>,
+            window: Option<((u32, u32), (i32, i32))>,
+            flag_recent: bool,
+            minimised: bool,
+        ) {
+            let on = if minimised {
+                self.rests.rested()
+            } else {
+                name.map(|name| self.spot(name))
+            };
+            let marks = self.marks();
+            match (on, window) {
+                (Some(on), Some((size, place))) if !minimised && !flag_recent => {
+                    let window = Window {
+                        size: UVec2::new(size.0, size.1),
+                        place: Some(IVec2::new(place.0, place.1)),
+                    };
+                    self.rests.ordinary(on, window, &mut self.document, &marks);
+                }
+                _ => self
+                    .rests
+                    .unrested_states(on, self.held, &mut self.document, &marks),
+            }
+        }
+
         fn arrangement(&self, name: char) -> String {
             let index = self
                 .document
@@ -584,7 +622,7 @@ mod tests {
             .document
             .find(ScreenKind::Placed, Some(story.mark('L')));
         assert!(laptop.is_some_and(|laptop| story.document.screen(laptop).arrangement.is_none()));
-        story.opens("L", 'L', "L 1710x947 centred, ordinary (as Q4, from M)");
+        story.opens("L", 'L', "L 1710x947 centred, ordinary (lent from M)");
         assert_eq!(story.file(), "{'M': 1800x1000 at (60, 40), neither}");
         story.rest('L', (1710, 947), (0, 90));
         story.opens("LM", 'L', "M 1800x1000 at (60, 40), ordinary (its own)");
@@ -596,7 +634,7 @@ mod tests {
         story.maximise(false, Some('M'), Some(((1040, 822), (700, 300))));
         assert_eq!(story.file(), "{'M': 1040x822 at (700, 300), neither}");
         story.rest('M', (1800, 1300), (300, 60));
-        story.opens("L", 'L', "L 1512x822 centred, maximised (as Q4, from M)");
+        story.opens("L", 'L', "L 1512x822 centred, maximised (lent from M)");
 
         let mut story = Story::new(&[('L', SMALL), ('M', BIG)]);
         story.opens("LM", 'L', "L 1040x822 centred, maximised (a first run)");
@@ -739,7 +777,7 @@ mod tests {
             &[('M', (1040, 900), Some((400, 60)), false, true)],
             &[('M', 'L')],
         );
-        story.opens("L", 'L', "L 1040x900 centred, fullscreen (as Q4, from M)");
+        story.opens("L", 'L', "L 1040x900 centred, fullscreen (lent from M)");
         story.plug('M');
         story.fullscreen(false, None, None);
         assert_eq!(
@@ -881,7 +919,7 @@ mod tests {
         // maximise is among the states.
         let mut story = Story::new(&[('S', (1440, 900)), ('M', BIG)]);
         story.preset(&[('M', (1800, 1300), Some((300, 60)), false, false)], &[]);
-        story.opens("S", 'S', "S 1440x740 centred, maximised (as Q4, from M)");
+        story.opens("S", 'S', "S 1440x740 centred, maximised (lent from M)");
         story.fullscreen(true, None, None);
         assert_eq!(
             story.arrangement('S'),
@@ -914,5 +952,112 @@ mod tests {
         story.rest('M', (1800, 1300), (310, 80));
         story.opens("L", 'L', "L 1710x947 centred, ordinary (its own, fitted)");
         assert_eq!(story.arrangement('L'), "1800x1300 at (-40, 30), neither");
+    }
+
+    /// What the system does as a screen leaves or returns, and a state the
+    /// player then changes alone: the system's window is never written,
+    /// a state it entered again on a returning screen keeps that screen's
+    /// own window beneath, and the game's own first-run maximise is among
+    /// the states a key alone writes, to be lent on.
+    #[test]
+    fn a_state_changed_alone_after_the_system() {
+        // Windows: a state changed alone on a screen the system brought the
+        // window to.
+        let mut story = Story::new(&[('A', BIG), ('B', M)]);
+        story.opens("AB", 'A', "A 1040x900 centred, ordinary (a first run)");
+        story.maximise(true, Some('B'), None);
+        assert_eq!(story.file(), "{'B': 1040x900 no place, maximised}");
+        story.opens("AB", 'A', "B 1040x900 centred, maximised (its own, fitted)");
+        story.unplug('B');
+        story.system('A', Some(((1920, 1040), (0, 0))), (false, false));
+        story.fullscreen(true, None, None);
+        assert_eq!(
+            story.file(),
+            "{'A': 1920x1040 no place, fullscreen, 'B': 1040x900 no place, maximised}"
+        );
+        story.opens("A", 'A', "A 1920x1040 centred, fullscreen (its own, fitted)");
+
+        // A Mac: zoomed on M, the cable pulled and put back, the system
+        // zooms it again, and the player un-zooms on M.
+        let mut story = Story::new(&[('L', L), ('M', M)]);
+        story.preset(
+            &[
+                ('L', (1710, 947), Some((0, 90)), false, false),
+                ('M', (1800, 1000), Some((60, 40)), true, false),
+            ],
+            &[('M', 'L')],
+        );
+        story.opens("LM", 'L', "M 1800x1000 at (60, 40), maximised (its own)");
+        story.unplug('M');
+        story.system('L', Some(((1710, 1000), (0, 60))), (false, false));
+        story.plug('M');
+        story.system('M', None, (true, false));
+        story.maximise(false, None, Some(((1700, 1000), (100, 40))));
+        assert_eq!(
+            story.file(),
+            "{'L': 1710x947 at (0, 90), neither, 'M': 1800x1000 at (60, 40), neither}"
+        );
+
+        // The game's own first-run maximise kept after the fullscreen key
+        // alone, and then lent.
+        let mut story = Story::new(&[('S', (1440, 900)), ('M', BIG), ('T', M)]);
+        story.preset(&[('M', (1800, 1300), Some((300, 60)), false, false)], &[]);
+        story.opens("S", 'S', "S 1440x740 centred, maximised (lent from M)");
+        story.fullscreen(true, None, None);
+        story.fullscreen(false, None, None);
+        assert_eq!(story.arrangement('S'), "1440x740 at centre, maximised");
+        story.opens("T", 'T', "T 1440x740 centred, maximised (lent from S)");
+    }
+
+    /// The game's end, from the last reading: an ordinary window is
+    /// written where no flag changed within the guard, a carry where it is
+    /// on another screen; a state left and not yet at rest is written for
+    /// the screen the window last rested on, where a minimised window
+    /// counts as standing; and nothing where the reading shows another.
+    #[test]
+    fn the_close_goes_by_the_last_reading() {
+        // Dragged from M to L, and Command-Q 0.6 s later.
+        let mut story = Story::new(&[('L', L), ('M', M)]);
+        story.preset(
+            &[
+                ('L', (1710, 947), Some((0, 90)), false, false),
+                ('M', (1800, 1000), Some((60, 40)), false, false),
+            ],
+            &[('M', 'L')],
+        );
+        story.opens("LM", 'L', "M 1800x1000 at (60, 40), ordinary (its own)");
+        story.close(Some('L'), Some(((1800, 1000), (100, 80))), false, false);
+        assert_eq!(
+            story.file(),
+            "{'L': 1800x1000 at (100, 80), neither, 'M': 1800x1000 at (60, 40), neither}"
+        );
+        story.opens("LM", 'L', "L 1710x947 centred, ordinary (its own, fitted)");
+
+        // Windows: fullscreen left, minimised half a second later, closed
+        // from the taskbar.
+        let mut story = Story::new(&[('L', M)]);
+        story.preset(&[('L', (1200, 800), Some((100, 100)), false, true)], &[]);
+        story.opens("L", 'L', "L 1200x800 at (100, 100), fullscreen (its own)");
+        story.leave_unrested(false);
+        story.close(None, None, true, true);
+        assert_eq!(story.file(), "{'L': 1200x800 at (100, 100), neither}");
+
+        // Maximised on L, dragged by its title bar to M, closed within a
+        // second.
+        let mut story = Story::new(&[('L', L), ('M', M)]);
+        story.preset(
+            &[
+                ('M', (1040, 900), Some((400, 60)), false, true),
+                ('L', (1300, 800), Some((200, 100)), true, false),
+            ],
+            &[('L', 'M')],
+        );
+        story.opens("LM", 'L', "L 1300x800 at (200, 100), maximised (its own)");
+        story.leave_unrested(true);
+        story.close(Some('M'), Some(((1300, 800), (300, 100))), true, false);
+        assert_eq!(
+            story.file(),
+            "{'L': 1300x800 at (200, 100), maximised, 'M': 1040x900 at (400, 60), fullscreen}"
+        );
     }
 }

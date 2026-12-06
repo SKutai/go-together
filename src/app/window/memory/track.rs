@@ -208,8 +208,9 @@ use bevy::ecs::system::NonSendMarker;
 use bevy::prelude::*;
 use bevy::window::{PrimaryWindow, WindowCloseRequested};
 
-use super::fit;
-use super::remembered::{RememberedWindow, ScreenMark, ScreenPlace};
+use super::fit::{self, HostKind};
+use super::remembered::{Arrangements, ScreenKind, ScreenMark, ScreenUsed};
+use super::rest::{self, Rests, States};
 use crate::platform::{
     HostScreen, HostWindow, WINDOW_STATE_FILE_NAME, WindowMemoryHost, WindowStateStorage,
 };
@@ -217,14 +218,15 @@ use crate::platform::{
 /// How often the window is read from the system: four times a second.
 pub(crate) const SAMPLE_EVERY: Duration = Duration::from_millis(250);
 
-/// How long a reading of the ordinary window must stand unchanged, and how
-/// long after a flag last changed, before it is taken: a second, longer
-/// than any pause in a drag worth keeping, and than a Mac's animation out
-/// of fullscreen ran unfilmed, 0.53 to 0.55 s, or the first way out of a
-/// fullscreen the opening entered from its own maximise, 0.86 to 0.93 s
-/// (macOS 26.6.2, 2026-12-05). Filming the screen held most ways out for
-/// 1.52 to 1.55 s, and the game's frames stopped for about a second of it,
-/// so that nothing was read in that second: see the module docs.
+/// How long a reading must stand unchanged before the window counts as at
+/// rest, and how long after a flag last changed an ordinary window is
+/// taken: a second, longer than any pause in a drag worth keeping, and
+/// than a Mac's animation out of fullscreen ran unfilmed, 0.53 to 0.55 s,
+/// or the first way out of a fullscreen the opening entered from its own
+/// maximise, 0.86 to 0.93 s (macOS 26.6.2, 2026-12-05). Filming the screen
+/// held most ways out for 1.52 to 1.55 s, and the game's frames stopped for
+/// about a second of it, so that nothing was read in that second: see the
+/// module docs.
 pub(crate) const SETTLE: Duration = Duration::from_secs(1);
 
 /// How long after a flag last changed a reading of the ordinary window is
@@ -247,17 +249,15 @@ pub(crate) const TAKING_BACK: Duration = Duration::from_secs(2);
 /// 17 ms (`docs/ARCHITECTURE.md`, "Replay-save timing").
 pub(crate) const FLUSH_LIMIT: Duration = Duration::from_secs(2);
 
-/// The ordinary window as one reading shows it: what of a reading is kept.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// The ordinary window as one reading shows it, and the screen it stands
+/// on as the document knows screens.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Ordinary {
-    /// Its inside, in logical pixels.
-    pub(crate) size: UVec2,
-    /// The screen it stands on, where the host says where its windows
-    /// are: on a host that keeps a place, the screen holding most of it by
-    /// `super::fit`'s own test.
-    pub(crate) screen: Option<ScreenMark>,
-    /// Its frame's corner, where the host keeps a place.
-    pub(crate) place: Option<IVec2>,
+    /// Its size, and its place from its screen's corner where the host
+    /// keeps a place.
+    pub(crate) window: rest::Window,
+    /// Its screen, where the reading shows one.
+    pub(crate) on: Option<ScreenUsed>,
 }
 
 /// What became of a state the opening could have asked for.
@@ -290,11 +290,9 @@ pub(crate) struct Opened {
     /// fullscreen: `maximised` then says [`Asked::No`], and a window still
     /// maximised once fullscreen has been left is the opening's doing.
     pub(crate) borrowed_maximise: bool,
-    /// Whether the opening put the ordinary window on the screen kept for
-    /// its state, another than the one it is remembered on: the window
-    /// the player comes to on leaving that state is then theirs, though
-    /// `ordinary` is the opening's own.
-    pub(crate) on_the_states_screen: bool,
+    /// The index in the document of the screen whose own arrangement
+    /// opened, where one did: the start counts as a use of it.
+    pub(crate) own: Option<usize>,
 }
 
 /// What has become of a maximise the opening borrowed
@@ -311,13 +309,6 @@ enum Borrowed {
     AskedBack,
 }
 
-/// The two flags.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-struct Flags {
-    maximised: bool,
-    fullscreen: bool,
-}
-
 /// What the tracker knows once the window has opened.
 #[derive(Debug)]
 struct Tracker {
@@ -325,38 +316,29 @@ struct Tracker {
     next_sample: Duration,
     /// When it was last read, minimised or not.
     last_sample: Duration,
-    /// What the system last said of each flag.
-    seen: Flags,
+    /// What the system last said of each flag, while it could be asked:
+    /// the states as the game holds them.
+    seen: States,
     /// The states the opening asked for that have not been seen yet.
-    awaited: Flags,
-    /// Whether the window has been maximised or fullscreen since it opened.
-    been_in_a_state: bool,
+    awaited: States,
     /// When fullscreen last changed.
     fullscreen_changed: Option<Duration>,
     /// When either flag last changed.
     flag_changed: Option<Duration>,
-    /// The last ordinary window known.
-    ordinary: Option<Ordinary>,
     /// The ordinary window as the latest readings show it, and since when
     /// they have shown it so.
     settling: Option<(Ordinary, Duration)>,
-    /// The screen the window was last seen on while in a state.
-    state_screen: Option<ScreenPlace>,
+    /// The window in a state as the latest readings show it, its flags and
+    /// its screen, and since when they have stood.
+    standing: Option<(States, Option<ScreenUsed>, Duration)>,
     /// The screens the system last listed and which of them was primary,
     /// once a reading has listed them.
     screens: Option<(Vec<HostScreen>, Option<usize>)>,
-    /// When that list last changed.
-    screens_changed: Option<Duration>,
-    /// Whether the next ordinary window to settle is the system's: where
-    /// it put the window after a change of screens, or the one it gives on
-    /// the way out of a state the opening entered before it could read the
-    /// window. Taken as known, and not recorded.
-    next_is_the_systems: bool,
-    /// Whether the next ordinary window to settle once the window has
-    /// been in a state is the player's, whether or not it differs from
-    /// the last one known: [`Opened::on_the_states_screen`], until that
-    /// window has settled or the system has moved the window.
-    leaving_is_the_players: bool,
+    /// The screen the last reading showed the window on, and the ordinary
+    /// window it showed, if it was of one: what the game's end goes by
+    /// where it has no frame to read in.
+    last_on: Option<ScreenUsed>,
+    last_ordinary: Option<Ordinary>,
     /// A maximise the opening borrowed, until it is seen gone.
     borrowed: Borrowed,
     /// Until when a fullscreen the opening saw arrive may still turn out
@@ -364,6 +346,8 @@ struct Tracker {
     /// and one gone within [`SETTLE`] of the arming is not the player's
     /// leaving it.
     opening_fullscreen_until: Option<Duration>,
+    /// Where the window last came to rest, and what each rest writes.
+    rests: Rests,
 }
 
 /// The line for the log when the document is not used, for `reason`.
@@ -381,10 +365,12 @@ pub(crate) struct WindowMemory {
     host: WindowMemoryHost,
     storage: Box<dyn WindowStateStorage>,
     /// What the document held when the game started, where it was usable.
-    saved: Option<RememberedWindow>,
-    /// The document as the game last knew or wrote it; a first run's
-    /// window where there was none.
-    record: RememberedWindow,
+    saved: Option<Arrangements>,
+    /// The document as the game last knew or wrote it; one with no
+    /// arrangement where there was none.
+    record: Arrangements,
+    /// The document's text as last read or handed to the storage.
+    written: String,
     /// Whether the window has opened: the tracker is started once.
     opened: bool,
     tracker: Option<Tracker>,
@@ -404,18 +390,20 @@ impl WindowMemory {
         storage: Box<dyn WindowStateStorage>,
     ) -> (Self, Option<String>) {
         let read = storage.load().and_then(|json| match json {
-            Some(json) => RememberedWindow::from_json(&json).map(Some),
+            Some(json) => Arrangements::from_json(&json).map(Some),
             None => Ok(None),
         });
         let (saved, warning) = match read {
             Ok(saved) => (saved, None),
             Err(reason) => (None, Some(not_used(&reason))),
         };
+        let record = saved.clone().unwrap_or_default();
         let memory = Self {
             host,
             storage,
             saved,
-            record: saved.unwrap_or(RememberedWindow::FIRST_RUN),
+            written: record.to_json(),
+            record,
             opened: false,
             tracker: None,
             unmaximise: false,
@@ -431,7 +419,8 @@ impl WindowMemory {
     pub(crate) fn forget_the_document(&mut self) {
         if !self.opened {
             self.saved = None;
-            self.record = RememberedWindow::FIRST_RUN;
+            self.record = Arrangements::default();
+            self.written = self.record.to_json();
         }
     }
 
@@ -441,8 +430,8 @@ impl WindowMemory {
     }
 
     /// What the document held when the game started.
-    pub(crate) fn saved(&self) -> Option<RememberedWindow> {
-        self.saved
+    pub(crate) fn saved(&self) -> Option<&Arrangements> {
+        self.saved.as_ref()
     }
 
     /// Whether the window has opened, and the tracker been started.
@@ -461,43 +450,83 @@ impl WindowMemory {
         (self.host.read)(entity)
     }
 
-    /// The ordinary window `reading` shows, as it would be kept, whether or
-    /// not the reading is of an ordinary window: its logical size, its
-    /// place where the host keeps one, and its screen where the host says
-    /// where its windows are, which under Wayland it does not.
-    ///
-    /// On a host that keeps a place the screen is the one holding most of
-    /// the window by the test the next start puts to the same place and
-    /// size ([`fit::screen_to_keep`]), and the system's own word for it
-    /// only where no screen holds any of the window: the two differ for a
-    /// window lying half and half across two screens, and the next start
-    /// goes by the first.
-    pub(crate) fn as_kept(&self, reading: &HostWindow) -> Ordinary {
-        let size = (reading.pixels.as_dvec2() / reading.scale)
-            .round()
-            .as_uvec2();
-        let under = self
-            .host
-            .place
-            .zip(reading.place)
-            .and_then(|(unit, corner)| {
+    /// The screen `reading` shows the window on, as the document knows
+    /// screens: on a host that keeps a place, the listed screen holding
+    /// most of the window by the test the next start puts to the same place
+    /// and size ([`fit::screen_to_keep`]), with the window's turn among
+    /// screens alike; under X11 the primary screen, and whether the window
+    /// stands on one alike it; under Wayland the one arrangement that
+    /// belongs to no screen. `None` where the window lies on no listed
+    /// screen.
+    fn on<'a>(&self, reading: &'a HostWindow) -> Option<(ScreenUsed, Option<&'a HostScreen>)> {
+        let size = logical(reading);
+        let holding = |unit| {
+            reading.place.and_then(|corner| {
                 fit::screen_to_keep(unit, corner, size, reading.scale, &reading.screens)
             })
-            .and_then(|index| reading.screens.get(index));
+        };
+        let mark = |screen: &HostScreen| ScreenMark::of(screen.pixels, screen.scale);
+        match HostKind::of(self.host.place, reading.place) {
+            HostKind::Placed(unit) => {
+                let index = holding(unit)?;
+                let screen = &reading.screens[index];
+                let on = ScreenUsed {
+                    kind: ScreenKind::Placed,
+                    mark: Some(mark(screen)),
+                    turn: fit::turn_of(&reading.screens, index),
+                    on_its_screen: true,
+                };
+                Some((on, Some(screen)))
+            }
+            HostKind::Centred => {
+                let primary = reading
+                    .primary
+                    .and_then(|index| reading.screens.get(index))
+                    .or(reading.screens.first())?;
+                let measured = holding(crate::platform::DesktopUnit::Pixels)
+                    .map(|index| mark(&reading.screens[index]));
+                let on = ScreenUsed {
+                    kind: ScreenKind::X11,
+                    mark: Some(mark(primary)),
+                    turn: 0,
+                    on_its_screen: measured == Some(mark(primary)),
+                };
+                Some((on, None))
+            }
+            HostKind::Unplaced => Some((
+                ScreenUsed {
+                    kind: ScreenKind::Wayland,
+                    mark: None,
+                    turn: 0,
+                    on_its_screen: true,
+                },
+                None,
+            )),
+        }
+    }
+
+    /// The ordinary window `reading` shows, as it would be kept, whether or
+    /// not the reading is of an ordinary window: its logical size, its
+    /// place from its screen's corner where the host keeps one, and its
+    /// screen ([`Self::on`]).
+    pub(crate) fn as_kept(&self, reading: &HostWindow) -> Ordinary {
+        let on = self.on(reading);
+        let place = on
+            .and_then(|(_, screen)| screen)
+            .zip(reading.place)
+            .map(|(screen, corner)| corner - screen.origin);
         Ordinary {
-            size,
-            screen: reading
-                .place
-                .and(under.or(reading.screen.as_ref()))
-                .map(|screen| ScreenMark::of(screen.pixels, screen.scale)),
-            place: self.host.place.and(reading.place),
+            window: rest::Window {
+                size: logical(reading),
+                place,
+            },
+            on: on.map(|(on, _)| on),
         }
     }
 
     /// The ordinary window `reading` shows, or `None` where the reading is
-    /// not of an ordinary window, or is of one the game could not use: on a
-    /// host that keeps a place, one with no place or on no screen, with
-    /// nothing to test it against at the next start.
+    /// not of an ordinary window, or is of one the game could not use: one
+    /// on no listed screen, or on a host that keeps a place, with none.
     fn ordinary_in(&self, reading: &HostWindow) -> Option<Ordinary> {
         if reading.maximised || reading.fullscreen || reading.minimised == Some(true) {
             return None;
@@ -512,26 +541,17 @@ impl WindowMemory {
             return None;
         }
         let kept = self.as_kept(reading);
-        if self.host.place.is_some() && (kept.place.is_none() || kept.screen.is_none()) {
+        if kept.on.is_none() || (self.host.place.is_some() && kept.window.place.is_none()) {
             return None;
         }
         Some(kept)
     }
 
-    /// The screen `reading` shows the window on, as a state's screen is
-    /// kept: only on a host that keeps a place.
-    fn state_screen_in(&self, reading: &HostWindow) -> Option<ScreenPlace> {
-        self.host.place.and(reading.place)?;
-        reading.screen.map(|screen| ScreenPlace {
-            mark: ScreenMark::of(screen.pixels, screen.scale),
-            origin: screen.origin,
-        })
-    }
-
     /// Starts the tracker `now`, real time into the run, from how the
     /// window `opened` and what the system says of it as the opening ends.
-    /// Nothing is recorded: see the module docs. Once only: the tracker is
-    /// not started again after the game's end has stopped it.
+    /// Nothing is recorded but the start itself, as a use of the screen
+    /// whose own arrangement opened: see the module docs. Once only: the
+    /// tracker is not started again after the game's end has stopped it.
     pub(crate) fn arm(&mut self, now: Duration, opened: Opened, reading: Option<&HostWindow>) {
         if self.opened {
             return;
@@ -547,39 +567,46 @@ impl WindowMemory {
         } else {
             opened.maximised == Asked::Entered || reading.is_some_and(|reading| reading.maximised)
         };
+        let seen = States {
+            maximised,
+            fullscreen,
+        };
+        let on = opened
+            .ordinary
+            .and_then(|ordinary| ordinary.on)
+            .or_else(|| reading.and_then(|reading| self.on(reading)).map(|(on, _)| on));
+        let window = opened.ordinary.map(|ordinary| ordinary.window);
         self.tracker = Some(Tracker {
             next_sample: now,
             last_sample: now,
-            seen: Flags {
-                maximised,
-                fullscreen,
-            },
-            awaited: Flags {
+            seen,
+            awaited: States {
                 maximised: opened.maximised != Asked::No && !maximised,
                 fullscreen: fullscreen_awaited,
             },
-            been_in_a_state: maximised || fullscreen,
             // Where the fullscreen a maximise was borrowed for had not come,
             // the opening has already asked for that maximise back: the
             // tracker's wait before asking again runs from here.
             fullscreen_changed: (opened.borrowed_maximise && fullscreen_awaited).then_some(now),
             flag_changed: None,
-            ordinary: opened.ordinary,
             settling: None,
-            state_screen: reading
-                .filter(|_| maximised || fullscreen)
-                .and_then(|reading| self.state_screen_in(reading)),
+            standing: None,
             screens: reading.map(|reading| (reading.screens.clone(), reading.primary)),
-            screens_changed: None,
-            next_is_the_systems: opened.ordinary_unread,
-            leaving_is_the_players: opened.on_the_states_screen,
+            last_on: on,
+            last_ordinary: None,
             borrowed: if opened.borrowed_maximise {
                 Borrowed::Held
             } else {
                 Borrowed::No
             },
             opening_fullscreen_until: (opened.fullscreen == Asked::Entered).then_some(now + SETTLE),
+            rests: Rests::start(on, window, seen, opened.ordinary_unread),
         });
+        if let Some(own) = opened.own
+            && self.record.started_on(own)
+        {
+            self.keep();
+        }
     }
 
     /// Whether the window is to be un-maximised now, once: `true` where a
@@ -603,47 +630,93 @@ impl WindowMemory {
         };
         tracker.next_sample = now + SAMPLE_EVERY;
         tracker.last_sample = now;
+        self.take_the_screens(reading);
         if reading.minimised == Some(true) {
             // What was settling as the window was minimised is taken now,
             // as at the game's end: there may be no later reading of it.
             // Only on the first such sample, since `settling` is empty
             // from here until the window is back.
+            let Some(tracker) = self.tracker.as_mut() else {
+                return;
+            };
+            tracker.standing = None;
+            tracker.last_ordinary = None;
+            tracker.last_on = tracker.rests.rested();
             let guarded = tracker.guarded(now);
             if let Some((ordinary, _)) = tracker.settling.take()
                 && !guarded
             {
-                self.take_the_ordinary_window(ordinary);
+                self.rest_ordinary(ordinary);
             }
             return;
         }
-        self.take_the_screens(now, reading);
         self.take_the_flags(now, reading);
+        let on = self.on(reading).map(|(on, _)| on);
         let ordinary = self.ordinary_in(reading);
+        let connected = self.connected();
         let Some(tracker) = self.tracker.as_mut() else {
             return;
         };
-        let Some(ordinary) = ordinary.filter(|_| !tracker.holding_the_mark(now)) else {
-            tracker.settling = None;
+        tracker.last_on = on;
+        let ordinary = ordinary.filter(|_| !tracker.holding_the_mark(now));
+        tracker.last_ordinary = ordinary;
+        let settled = |from: Option<Duration>| from.is_none_or(|from| now.saturating_sub(from) >= SETTLE);
+        if let Some(ordinary) = ordinary {
+            tracker.standing = None;
+            let since = match tracker.settling {
+                Some((settling, since)) if settling == ordinary => since,
+                _ => now,
+            };
+            tracker.settling = Some((ordinary, since));
+            if settled(Some(since)) && settled(tracker.flag_changed) {
+                self.rest_ordinary(ordinary);
+            }
             return;
-        };
-        let since = match tracker.settling {
-            Some((settling, since)) if settling == ordinary => since,
+        }
+        tracker.settling = None;
+        let seen = tracker.seen;
+        if !seen.any() || on.is_none() || tracker.holding_the_mark(now) {
+            tracker.standing = None;
+            return;
+        }
+        let since = match tracker.standing {
+            Some((states, standing_on, since)) if states == seen && standing_on == on => since,
             _ => now,
         };
-        tracker.settling = Some((ordinary, since));
-        let settled = |from: Option<Duration>, by: Duration| {
-            from.is_none_or(|from| now.saturating_sub(from) >= by)
-        };
-        if settled(Some(since), SETTLE) && settled(tracker.flag_changed, SETTLE) {
-            self.take_the_ordinary_window(ordinary);
+        tracker.standing = Some((seen, on, since));
+        if let Some(on) = on
+            && settled(Some(since))
+        {
+            tracker.rests.in_state(on, seen, &mut self.record, &connected);
+            self.keep();
         }
     }
 
-    /// Reads the list of screens from `reading`. A change in it is the
-    /// system's doing, and so is what the system does to the window with
-    /// it: see the module docs.
-    fn take_the_screens(&mut self, now: Duration, reading: &HostWindow) {
-        let unit = self.host.place;
+    /// The marks of the screens last listed: those connected now.
+    fn connected(&self) -> Vec<ScreenMark> {
+        self.tracker
+            .as_ref()
+            .and_then(|tracker| tracker.screens.as_ref())
+            .map(|(screens, _)| fit::marks_of(screens))
+            .unwrap_or_default()
+    }
+
+    /// An ordinary window came to rest: see `super::rest`.
+    fn rest_ordinary(&mut self, ordinary: Ordinary) {
+        let connected = self.connected();
+        let Some((tracker, on)) = self.tracker.as_mut().zip(ordinary.on) else {
+            return;
+        };
+        tracker
+            .rests
+            .ordinary(on, ordinary.window, &mut self.record, &connected);
+        self.keep();
+    }
+
+    /// Reads the list of screens from `reading`. What the system does to
+    /// the window as a screen leaves or joins is its doing, not the
+    /// player's: see the module docs.
+    fn take_the_screens(&mut self, reading: &HostWindow) {
         let Some(tracker) = self.tracker.as_mut() else {
             return;
         };
@@ -653,47 +726,55 @@ impl WindowMemory {
         if unchanged {
             return;
         }
-        if let Some((before, _)) = tracker.screens.as_ref() {
-            // While the window is in a state the change is the window's
-            // business only where it touched one of the window's screens:
-            // see the module docs.
-            let in_a_state = tracker.seen.maximised || tracker.seen.fullscreen;
-            let touched = match unit {
-                Some(unit) if in_a_state => {
-                    !tracker.the_states_screen_stays(&reading.screens)
-                        || !tracker.the_ordinary_windows_screen_stays(
-                            unit,
-                            before,
-                            &reading.screens,
-                        )
-                }
-                _ => true,
-            };
-            tracker.screens_changed = Some(now);
-            if touched {
-                tracker.next_is_the_systems = true;
-                tracker.leaving_is_the_players = false;
-            }
+        if let Some((before, primary_before)) = tracker.screens.as_ref() {
+            // Any change in the list makes the window's next rest the
+            // system's, and the settling counts afresh.
+            tracker.rests.systems_next();
             tracker.settling = None;
+            tracker.standing = None;
+            // Where the window's own screen left, a state the opening still
+            // waited for is given up.
+            let count = |screens: &[HostScreen], mark: ScreenMark| {
+                screens
+                    .iter()
+                    .filter(|screen| ScreenMark::of(screen.pixels, screen.scale) == mark)
+                    .count()
+            };
+            let fewer = |mark| count(&reading.screens, mark) < count(before, mark);
+            let primary_mark = |screens: &[HostScreen], primary: Option<usize>| {
+                primary
+                    .and_then(|index| screens.get(index))
+                    .or(screens.first())
+                    .map(|screen| ScreenMark::of(screen.pixels, screen.scale))
+            };
+            let on = tracker.last_on.or(tracker.rests.rested());
+            let left = match on.map(|on| on.kind) {
+                Some(ScreenKind::Placed) => on.and_then(|on| on.mark).is_some_and(fewer),
+                // Under X11 a change of the primary screen is the window's
+                // screen leaving, and so is any screen leaving, the window's
+                // own being unknown to the document; under Wayland any
+                // screen leaving.
+                _ => {
+                    primary_mark(before, *primary_before)
+                        != primary_mark(&reading.screens, reading.primary)
+                        || fit::marks_of(before).into_iter().any(fewer)
+                }
+            };
+            if left {
+                tracker.awaited = States::default();
+            }
         }
         tracker.screens = Some((reading.screens.clone(), reading.primary));
     }
 
-    /// Reads the two flags and the state's screen from `reading`, and
-    /// records each that changed and was neither the opening's own nor the
-    /// system's.
+    /// Reads the two flags from `reading`. A state the opening asked for
+    /// that arrives, and a fullscreen of the opening's that falls away, are
+    /// part of the starting point; the borrowed maximise is followed and
+    /// taken back. See the module docs.
     fn take_the_flags(&mut self, now: Duration, reading: &HostWindow) {
-        let on = self.state_screen_in(reading);
         let Some(tracker) = self.tracker.as_mut() else {
             return;
         };
-        let mut record = self.record;
-        let the_systems = tracker
-            .screens_changed
-            .is_some_and(|changed| now.saturating_sub(changed) < SETTLE);
-        // Whether a state was entered that the player asked for, and
-        // whether one changed that the player did not ask for.
-        let (mut entered, mut not_the_players) = (false, false);
         if reading.fullscreen != tracker.seen.fullscreen {
             tracker.seen.fullscreen = reading.fullscreen;
             tracker.fullscreen_changed = Some(now);
@@ -704,12 +785,9 @@ impl WindowMemory {
                     .is_some_and(|until| now < until);
             if reading.fullscreen && tracker.awaited.fullscreen {
                 tracker.awaited.fullscreen = false;
-                not_the_players = true;
-            } else if the_systems || the_openings_falls_away {
-                not_the_players = true;
-            } else {
-                record.fullscreen = reading.fullscreen;
-                entered |= reading.fullscreen;
+                tracker.rests.openings_fullscreen(true);
+            } else if the_openings_falls_away {
+                tracker.rests.openings_fullscreen(false);
             }
         }
         let clear_of_fullscreen = !reading.fullscreen
@@ -737,73 +815,19 @@ impl WindowMemory {
             tracker.flag_changed = Some(now);
             if reading.maximised && tracker.awaited.maximised {
                 tracker.awaited.maximised = false;
-                not_the_players = true;
-            } else if the_systems {
-                not_the_players = true;
-            } else {
-                record.maximised = reading.maximised;
-                entered |= reading.maximised;
+                tracker.rests.openings_maximise();
             }
         }
-        let in_a_state = tracker.seen.maximised || tracker.seen.fullscreen;
-        tracker.been_in_a_state |= in_a_state;
-
-        // The state's screen: the one the window stands on when the player
-        // puts it in a state, and the one the player carries it to in that
-        // state.
-        let on = on.filter(|_| in_a_state);
-        // A carry is from one named screen to another: a screen first
-        // named after a reading that named none was not carried to.
-        let moved = on
-            .zip(tracker.state_screen)
-            .is_some_and(|(now_on, before)| now_on != before);
-        let carried = in_a_state && moved && !the_systems && !not_the_players;
-        tracker.state_screen = on;
-        if entered || carried {
-            record.state_screen = on;
-        }
-        if !record.maximised && !record.fullscreen {
-            record.state_screen = None;
-        }
-        self.keep(record);
     }
 
-    /// Takes `ordinary` as the ordinary window now, and records it where it
-    /// is a change the player made.
-    fn take_the_ordinary_window(&mut self, ordinary: Ordinary) {
-        let Some(tracker) = self.tracker.as_mut() else {
-            return;
-        };
-        let known = tracker.ordinary.replace(ordinary);
-        // The window the player comes to on leaving a state that returned
-        // on its own screen: theirs, though the opening made it.
-        let left_to_the_player =
-            tracker.been_in_a_state && std::mem::take(&mut tracker.leaving_is_the_players);
-        let changed = match known {
-            _ if std::mem::take(&mut tracker.next_is_the_systems) => false,
-            _ if left_to_the_player => true,
-            Some(known) => known != ordinary,
-            None => tracker.been_in_a_state,
-        };
-        if changed {
-            self.keep(RememberedWindow {
-                size: ordinary.size,
-                screen: ordinary.screen,
-                place: ordinary.place,
-                ..self.record
-            });
+    /// Hands the document to the storage where it differs from what was
+    /// last read or handed over.
+    fn keep(&mut self) {
+        let json = self.record.to_json();
+        if json != self.written {
+            self.storage.save(json.clone());
+            self.written = json;
         }
-    }
-
-    /// Makes `record` the document, and hands it to the storage, where it
-    /// differs from the document as it stands and is one the game would
-    /// read back.
-    fn keep(&mut self, record: RememberedWindow) {
-        if record == self.record || record.out_of_bounds().is_some() {
-            return;
-        }
-        self.record = record;
-        self.storage.save(record.to_json());
     }
 
     /// The game's end, `now`: with a last `reading` where there is a frame
@@ -814,24 +838,41 @@ impl WindowMemory {
         let Some(tracker) = self.tracker.as_ref() else {
             return;
         };
-        let (now, settling) = (now.unwrap_or(tracker.last_sample), tracker.settling);
-        let last = match reading {
-            Some(reading) if reading.minimised == Some(true) => None,
-            Some(reading) => {
-                self.take_the_screens(now, reading);
-                self.take_the_flags(now, reading);
-                self.ordinary_in(reading)
+        let now = now.unwrap_or(tracker.last_sample);
+        match reading {
+            // A minimised window counts as on the screen it last rested
+            // on.
+            Some(reading) if reading.minimised == Some(true) => {
+                if let Some(tracker) = self.tracker.as_mut() {
+                    tracker.last_ordinary = None;
+                    tracker.last_on = tracker.rests.rested();
+                }
             }
-            None => settling.map(|(ordinary, _)| ordinary),
-        };
-        let guarded = self
-            .tracker
-            .as_ref()
-            .is_some_and(|tracker| tracker.guarded(now) || tracker.holding_the_mark(now));
-        if let Some(last) = last
-            && !guarded
-        {
-            self.take_the_ordinary_window(last);
+            Some(reading) => {
+                self.take_the_screens(reading);
+                self.take_the_flags(now, reading);
+                let (on, ordinary) = (self.on(reading).map(|(on, _)| on), self.ordinary_in(reading));
+                if let Some(tracker) = self.tracker.as_mut() {
+                    tracker.last_on = on;
+                    tracker.last_ordinary = ordinary;
+                }
+            }
+            None => {}
+        }
+        let connected = self.connected();
+        if let Some(tracker) = self.tracker.as_mut() {
+            let guarded = tracker.guarded(now) || tracker.holding_the_mark(now);
+            match tracker.last_ordinary {
+                Some(ordinary) if !guarded => self.rest_ordinary(ordinary),
+                _ if !tracker.holding_the_mark(now) => {
+                    let (on, seen) = (tracker.last_on, tracker.seen);
+                    tracker
+                        .rests
+                        .unrested_states(on, seen, &mut self.record, &connected);
+                    self.keep();
+                }
+                _ => {}
+            }
         }
         self.tracker = None;
         self.storage.flush(FLUSH_LIMIT);
@@ -851,9 +892,16 @@ impl WindowMemory {
 
     /// The document as the game last knew or wrote it.
     #[cfg(test)]
-    pub(crate) fn record(&self) -> RememberedWindow {
-        self.record
+    pub(crate) fn record(&self) -> &Arrangements {
+        &self.record
     }
+}
+
+/// A reading's size in logical pixels.
+fn logical(reading: &HostWindow) -> UVec2 {
+    (reading.pixels.as_dvec2() / reading.scale)
+        .round()
+        .as_uvec2()
 }
 
 impl Drop for WindowMemory {
@@ -884,40 +932,6 @@ impl Tracker {
             && self
                 .fullscreen_changed
                 .is_none_or(|changed| now.saturating_sub(changed) < TAKING_BACK)
-    }
-
-    /// Whether the screen the window is in its state on is among
-    /// `listed`, where it lay. `false` where the tracker knows of none.
-    fn the_states_screen_stays(&self, listed: &[HostScreen]) -> bool {
-        self.state_screen.is_some_and(|kept| {
-            listed.iter().any(|screen| {
-                ScreenMark::of(screen.pixels, screen.scale) == kept.mark
-                    && screen.origin == kept.origin
-            })
-        })
-    }
-
-    /// Whether the screen of the last ordinary window known, found among
-    /// the screens listed `before` as the next start would find it, is
-    /// among `listed` as it was. `true` where no ordinary window is known,
-    /// and `false` where one is and its screen cannot be found.
-    fn the_ordinary_windows_screen_stays(
-        &self,
-        unit: crate::platform::DesktopUnit,
-        before: &[HostScreen],
-        listed: &[HostScreen],
-    ) -> bool {
-        let Some(ordinary) = self.ordinary else {
-            return true;
-        };
-        ordinary
-            .place
-            .zip(ordinary.screen)
-            .and_then(|(corner, kept)| {
-                fit::screen_to_keep(unit, corner, ordinary.size, kept.scale(), before)
-            })
-            .and_then(|index| before.get(index))
-            .is_some_and(|screen| listed.contains(screen))
     }
 }
 
@@ -1026,14 +1040,53 @@ pub(crate) mod testing {
             kept
         }
 
-        /// Every document saved so far, read back as windows.
-        pub(crate) fn saved(&self) -> Vec<RememberedWindow> {
+        /// Every document saved so far, read back.
+        pub(crate) fn documents(&self) -> Vec<Arrangements> {
             self.saves
                 .lock()
                 .unwrap()
                 .iter()
-                .map(|json| RememberedWindow::from_json(json).expect("a document that reads back"))
+                .map(|json| Arrangements::from_json(json).expect("a document that reads back"))
                 .collect()
+        }
+
+        /// What every document saved so far holds for the screen used
+        /// last.
+        pub(crate) fn saved(&self) -> Vec<UsedLast> {
+            self.documents().iter().map(UsedLast::of).collect()
+        }
+    }
+
+    /// The arrangement a document holds for the screen used last, and that
+    /// screen: what a start with that screen alone connected opens.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub(crate) struct UsedLast {
+        pub(crate) size: UVec2,
+        /// From the screen's corner.
+        pub(crate) place: Option<IVec2>,
+        pub(crate) maximised: bool,
+        pub(crate) fullscreen: bool,
+        pub(crate) screen: Option<ScreenMark>,
+    }
+
+    impl UsedLast {
+        /// What `document` holds for the screen used last.
+        pub(crate) fn of(document: &Arrangements) -> Self {
+            let index = document.used_last().expect("a document with a window");
+            let known = document.screen(index);
+            let arrangement = known.arrangement.expect("the arrangement used last");
+            Self {
+                size: arrangement.size,
+                place: arrangement.place,
+                maximised: arrangement.maximised,
+                fullscreen: arrangement.fullscreen,
+                screen: known.mark,
+            }
+        }
+
+        /// What the document `json` holds for the screen used last.
+        pub(crate) fn of_json(json: &str) -> Self {
+            Self::of(&Arrangements::from_json(json).expect("a usable document"))
         }
     }
 
@@ -1127,6 +1180,7 @@ pub(crate) mod testing {
 
 #[cfg(test)]
 mod tests {
+    use super::super::remembered::Arrangement;
     use super::testing::*;
     use super::*;
     use crate::platform::{DesktopUnit, StateReturn};
@@ -1137,15 +1191,34 @@ mod tests {
         Duration::from_secs_f32(seconds)
     }
 
+    /// What the game knows [`one_screen`] by.
     fn mark() -> Option<ScreenMark> {
         Some(ScreenMark::of(UVec2::new(2560, 1440), 1.0))
     }
 
-    /// `screen` as a state's screen is kept.
-    fn on(screen: HostScreen) -> Option<ScreenPlace> {
-        Some(ScreenPlace {
-            mark: ScreenMark::of(screen.pixels, screen.scale),
-            origin: screen.origin,
+    /// What the game knows [`television`] by.
+    fn the_televisions() -> Option<ScreenMark> {
+        Some(ScreenMark::of(UVec2::new(3840, 2160), 1.5))
+    }
+
+    /// The screen known by `mark`, on a host that keeps a place, as the
+    /// only one of its size and scale.
+    fn placed(mark: Option<ScreenMark>) -> Option<ScreenUsed> {
+        Some(ScreenUsed {
+            kind: ScreenKind::Placed,
+            mark,
+            turn: 0,
+            on_its_screen: true,
+        })
+    }
+
+    /// Under X11, the primary screen [`one_screen`], with the window on it.
+    fn under_x11() -> Option<ScreenUsed> {
+        Some(ScreenUsed {
+            kind: ScreenKind::X11,
+            mark: mark(),
+            turn: 0,
+            on_its_screen: true,
         })
     }
 
@@ -1202,14 +1275,34 @@ mod tests {
         now
     }
 
-    const SAVED: &str = r#"{"version":1,"width":1200,"height":800,"maximised":false,"fullscreen":false,"screen":{"width":2560,"height":1440,"scale":1000},"place":{"x":300,"y":200}}"#;
+    /// One arrangement, on [`one_screen`]: an ordinary window of 1200 by
+    /// 800 at (300, 200) from its corner.
+    const SAVED: &str = r#"{"version":1,"screens":[{"kind":"placed","width":2560,"height":1440,"scale":1000,"turn":0,"used":1,"size":[1200,800],"place":[300,200],"maximised":false,"fullscreen":false}]}"#;
+
+    /// The same under X11, where the primary screen keeps no place.
+    const SAVED_UNDER_X11: &str = r#"{"version":1,"screens":[{"kind":"x11","width":2560,"height":1440,"scale":1000,"used":1,"size":[1200,800],"maximised":false,"fullscreen":false,"on_its_screen":true}]}"#;
 
     fn saved_ordinary() -> Ordinary {
         Ordinary {
-            size: UVec2::new(1200, 800),
-            screen: mark(),
-            place: Some(IVec2::new(300, 200)),
+            window: rest::Window {
+                size: UVec2::new(1200, 800),
+                place: Some(IVec2::new(300, 200)),
+            },
+            on: placed(mark()),
         }
+    }
+
+    /// What the document read at the start holds for the screen used last.
+    fn saved_last(memory: &WindowMemory) -> UsedLast {
+        UsedLast::of(memory.saved().expect("a saved document"))
+    }
+
+    /// The arrangement `document` holds for the screen known by `mark`, on
+    /// a host that keeps a place.
+    fn arranged(document: &Arrangements, mark: Option<ScreenMark>) -> Option<Arrangement> {
+        document
+            .find(ScreenKind::Placed, mark)
+            .and_then(|index| document.screen(index).arrangement)
     }
 
     /// The document is read once, as the game starts; a missing one is no
@@ -1218,17 +1311,20 @@ mod tests {
     #[test]
     fn the_document_is_read_at_the_start_and_an_unusable_one_is_a_first_run() {
         let whole = memory(&Kept::holding(SAVED));
-        assert_eq!(whole.saved(), RememberedWindow::from_json(SAVED).ok());
-        assert_eq!(whole.record(), whole.saved().unwrap());
+        assert_eq!(whole.saved(), Arrangements::from_json(SAVED).ok().as_ref());
+        assert_eq!(Some(whole.record()), whole.saved());
 
         let absent = memory(&Kept::default());
         assert_eq!(absent.saved(), None);
-        assert_eq!(absent.record(), RememberedWindow::FIRST_RUN);
+        assert_eq!(absent.record(), &Arrangements::default());
 
         let host = host(WINDOWS, StateReturn::BeforeShown);
         for (kept, expected) in [
             (Kept::holding("{}"), "does not parse"),
-            (Kept::holding(&SAVED.replace(":1,", ":7,")), "version is 7"),
+            (
+                Kept::holding(&SAVED.replace(r#""version":1"#, r#""version":7"#)),
+                "version is 7",
+            ),
             (Kept::unreadable("a link"), "a link"),
         ] {
             let (memory, warning) = WindowMemory::load(host, Box::new(kept));
@@ -1266,9 +1362,9 @@ mod tests {
         memory.sample(now + SETTLE, &moved);
         assert_eq!(
             kept.saved(),
-            [RememberedWindow {
+            [UsedLast {
                 place: Some(IVec2::new(500, 260)),
-                ..memory.saved().unwrap()
+                ..saved_last(&memory)
             }]
         );
         // And once: the same reading again is no change.
@@ -1308,28 +1404,40 @@ mod tests {
         assert_eq!(kept.saved()[0].place, Some(IVec2::new(651, 317)));
     }
 
-    /// An opening that changed the window for itself - another screen, the
-    /// size cut, centred - is the starting point, so the saved window
-    /// stands in the document. What the player then changes is written,
-    /// field by field: fullscreen alone leaves the saved size, place and
-    /// screen as they were, and adds the screen it was entered on.
+    /// An opening that changed the window for itself - on another screen
+    /// than the saved one's, cut and centred, and maximised there as a
+    /// first run is - is the starting point: nothing of it is written, and
+    /// the saved screen's arrangement stands. A state the player then
+    /// changes there is written for that screen, over the window the
+    /// opening fitted, and with the opening's own maximise, which is the
+    /// game's.
     #[test]
     fn what_the_opening_changed_for_itself_is_not_written_back() {
+        let laptop_screen = HostScreen {
+            origin: IVec2::ZERO,
+            pixels: UVec2::new(1366, 768),
+            scale: 1.0,
+        };
+        let the_laptops = Some(ScreenMark::of(laptop_screen.pixels, 1.0));
         let kept = Kept::holding(SAVED);
         let mut memory = memory(&kept);
-        // Opened on a smaller screen, cut and centred, and maximised as a
-        // first run there is.
-        let mut laptop = window_at((0, 0), (1366, 705));
+        let mut laptop = HostWindow {
+            screen: Some(laptop_screen),
+            screens: vec![laptop_screen],
+            ..window_at((0, 0), (1366, 705))
+        };
         laptop.maximised = true;
-        let beneath = Ordinary {
+        let fitted = rest::Window {
             size: UVec2::new(1200, 608),
-            screen: Some(ScreenMark::of(UVec2::new(1366, 768), 1.0)),
             place: Some(IVec2::new(83, 80)),
         };
         memory.arm(
             Duration::ZERO,
             Opened {
-                ordinary: Some(beneath),
+                ordinary: Some(Ordinary {
+                    window: fitted,
+                    on: placed(the_laptops),
+                }),
                 maximised: Asked::Entered,
                 ..default()
             },
@@ -1343,23 +1451,38 @@ mod tests {
         laptop.maximised = false;
         laptop.pixels = UVec2::new(1366, 768);
         let now = stand(&mut memory, &laptop, now, secs(5.0));
+        let written = kept.documents();
+        assert_eq!(written.len(), 1);
         assert_eq!(
-            kept.saved(),
-            [RememberedWindow {
+            kept.saved()[0],
+            UsedLast {
+                size: fitted.size,
+                place: fitted.place,
+                maximised: true,
                 fullscreen: true,
-                state_screen: on(one_screen()),
-                ..memory.saved().unwrap()
-            }],
-            "the saved window, with the one flag and its screen"
+                screen: the_laptops,
+            },
+            "the fitted window, the game's maximise, and the player's flag"
+        );
+        assert_eq!(
+            arranged(&written[0], mark()),
+            arranged(memory.saved().unwrap(), mark()),
+            "the saved screen's arrangement stands"
         );
         // And leaves it again, back to the maximised window the opening
-        // made: the flag goes back, and nothing else was the player's.
+        // made: the flag goes back.
         laptop.fullscreen = false;
         laptop.maximised = true;
         laptop.pixels = UVec2::new(1366, 705);
         stand(&mut memory, &laptop, now, secs(5.0));
         assert_eq!(kept.saved().len(), 2);
-        assert_eq!(kept.saved()[1], memory.saved().unwrap());
+        assert_eq!(
+            kept.saved()[1],
+            UsedLast {
+                fullscreen: false,
+                ..kept.saved()[0]
+            }
+        );
     }
 
     /// A state the opening asked for and that arrives after the tracker is
@@ -1392,13 +1515,12 @@ mod tests {
         stand(&mut memory, &window, now, secs(3.0));
         assert_eq!(
             kept.saved(),
-            [RememberedWindow {
+            [UsedLast {
                 size: UVec2::new(1040, 900),
+                place: Some(IVec2::new(900, 120)),
                 maximised: false,
                 fullscreen: false,
                 screen: mark(),
-                place: Some(IVec2::new(900, 120)),
-                state_screen: None,
             }]
         );
     }
@@ -1423,7 +1545,7 @@ mod tests {
         stand(&mut memory, &window, Duration::ZERO, secs(20.0));
         memory.close(Some(secs(21.0)), Some(&window));
         assert!(kept.saves.lock().unwrap().is_empty());
-        assert!(memory.record().fullscreen);
+        assert!(UsedLast::of(memory.record()).fullscreen);
     }
 
     /// An untouched first run writes no document: the first settled
@@ -1447,23 +1569,23 @@ mod tests {
         stand(&mut memory, &resized, now, secs(2.0));
         assert_eq!(
             kept.saved(),
-            [RememberedWindow {
+            [UsedLast {
                 size: UVec2::new(1300, 1000),
+                place: Some(IVec2::new(760, 270)),
                 maximised: false,
                 fullscreen: false,
                 screen: mark(),
-                place: Some(IVec2::new(760, 270)),
-                state_screen: None,
             }]
         );
     }
 
-    /// The state's screen is the one the window stands on when the player
-    /// puts it in a state, and the one the player carries it to in that
-    /// state; it goes when the last flag does. The ordinary window beneath
-    /// stays the one that was known.
+    /// A state is written for the screen it comes to rest on. Carried to
+    /// another screen it is that screen's, over the size last settled
+    /// where that screen keeps no window of its own; carried back, it is
+    /// the first screen's again, over the window that screen keeps. A
+    /// state never changes the ordinary window a screen keeps.
     #[test]
-    fn a_states_screen_is_where_the_player_entered_it_and_carried_it() {
+    fn a_state_is_written_for_the_screen_it_rests_on() {
         let kept = Kept::holding(SAVED);
         let mut memory = memory(&kept);
         let resting = with_both(window_at((300, 200), (1200, 800)));
@@ -1477,7 +1599,7 @@ mod tests {
         );
         let now = stand(&mut memory, &resting, Duration::ZERO, secs(5.0));
         assert!(kept.saves.lock().unwrap().is_empty());
-        let saved = memory.saved().unwrap();
+        let saved = saved_last(&memory);
 
         // Dragged to the top edge of the television: maximised there,
         // without ever resting on it as an ordinary window.
@@ -1486,10 +1608,12 @@ mod tests {
         let now = stand(&mut memory, &maximised, now, secs(5.0));
         assert_eq!(
             kept.saved(),
-            [RememberedWindow {
+            [UsedLast {
+                size: saved.size,
+                place: None,
                 maximised: true,
-                state_screen: on(television()),
-                ..saved
+                fullscreen: false,
+                screen: the_televisions(),
             }]
         );
 
@@ -1500,47 +1624,57 @@ mod tests {
         assert_eq!(kept.saved().len(), 2);
         assert_eq!(
             kept.saved()[1],
-            RememberedWindow {
+            UsedLast {
                 maximised: true,
-                state_screen: on(one_screen()),
                 ..saved
             }
         );
 
-        // Fullscreen over it, and out of both: the state's screen goes
-        // with the last flag.
+        // Fullscreen over it, and out of both.
         let mut fullscreen = with_both(window_at((0, 0), (2560, 1440)));
         fullscreen.fullscreen = true;
         let now = stand(&mut memory, &fullscreen, now, secs(5.0));
         assert_eq!(kept.saved().len(), 3);
-        assert!(kept.saved()[2].fullscreen && kept.saved()[2].maximised);
-        assert_eq!(kept.saved()[2].state_screen, on(one_screen()));
+        assert_eq!(
+            kept.saved()[2],
+            UsedLast {
+                maximised: true,
+                fullscreen: true,
+                ..saved
+            }
+        );
         let now = stand(&mut memory, &carried, now, secs(5.0));
         assert_eq!(kept.saved().len(), 4);
-        assert_eq!(kept.saved()[3].state_screen, on(one_screen()));
+        assert_eq!(
+            kept.saved()[3],
+            UsedLast {
+                maximised: true,
+                ..saved
+            }
+        );
         stand(&mut memory, &resting, now, secs(5.0));
         assert_eq!(kept.saved().len(), 5);
         assert_eq!(kept.saved()[4], saved);
+        // The television keeps its maximise.
+        let last = kept.documents().pop().unwrap();
+        let televisions = arranged(&last, the_televisions()).unwrap();
+        assert!(televisions.maximised && !televisions.fullscreen);
     }
 
-    /// A state the opening entered for itself, on another screen than the
-    /// one kept for it, leaves the kept one in the document: at once where
-    /// the state had arrived as the opening ended, and when it arrives
-    /// where it had not. Maximised and fullscreen alike.
+    /// A state the opening entered for itself is the starting point and
+    /// not written: whether it had arrived as the opening ended or arrives
+    /// after. Maximised and fullscreen alike. The control is the same state
+    /// entered by the player: over a maximised window that is fullscreen; a
+    /// fullscreen is left first, and entered again.
     #[test]
-    fn the_openings_own_state_leaves_the_kept_screen_in_the_document() {
+    fn the_openings_own_state_is_not_written() {
         for fullscreen in [false, true] {
             let flag = if fullscreen {
                 r#""fullscreen":false"#
             } else {
                 r#""maximised":false"#
             };
-            let saved = SAVED
-                .replace(flag, &flag.replace("false", "true"))
-                .replace(
-                    r#""place":{"x":300,"y":200}}"#,
-                    r#""place":{"x":300,"y":200},"state_screen":{"width":3840,"height":2160,"scale":1500,"x":2560,"y":0}}"#,
-                );
+            let saved = SAVED.replace(flag, &flag.replace("false", "true"));
             let mut in_the_state = window_at((-8, -8), (2560, 1377));
             in_the_state.maximised = true;
             let mut over_it = window_at((0, 0), (2560, 1440));
@@ -1553,7 +1687,6 @@ mod tests {
                 let case = format!("fullscreen: {fullscreen}, arrived: {arrived}");
                 let kept = Kept::holding(&saved);
                 let mut memory = memory(&kept);
-                assert_eq!(memory.saved().unwrap().state_screen, on(television()));
                 let asked = if arrived {
                     Asked::Entered
                 } else {
@@ -1575,12 +1708,8 @@ mod tests {
                 }
                 let now = stand(&mut memory, &in_the_state, now, secs(10.0));
                 assert!(kept.saves.lock().unwrap().is_empty(), "{case}");
-                assert_eq!(memory.record().state_screen, on(television()), "{case}");
 
-                // The control: the same state entered by the player is
-                // written, on the screen the window stands on. Over a
-                // maximised window that is fullscreen; a fullscreen is left
-                // first, and entered again.
+                // The control.
                 if fullscreen {
                     let ordinary = window_at((300, 200), (1200, 800));
                     let now = stand(&mut memory, &ordinary, now, secs(3.0));
@@ -1588,11 +1717,12 @@ mod tests {
                     assert!(!kept.saved()[0].fullscreen, "{case}");
                     stand(&mut memory, &over_it, now, secs(3.0));
                     assert_eq!(kept.saved().len(), 2, "{case}");
-                    assert_eq!(kept.saved()[1].state_screen, on(one_screen()), "{case}");
+                    assert!(kept.saved()[1].fullscreen, "{case}");
                 } else {
                     stand(&mut memory, &over_it, now, secs(3.0));
                     assert_eq!(kept.saved().len(), 1, "{case}");
-                    assert_eq!(kept.saved()[0].state_screen, on(one_screen()), "{case}");
+                    let last = kept.saved()[0];
+                    assert!(last.maximised && last.fullscreen, "{case}");
                 }
             }
         }
@@ -1602,15 +1732,17 @@ mod tests {
     /// another, and none of that is the player's: the arrangement stays in
     /// the document, so that the screen's return brings it back. What the
     /// player does afterwards is written. The control is the same move
-    /// with no change in the list of screens.
+    /// with no change in the list of screens, which is the player's carry.
     #[test]
     fn what_the_system_does_as_screens_come_and_go_is_not_written() {
-        const ON_THE_TELEVISION: &str = r#"{"version":1,"width":1600,"height":1000,"maximised":false,"fullscreen":false,"screen":{"width":3840,"height":2160,"scale":1500},"place":{"x":3000,"y":300}}"#;
+        const ON_THE_TELEVISION: &str = r#"{"version":1,"screens":[{"kind":"placed","width":3840,"height":2160,"scale":1500,"turn":0,"used":1,"size":[1600,1000],"place":[440,300],"maximised":false,"fullscreen":false}]}"#;
         let resting = on_the_television(window_at((3000, 300), (2400, 1500)));
         let known = Ordinary {
-            size: UVec2::new(1600, 1000),
-            screen: Some(ScreenMark::of(UVec2::new(3840, 2160), 1.5)),
-            place: Some(IVec2::new(3000, 300)),
+            window: rest::Window {
+                size: UVec2::new(1600, 1000),
+                place: Some(IVec2::new(440, 300)),
+            },
+            on: placed(the_televisions()),
         };
         let start = |kept: &Kept| {
             let mut memory = memory(kept);
@@ -1640,7 +1772,7 @@ mod tests {
         let dragged = on_the_television(window_at((3300, 500), (2400, 1500)));
         stand(&mut memory, &dragged, now, secs(3.0));
         assert_eq!(kept.saved().len(), 1);
-        assert_eq!(kept.saved()[0].place, Some(IVec2::new(3300, 500)));
+        assert_eq!(kept.saved()[0].place, Some(IVec2::new(740, 500)));
 
         // A flag that changes with the list is the system's too: the
         // television goes while the window is fullscreen on it, and the
@@ -1655,8 +1787,8 @@ mod tests {
         assert_eq!(kept.saved().len(), 1, "unplugged while fullscreen");
         let last = kept.saved()[0];
         assert!(last.fullscreen);
-        assert_eq!(last.state_screen, on(television()));
-        assert_eq!(last.place, Some(IVec2::new(3000, 300)));
+        assert_eq!(last.screen, the_televisions());
+        assert_eq!(last.place, Some(IVec2::new(440, 300)));
         // Closing then writes nothing either.
         memory.close(Some(now), Some(&moved));
         assert_eq!(kept.saved().len(), 1);
@@ -1672,7 +1804,9 @@ mod tests {
 
     /// A minimised window is never read: Windows reports it far off every
     /// screen, at no size and not maximised, and none of that is taken.
-    /// Nor is a window of no size the host does not call minimised.
+    /// Nor is a window of no size the host does not call minimised an
+    /// ordinary one: when the window is shown again, what is written is
+    /// the flag the player changed, with the saved size and place.
     #[test]
     fn a_minimised_window_is_not_read() {
         let maximised = SAVED.replace(r#""maximised":false"#, r#""maximised":true"#);
@@ -1680,15 +1814,12 @@ mod tests {
         let mut memory = memory(&kept);
         let mut window = window_at((-8, -8), (2560, 1377));
         window.maximised = true;
-        memory.arm(
-            Duration::ZERO,
-            Opened {
-                ordinary: Some(saved_ordinary()),
-                maximised: Asked::Entered,
-                ..default()
-            },
-            Some(&window),
-        );
+        let opened = Opened {
+            ordinary: Some(saved_ordinary()),
+            maximised: Asked::Entered,
+            ..default()
+        };
+        memory.arm(Duration::ZERO, opened, Some(&window));
         let now = stand(&mut memory, &window, Duration::ZERO, secs(3.0));
         let mut minimised = window_at((-32000, -32000), (0, 0));
         minimised.minimised = Some(true);
@@ -1696,36 +1827,33 @@ mod tests {
         let now = stand(&mut memory, &minimised, now, secs(10.0));
         memory.close(Some(now), Some(&minimised));
         assert!(kept.saves.lock().unwrap().is_empty());
-        assert!(memory.record().maximised);
+        assert!(UsedLast::of(memory.record()).maximised);
 
-        // The control: the same readings without the host's word that the
-        // window is minimised read as a window no longer maximised.
+        // The same readings without the host's word that the window is
+        // minimised: the flag is read, and no window comes to rest.
         let kept = Kept::holding(&maximised);
         let mut memory = self::memory(&kept);
-        memory.arm(
-            Duration::ZERO,
-            Opened {
-                ordinary: Some(saved_ordinary()),
-                maximised: Asked::Entered,
-                ..default()
-            },
-            Some(&window),
-        );
+        memory.arm(Duration::ZERO, opened, Some(&window));
         minimised.minimised = Some(false);
-        stand(&mut memory, &minimised, Duration::ZERO, secs(10.0));
-        assert_eq!(kept.saved().len(), 1);
-        assert!(!kept.saved()[0].maximised);
-        // Its size and place are still not taken: a window of no size is
-        // not an ordinary one.
-        assert_eq!(kept.saved()[0].size, UVec2::new(1200, 800));
-        assert_eq!(kept.saved()[0].place, Some(IVec2::new(300, 200)));
+        let now = stand(&mut memory, &minimised, Duration::ZERO, secs(10.0));
+        assert!(kept.saves.lock().unwrap().is_empty(), "nothing at rest");
+        let shown = window_at((300, 200), (1200, 800));
+        stand(&mut memory, &shown, now, secs(3.0));
+        assert_eq!(
+            kept.saved(),
+            [UsedLast {
+                maximised: false,
+                ..saved_last(&memory)
+            }]
+        );
     }
 
     /// Leaving fullscreen on a Mac when the game itself asks to, as
     /// winit's source can report it: winit says at once that the window is
     /// not fullscreen, while for the length of the animation it may still
-    /// cover the screen and answer zoomed. Neither is taken: the flag is,
-    /// and the ordinary window stays the one before. macOS 26.6.2 gave no
+    /// cover the screen and answer zoomed. Neither is taken: nothing comes
+    /// to rest until the window does, and then the flag alone is written,
+    /// the ordinary window staying the one before. macOS 26.6.2 gave no
     /// such reading by either way out (2026-12-05): by the game's key the
     /// reading went straight to the ordinary frame, and by the green button
     /// winit went on saying fullscreen while the frame was already the
@@ -1752,12 +1880,18 @@ mod tests {
         window.fullscreen = false;
         window.maximised = true;
         let now = stand(&mut memory, &window, now, secs(0.75));
-        assert_eq!(kept.saved().len(), 1, "the flag alone");
-        assert!(!kept.saved()[0].fullscreen && !kept.saved()[0].maximised);
+        assert!(kept.saves.lock().unwrap().is_empty(), "nothing at rest");
         // It ends on the window that was there before.
         let back = window_at((300, 200), (1200, 800));
         let now = stand(&mut memory, &back, now, secs(5.0));
-        assert_eq!(kept.saved().len(), 1, "the ordinary window did not change");
+        assert_eq!(
+            kept.saved(),
+            [UsedLast {
+                fullscreen: false,
+                ..saved_last(&memory)
+            }],
+            "the flag alone"
+        );
         memory.close(Some(now), Some(&back));
         assert_eq!(kept.saved().len(), 1);
     }
@@ -1773,10 +1907,9 @@ mod tests {
     #[test]
     fn a_maximise_the_opening_borrowed_is_taken_back_and_not_written() {
         let fullscreen_saved = SAVED.replace(r#""fullscreen":false"#, r#""fullscreen":true"#);
-        let saved = RememberedWindow::from_json(&fullscreen_saved).unwrap();
-        let left = RememberedWindow {
+        let left = UsedLast {
             fullscreen: false,
-            ..saved
+            ..UsedLast::of_json(&fullscreen_saved)
         };
         let ordinary = window_at((300, 200), (1200, 800));
         let mut fullscreen = window_at((0, 0), (2560, 1440));
@@ -1824,9 +1957,12 @@ mod tests {
         assert!(!memory.take_unmaximise(), "once");
         let now = stand(&mut memory, &maximised, now, secs(5.0));
         assert!(!memory.take_unmaximise(), "and not again while it stands");
-        assert_eq!(kept.saved(), [left], "the flag alone, and no maximise");
+        assert!(
+            kept.saves.lock().unwrap().is_empty(),
+            "no maximise, and nothing at rest"
+        );
         let now = stand(&mut memory, &ordinary, now, secs(5.0));
-        assert_eq!(kept.saved(), [left], "back where it was remembered");
+        assert_eq!(kept.saved(), [left], "the flag alone, where it was");
         stand(&mut memory, &maximised, now, secs(5.0));
         assert!(!memory.take_unmaximise());
         assert_eq!(kept.saved().len(), 2, "the player's own maximise");
@@ -1837,8 +1973,8 @@ mod tests {
         let (mut memory, now) = start(&kept, false);
         stand(&mut memory, &maximised, now, secs(5.0));
         assert!(!memory.take_unmaximise());
-        assert_eq!(kept.saved().len(), 2);
-        assert!(kept.saved()[1].maximised && !kept.saved()[1].fullscreen);
+        assert_eq!(kept.saved().len(), 1);
+        assert!(kept.saved()[0].maximised && !kept.saved()[0].fullscreen);
     }
 
     /// The game's own way out of fullscreen on a Mac that leaves the
@@ -1853,10 +1989,9 @@ mod tests {
     #[test]
     fn a_borrowed_maximise_is_held_through_a_long_way_out() {
         let fullscreen_saved = SAVED.replace(r#""fullscreen":false"#, r#""fullscreen":true"#);
-        let saved = RememberedWindow::from_json(&fullscreen_saved).unwrap();
-        let left = RememberedWindow {
+        let left = UsedLast {
             fullscreen: false,
-            ..saved
+            ..UsedLast::of_json(&fullscreen_saved)
         };
         // Below a camera housing, so short of covering the screen.
         let mut fullscreen = window_at((0, 34), (2560, 1406));
@@ -1945,7 +2080,8 @@ mod tests {
     /// then fullscreen again: the wait starts again from the second
     /// leaving, and the asking comes once, after it. And once asked,
     /// fullscreen again and maximised for three times the wait asks
-    /// nothing more. Neither writes a maximise.
+    /// nothing more. Neither writes a maximise: once the system has taken
+    /// it back, the flag alone is written.
     #[test]
     fn a_borrowed_maximise_is_asked_back_once_across_later_fullscreens() {
         let fullscreen_saved = SAVED.replace(r#""fullscreen":false"#, r#""fullscreen":true"#);
@@ -1953,6 +2089,7 @@ mod tests {
         fullscreen.fullscreen = true;
         let mut maximised = window_at((0, 25), (2560, 1375));
         maximised.maximised = true;
+        let ordinary = window_at((300, 200), (1200, 800));
         let start = |kept: &Kept| {
             let mut memory = memory(kept);
             memory.arm(
@@ -1968,7 +2105,8 @@ mod tests {
             let now = stand(&mut memory, &fullscreen, Duration::ZERO, secs(5.0));
             (memory, now)
         };
-        let no_maximise_written = |kept: &Kept| {
+        let no_maximise_written = |memory: &mut WindowMemory, kept: &Kept, from: Duration| {
+            stand(memory, &ordinary, from, secs(5.0));
             assert!(!kept.saved().is_empty());
             assert!(kept.saved().iter().all(|saved| !saved.maximised));
         };
@@ -1986,10 +2124,10 @@ mod tests {
             "the wait runs from the second leaving"
         );
         assert_eq!(now, left_again + TAKING_BACK);
-        stand(&mut memory, &maximised, now, secs(5.0));
+        let now = stand(&mut memory, &maximised, now, secs(5.0));
         assert!(memory.take_unmaximise());
         assert!(!memory.take_unmaximise(), "once");
-        no_maximise_written(&kept);
+        no_maximise_written(&mut memory, &kept, now);
 
         // Fullscreen again once it has been asked back.
         let kept = Kept::holding(&fullscreen_saved);
@@ -1997,9 +2135,9 @@ mod tests {
         let now = stand(&mut memory, &maximised, now, TAKING_BACK * 2);
         assert!(memory.take_unmaximise());
         let now = stand(&mut memory, &fullscreen, now, secs(5.0));
-        stand(&mut memory, &maximised, now, TAKING_BACK * 3);
+        let now = stand(&mut memory, &maximised, now, TAKING_BACK * 3);
         assert!(!memory.take_unmaximise(), "no second asking");
-        no_maximise_written(&kept);
+        no_maximise_written(&mut memory, &kept, now);
     }
 
     /// The price of the borrowed maximise, at its boundary: where the
@@ -2035,8 +2173,8 @@ mod tests {
             let now = stand(&mut memory, &ordinary, now, back_for - SAMPLE_EVERY);
             stand(&mut memory, &maximised, now, secs(5.0));
             assert_eq!(memory.take_unmaximise(), taken_back, "{back_for:?}");
-            let last = kept.saved().last().copied().unwrap();
-            assert_eq!(last.maximised, !taken_back, "{back_for:?}");
+            let maximise_written = kept.saved().iter().any(|saved| saved.maximised);
+            assert_eq!(maximise_written, !taken_back, "{back_for:?}");
         }
     }
 
@@ -2105,7 +2243,6 @@ mod tests {
             let both = SAVED
                 .replace(r#""maximised":false"#, r#""maximised":true"#)
                 .replace(r#""fullscreen":false"#, r#""fullscreen":true"#);
-            let saved = RememberedWindow::from_json(&both).unwrap();
             let kept = Kept::holding(&both);
             let mut memory = memory(&kept);
             memory.arm(
@@ -2122,9 +2259,9 @@ mod tests {
             assert!(kept.saves.lock().unwrap().is_empty());
             let now = stand(&mut memory, &maximised, now, TAKING_BACK * 3);
             assert!(!memory.take_unmaximise(), "left maximised");
-            let left = RememberedWindow {
+            let left = UsedLast {
                 fullscreen: false,
-                ..saved
+                ..UsedLast::of_json(&both)
             };
             assert_eq!(kept.saved(), [left], "the flag alone");
             in_and_out(&mut memory, now);
@@ -2172,11 +2309,13 @@ mod tests {
     /// control is the same from an opening that had read the window.
     #[test]
     fn the_window_a_desktop_gives_beneath_an_unread_opening_is_not_written() {
-        const UNDER_X11: &str = r#"{"version":1,"width":1200,"height":800,"maximised":false,"fullscreen":true,"screen":{"width":2560,"height":1440,"scale":1000}}"#;
+        let fullscreen_saved = SAVED_UNDER_X11.replace(r#""fullscreen":false"#, r#""fullscreen":true"#);
         let asked = Ordinary {
-            size: UVec2::new(1200, 800),
-            screen: mark(),
-            place: None,
+            window: rest::Window {
+                size: UVec2::new(1200, 800),
+                place: None,
+            },
+            on: under_x11(),
         };
         let start = |kept: &Kept, ordinary_unread: bool| {
             let (mut memory, warning) =
@@ -2200,16 +2339,15 @@ mod tests {
         };
         // The tile a tiling window manager gives the window.
         let tile = window_at((2, 50), (2556, 1368));
-        let saved = RememberedWindow::from_json(UNDER_X11).unwrap();
 
-        let kept = Kept::holding(UNDER_X11);
+        let kept = Kept::holding(&fullscreen_saved);
         let (mut memory, now) = start(&kept, true);
         let now = stand(&mut memory, &tile, now, secs(5.0));
         assert_eq!(
             kept.saved(),
-            [RememberedWindow {
+            [UsedLast {
                 fullscreen: false,
-                ..saved
+                ..UsedLast::of_json(&fullscreen_saved)
             }],
             "the flag alone"
         );
@@ -2219,7 +2357,7 @@ mod tests {
         assert_eq!(kept.saved().len(), 2);
         assert_eq!(kept.saved()[1].size, UVec2::new(1100, 700));
 
-        let kept = Kept::holding(UNDER_X11);
+        let kept = Kept::holding(&fullscreen_saved);
         let (mut memory, now) = start(&kept, false);
         stand(&mut memory, &tile, now, secs(5.0));
         assert_eq!(
@@ -2257,7 +2395,8 @@ mod tests {
 
     /// At a close request the window is read once more, and a change not
     /// yet settled is taken, with the last write waited for. Within
-    /// [`CLOSING_GUARD`] of a flag's change it is not, and the flag is.
+    /// [`CLOSING_GUARD`] of a flag's change the ordinary window is not
+    /// taken, and the flag is.
     #[test]
     fn a_close_takes_the_last_reading_and_waits_for_the_write() {
         let kept = Kept::holding(SAVED);
@@ -2302,11 +2441,89 @@ mod tests {
         memory.close(Some(now + secs(0.5)), Some(&midway));
         assert_eq!(
             kept.saved(),
-            [RememberedWindow {
+            [UsedLast {
                 fullscreen: false,
-                ..memory.saved().unwrap()
+                ..saved_last(&memory)
             }]
         );
+    }
+
+    /// At the game's end the last reading decides what has not come to
+    /// rest. An ordinary window with no flag changed within
+    /// [`CLOSING_GUARD`] is written for the screen the reading shows it on:
+    /// a carry, where that is another than the one it last rested on. A
+    /// state entered or left and not yet written is written only where the
+    /// reading shows the window on the screen it last rested on: that
+    /// screen's two states, over the window it keeps. Shown on another
+    /// screen, nothing is written for either.
+    #[test]
+    fn a_close_writes_for_the_screen_its_last_reading_shows() {
+        let resting = with_both(window_at((300, 200), (1200, 800)));
+        let start = |kept: &Kept| {
+            let mut memory = memory(kept);
+            memory.arm(
+                Duration::ZERO,
+                Opened {
+                    ordinary: Some(saved_ordinary()),
+                    ..default()
+                },
+                Some(&resting),
+            );
+            let now = stand(&mut memory, &resting, Duration::ZERO, secs(5.0));
+            assert!(kept.saves.lock().unwrap().is_empty());
+            (memory, now)
+        };
+
+        // Dragged onto the television, and closed a tenth of a second
+        // later.
+        let kept = Kept::holding(SAVED);
+        let (mut memory, now) = start(&kept);
+        let dragged = on_the_television(window_at((3000, 300), (1800, 1200)));
+        memory.sample(now, &dragged);
+        memory.close(Some(now + secs(0.1)), Some(&dragged));
+        let written = kept.documents();
+        assert_eq!(written.len(), 1);
+        assert_eq!(
+            kept.saved()[0],
+            UsedLast {
+                size: UVec2::new(1200, 800),
+                place: Some(IVec2::new(440, 300)),
+                maximised: false,
+                fullscreen: false,
+                screen: the_televisions(),
+            },
+            "a carry"
+        );
+        assert_eq!(
+            arranged(&written[0], mark()),
+            arranged(memory.saved().unwrap(), mark()),
+            "the first screen's stands"
+        );
+
+        // Maximised where it rested, and closed half a second later.
+        let kept = Kept::holding(SAVED);
+        let (mut memory, now) = start(&kept);
+        let mut maximised = with_both(window_at((-8, -8), (2560, 1377)));
+        maximised.maximised = true;
+        memory.sample(now, &maximised);
+        memory.close(Some(now + secs(0.5)), Some(&maximised));
+        assert_eq!(
+            kept.saved(),
+            [UsedLast {
+                maximised: true,
+                ..saved_last(&memory)
+            }]
+        );
+
+        // Maximised on the television, and closed half a second later.
+        let kept = Kept::holding(SAVED);
+        let (mut memory, now) = start(&kept);
+        let mut there = on_the_television(window_at((2552, -8), (3840, 2097)));
+        there.maximised = true;
+        memory.sample(now, &there);
+        memory.close(Some(now + secs(0.5)), Some(&there));
+        assert!(kept.saves.lock().unwrap().is_empty(), "another screen");
+        assert_eq!(*kept.flushes.lock().unwrap(), [FLUSH_LIMIT]);
     }
 
     /// A quit that runs no frame drops the memory, which records from the
@@ -2338,6 +2555,50 @@ mod tests {
         assert!(kept.flushes.lock().unwrap().is_empty());
     }
 
+    /// Command-Q on a Mac runs no frame, and the memory is dropped: the
+    /// screen and flags of the last reading taken decide as a close's
+    /// would. A fullscreen entered where the window last rested, and not
+    /// yet at rest, is written for that screen; one entered on another
+    /// screen is not written at all.
+    #[test]
+    fn a_quit_on_a_mac_goes_by_the_last_reading_taken() {
+        let resting = with_both(window_at((300, 200), (1200, 800)));
+        let mut here = with_both(window_at((0, 0), (2560, 1440)));
+        here.fullscreen = true;
+        let mut there = on_the_television(window_at((2560, 0), (3840, 2160)));
+        there.fullscreen = true;
+        for (last, written) in [(&here, true), (&there, false)] {
+            let kept = Kept::holding(SAVED);
+            let (mut memory, warning) = WindowMemory::load(
+                host(Some(DesktopUnit::Points), StateReturn::BeforeShown),
+                Box::new(kept.clone()),
+            );
+            assert_eq!(warning, None);
+            memory.arm(
+                Duration::ZERO,
+                Opened {
+                    ordinary: Some(saved_ordinary()),
+                    ..default()
+                },
+                Some(&resting),
+            );
+            let now = stand(&mut memory, &resting, Duration::ZERO, secs(5.0));
+            memory.sample(now, last);
+            memory.sample(now + SAMPLE_EVERY, last);
+            drop(memory);
+            assert_eq!(*kept.flushes.lock().unwrap(), [FLUSH_LIMIT]);
+            if written {
+                let fullscreen = UsedLast {
+                    fullscreen: true,
+                    ..UsedLast::of_json(SAVED)
+                };
+                assert_eq!(kept.saved(), [fullscreen]);
+            } else {
+                assert!(kept.saves.lock().unwrap().is_empty(), "another screen");
+            }
+        }
+    }
+
     /// Where the desktop places the window no place is kept; under
     /// Wayland, where the game is told nothing of where its window is, no
     /// screen either. A fractional scale is brought back to logical
@@ -2355,47 +2616,60 @@ mod tests {
                 WindowMemory::load(host(place, StateReturn::AsShown), Box::new(Kept::default()));
             memory
         };
+        let window = rest::Window {
+            size: UVec2::new(1042, 800),
+            place: Some(IVec2::new(40, 60)),
+        };
         assert_eq!(
             on(WINDOWS).ordinary_in(&reading),
             Some(Ordinary {
-                size: UVec2::new(1042, 800),
-                screen: mark(),
-                place: Some(IVec2::new(40, 60)),
+                window,
+                on: placed(mark()),
             })
         );
-        // X11: the screen, and no place.
+        // X11: the primary screen, whether the window stands on it, and no
+        // place.
+        let unplaced = rest::Window {
+            place: None,
+            ..window
+        };
         assert_eq!(
             on(None).ordinary_in(&reading),
             Some(Ordinary {
-                size: UVec2::new(1042, 800),
-                screen: mark(),
-                place: None,
+                window: unplaced,
+                on: under_x11(),
             })
         );
-        // Wayland: neither.
-        let unplaced = HostWindow {
+        // Wayland: the one arrangement that belongs to no screen.
+        let unread = HostWindow {
             place: None,
             minimised: None,
             ..reading.clone()
         };
         assert_eq!(
-            on(None).ordinary_in(&unplaced),
+            on(None).ordinary_in(&unread),
             Some(Ordinary {
-                size: UVec2::new(1042, 800),
-                screen: None,
-                place: None,
+                window: unplaced,
+                on: Some(ScreenUsed {
+                    kind: ScreenKind::Wayland,
+                    mark: None,
+                    turn: 0,
+                    on_its_screen: true,
+                }),
             })
         );
         // A host that keeps a place has no use for a window on no screen:
-        // one the system names on none, and that no listed screen holds
-        // any of.
+        // one that no listed screen holds any of. Under X11 it is on the
+        // primary screen as the game keeps screens there, and not on one
+        // alike it.
         let nowhere = HostWindow {
             screen: None,
             place: Some(IVec2::new(9000, 9000)),
             ..reading.clone()
         };
         assert_eq!(on(WINDOWS).ordinary_in(&nowhere), None);
-        assert!(on(None).ordinary_in(&nowhere).is_some());
+        let under_x11 = on(None).ordinary_in(&nowhere).and_then(|kept| kept.on);
+        assert_eq!(under_x11.map(|on| on.on_its_screen), Some(false));
     }
 
     /// A window past the document's bounds is not written: the game would
@@ -2428,50 +2702,124 @@ mod tests {
     /// The screen kept with an ordinary window is the one holding most of
     /// it by the next start's own test, whatever screen the system names
     /// for the window: the two can differ for a window lying across two
-    /// screens, and a hidden window may be named on none. Where no screen
-    /// holds any of the window, the system's word is all there is.
+    /// screens, and a hidden window may be named on none. A window no
+    /// listed screen holds any of is on none of them.
     #[test]
     fn the_screen_kept_is_the_one_holding_most_of_the_window() {
         let memory = memory(&Kept::default());
-        let the_televisions = Some(ScreenMark::of(UVec2::new(3840, 2160), 1.5));
+        let screen_of = |reading: &HostWindow| memory.as_kept(reading).on.and_then(|on| on.mark);
         // 760 of its 1200 pixels across are on the first screen, and the
         // system names the television.
         let across = HostWindow {
             screen: Some(television()),
             ..with_both(window_at((1800, 200), (1200, 800)))
         };
-        assert_eq!(memory.as_kept(&across).screen, mark());
+        assert_eq!(screen_of(&across), mark());
         // The control: 1040 of them on the television, named on the first.
         let mostly = with_both(window_at((2400, 200), (1200, 800)));
-        assert_eq!(memory.as_kept(&mostly).screen, the_televisions);
+        assert_eq!(screen_of(&mostly), the_televisions());
         // Named on no screen, and found on one.
         let hidden = HostWindow {
             screen: None,
             ..with_both(window_at((300, 200), (1200, 800)))
         };
-        assert_eq!(memory.as_kept(&hidden).screen, mark());
-        // Off every screen: the system's word, where it has one.
+        assert_eq!(screen_of(&hidden), mark());
+        // Off every screen, whatever the system names.
         let nowhere = HostWindow {
             screen: Some(television()),
             ..with_both(window_at((9000, 9000), (1200, 800)))
         };
-        assert_eq!(memory.as_kept(&nowhere).screen, the_televisions);
-        let unnamed = HostWindow {
-            screen: None,
-            ..nowhere
+        assert_eq!(memory.as_kept(&nowhere).on, None);
+    }
+
+    /// On Windows, Win+Shift+Left moved the game's fullscreen window, on a
+    /// monitor above the laptop, to (0, -1033) at 3840 by 2160 pixels,
+    /// across both screens and still fullscreen. The monitor holds 1033
+    /// rows of 3735 pixels of it and the laptop 1127 rows of 3420:
+    /// 3,858,255 pixels against 3,854,340. So the window stands on the
+    /// monitor, where it rested, by a hair, and nothing is written. Three
+    /// rows lower the laptop holds more of it, and the fullscreen is
+    /// carried there and written for the laptop.
+    #[test]
+    fn a_fullscreen_window_across_two_screens_is_on_the_one_holding_most() {
+        let laptop = HostScreen {
+            origin: IVec2::ZERO,
+            pixels: UVec2::new(3420, 2146),
+            scale: 2.0,
         };
-        assert_eq!(memory.as_kept(&unnamed).screen, None);
+        let monitor = HostScreen {
+            origin: IVec2::new(-105, -2160),
+            pixels: UVec2::new(3840, 2160),
+            scale: 1.0,
+        };
+        let the_monitors = Some(ScreenMark::of(monitor.pixels, 1.0));
+        let the_laptops = Some(ScreenMark::of(laptop.pixels, 2.0));
+        let fullscreen_at = |corner: (i32, i32)| HostWindow {
+            fullscreen: true,
+            screen: Some(monitor),
+            screens: vec![laptop, monitor],
+            ..window_at(corner, (3840, 2160))
+        };
+        const ON_THE_MONITOR: &str = r#"{"version":1,"screens":[{"kind":"placed","width":3840,"height":2160,"scale":1000,"turn":0,"used":1,"size":[1800,1000],"place":[605,360],"maximised":false,"fullscreen":true}]}"#;
+        let start = |kept: &Kept| {
+            let mut memory = memory(kept);
+            let opened = fullscreen_at((-105, -2160));
+            memory.arm(
+                Duration::ZERO,
+                Opened {
+                    ordinary: Some(Ordinary {
+                        window: rest::Window {
+                            size: UVec2::new(1800, 1000),
+                            place: Some(IVec2::new(605, 360)),
+                        },
+                        on: placed(the_monitors),
+                    }),
+                    fullscreen: Asked::Entered,
+                    ..default()
+                },
+                Some(&opened),
+            );
+            let now = stand(&mut memory, &opened, Duration::ZERO, secs(5.0));
+            (memory, now)
+        };
+
+        let kept = Kept::holding(ON_THE_MONITOR);
+        let (mut memory, now) = start(&kept);
+        let across = fullscreen_at((0, -1033));
+        let on = memory.as_kept(&across).on.and_then(|on| on.mark);
+        assert_eq!(on, the_monitors);
+        let now = stand(&mut memory, &across, now, secs(5.0));
+        memory.close(Some(now), Some(&across));
+        assert!(kept.saves.lock().unwrap().is_empty());
+
+        // The control: three rows lower.
+        let kept = Kept::holding(ON_THE_MONITOR);
+        let (mut memory, now) = start(&kept);
+        let lower = fullscreen_at((0, -1030));
+        assert_eq!(memory.as_kept(&lower).on.and_then(|on| on.mark), the_laptops);
+        stand(&mut memory, &lower, now, secs(5.0));
+        assert_eq!(
+            kept.saved(),
+            [UsedLast {
+                size: UVec2::new(1800, 1000),
+                place: None,
+                maximised: false,
+                fullscreen: true,
+                screen: the_laptops,
+            }]
+        );
     }
 
     /// While the window is maximised or fullscreen there is no ordinary
-    /// window to see the system move, so after a change in the list of
-    /// screens the next one is taken as the system's: but only where the
-    /// change touched the screen the state stands on or the screen of the
-    /// ordinary window beneath. A screen that is neither can come and go,
-    /// and the window the player then leaves the state for is theirs. On a
-    /// host that keeps no screen for a state, any change counts.
+    /// window to see the system move, so after any change in the list of
+    /// screens the window's next rest is the system's; where that rest is
+    /// in a state, the ordinary window beneath it is the system's too. The
+    /// window the player then leaves the state for is not written, and the
+    /// flag is, over the window the screen keeps. So on every host, for a
+    /// screen the window was never on as for the one it stands on. The
+    /// control is the same with no change in the list.
     #[test]
-    fn only_a_change_to_the_windows_own_screens_makes_the_next_window_the_systems() {
+    fn any_change_in_the_list_of_screens_makes_the_next_rest_the_systems() {
         let resting = window_at((300, 200), (1200, 800));
         let mut maximised = window_at((-8, -8), (2560, 1377));
         maximised.maximised = true;
@@ -2480,15 +2828,26 @@ mod tests {
 
         // The television comes and goes while the window is maximised on
         // the first screen, where its ordinary window is too.
-        let comes_and_goes = |place: Option<DesktopUnit>| {
-            let kept = Kept::holding(SAVED);
+        let run = |place: Option<DesktopUnit>, comes_and_goes: bool| {
+            let kept = Kept::holding(if place.is_some() {
+                SAVED
+            } else {
+                SAVED_UNDER_X11
+            });
             let (mut memory, _) = WindowMemory::load(
                 host(place, StateReturn::BeforeShown),
                 Box::new(kept.clone()),
             );
-            let known = Ordinary {
-                place: place.and(saved_ordinary().place),
-                ..saved_ordinary()
+            let known = if place.is_some() {
+                saved_ordinary()
+            } else {
+                Ordinary {
+                    window: rest::Window {
+                        place: None,
+                        ..saved_ordinary().window
+                    },
+                    on: under_x11(),
+                }
             };
             memory.arm(
                 Duration::ZERO,
@@ -2501,25 +2860,29 @@ mod tests {
             let now = stand(&mut memory, &resting, Duration::ZERO, secs(3.0));
             let now = stand(&mut memory, &maximised, now, secs(3.0));
             assert_eq!(kept.saved().len(), 1, "the player's maximise");
-            let now = stand(&mut memory, &with_both(maximised.clone()), now, secs(3.0));
+            let in_between = if comes_and_goes {
+                with_both(maximised.clone())
+            } else {
+                maximised.clone()
+            };
+            let now = stand(&mut memory, &in_between, now, secs(3.0));
             let now = stand(&mut memory, &maximised, now, secs(3.0));
             assert_eq!(kept.saved().len(), 1);
             stand(&mut memory, &dropped, now, secs(3.0));
-            kept.saved()
+            kept.saved().last().copied().unwrap()
         };
-        let on_windows = comes_and_goes(WINDOWS);
-        let last = on_windows.last().unwrap();
-        assert!(!last.maximised);
-        assert_eq!(last.size, UVec2::new(1100, 700), "the player's window");
-        assert_eq!(last.place, Some(IVec2::new(500, 300)));
-        let on_linux = comes_and_goes(None);
-        let last = on_linux.last().unwrap();
-        assert!(!last.maximised);
-        assert_eq!(last.size, UVec2::new(1200, 800), "taken as the system's");
+        for place in [WINDOWS, None] {
+            let last = run(place, true);
+            assert!(!last.maximised);
+            assert_eq!(last.size, UVec2::new(1200, 800), "the system's, {place:?}");
+            let last = run(place, false);
+            assert!(!last.maximised);
+            assert_eq!(last.size, UVec2::new(1100, 700), "the player's, {place:?}");
+        }
 
-        // The control: the screen the state stands on goes. The system
-        // carries the maximised window to the first screen, and the
-        // window the player then leaves the state for is not written.
+        // The screen the state stands on goes. The system carries the
+        // maximised window to the first screen, and the window the player
+        // then leaves the state for is not written.
         let kept = Kept::holding(SAVED);
         let mut memory = memory(&kept);
         let both = with_both(resting.clone());
@@ -2536,69 +2899,21 @@ mod tests {
         there.maximised = true;
         let now = stand(&mut memory, &there, now, secs(3.0));
         assert_eq!(kept.saved().len(), 1);
-        assert_eq!(kept.saved()[0].state_screen, on(television()));
+        assert_eq!(kept.saved()[0].screen, the_televisions());
         let now = stand(&mut memory, &maximised, now, secs(3.0));
         assert_eq!(kept.saved().len(), 1, "carried by the system");
         stand(&mut memory, &dropped, now, secs(3.0));
         assert_eq!(kept.saved().len(), 2, "the flag, which the player changed");
-        let last = kept.saved()[1];
-        assert!(!last.maximised);
-        assert_eq!(last.size, UVec2::new(1200, 800));
-        assert_eq!(last.place, Some(IVec2::new(300, 200)));
-    }
-
-    /// A carry is from one screen the system names to another. A hidden
-    /// window may be named on no screen as the opening ends, and the screen
-    /// first named for it afterwards was not carried to: the document's
-    /// own screen for the state stays. The control is the same readings
-    /// after one that named the kept screen.
-    #[test]
-    fn a_state_first_named_on_a_screen_was_not_carried_there() {
-        let saved = SAVED
-            .replace(r#""maximised":false"#, r#""maximised":true"#)
-            .replace(
-                r#""place":{"x":300,"y":200}}"#,
-                r#""place":{"x":300,"y":200},"state_screen":{"width":3840,"height":2160,"scale":1500,"x":2560,"y":0}}"#,
-            );
-        let mut here = with_both(window_at((-8, -8), (2560, 1377)));
-        here.maximised = true;
-        let mut there = on_the_television(window_at((2552, -8), (3840, 2097)));
-        there.maximised = true;
-
-        for named in [false, true] {
-            let kept = Kept::holding(&saved);
-            let mut memory = memory(&kept);
-            let first = HostWindow {
-                screen: named.then(television),
-                ..there.clone()
-            };
-            memory.arm(
-                Duration::ZERO,
-                Opened {
-                    ordinary: Some(saved_ordinary()),
-                    maximised: Asked::Entered,
-                    ..default()
-                },
-                Some(&first),
-            );
-            let now = stand(&mut memory, &first, Duration::ZERO, secs(3.0));
-            assert!(kept.saves.lock().unwrap().is_empty());
-            stand(&mut memory, &here, now, secs(3.0));
-            if named {
-                assert_eq!(kept.saved().len(), 1, "carried");
-                assert_eq!(kept.saved()[0].state_screen, on(one_screen()));
-            } else {
-                assert!(kept.saves.lock().unwrap().is_empty(), "first named");
-                assert_eq!(memory.record().state_screen, on(television()));
-            }
-        }
+        assert_eq!(kept.saved()[1], UsedLast::of_json(SAVED));
     }
 
     /// A move still settling when the window is minimised is taken with
     /// the first minimised reading, as it would be at the game's end: no
     /// later reading of it may come. Not so within [`CLOSING_GUARD`] of a
     /// flag's change, when the reading may be of the system's own way out
-    /// of a state.
+    /// of a state: then nothing has come to rest, and a close while the
+    /// window is minimised writes the flag alone, for the screen the
+    /// window last rested on.
     #[test]
     fn a_move_still_settling_as_the_window_is_minimised_is_taken() {
         let mut minimised = window_at((-32000, -32000), (0, 0));
@@ -2649,11 +2964,45 @@ mod tests {
         let passing = window_at((120, 90), (2000, 1100));
         memory.sample(now, &passing);
         memory.sample(now + SAMPLE_EVERY, &passing);
-        stand(&mut memory, &minimised, now + 2 * SAMPLE_EVERY, secs(5.0));
-        assert_eq!(kept.saved().len(), 1, "the flag alone");
-        assert!(!kept.saved()[0].maximised);
-        assert_eq!(kept.saved()[0].size, UVec2::new(1200, 800));
-        assert_eq!(kept.saved()[0].place, Some(IVec2::new(300, 200)));
+        let now = stand(&mut memory, &minimised, now + 2 * SAMPLE_EVERY, secs(5.0));
+        assert!(kept.saves.lock().unwrap().is_empty(), "nothing at rest");
+        memory.close(Some(now), Some(&minimised));
+        assert_eq!(kept.saved(), [UsedLast::of_json(SAVED)], "the flag alone");
+    }
+
+    /// A start that opened a screen's own arrangement is a use of that
+    /// screen: where another was used last, the document is written at
+    /// once with this one used last and nothing else changed. Where it was
+    /// used last already, nothing is written.
+    #[test]
+    fn a_start_on_a_screens_own_arrangement_is_a_use_of_it() {
+        // The television used last, the first screen before it.
+        const TWO: &str = r#"{"version":1,"screens":[{"kind":"placed","width":2560,"height":1440,"scale":1000,"turn":0,"used":1,"size":[1200,800],"place":[300,200],"maximised":false,"fullscreen":false},{"kind":"placed","width":3840,"height":2160,"scale":1500,"turn":0,"used":2,"size":[1600,1000],"place":[440,300],"maximised":false,"fullscreen":false}]}"#;
+        let opened = Opened {
+            ordinary: Some(saved_ordinary()),
+            own: Some(0),
+            ..default()
+        };
+        let resting = window_at((300, 200), (1200, 800));
+        let kept = Kept::holding(TWO);
+        let mut memory = memory(&kept);
+        assert_eq!(saved_last(&memory).screen, the_televisions());
+        memory.arm(Duration::ZERO, opened, Some(&resting));
+        assert_eq!(kept.saved(), [UsedLast::of_json(SAVED)]);
+        let written = &kept.documents()[0];
+        let saved = memory.saved().unwrap();
+        assert_eq!(
+            arranged(written, the_televisions()),
+            arranged(saved, the_televisions())
+        );
+        assert_eq!(arranged(written, mark()), arranged(saved, mark()));
+        stand(&mut memory, &resting, Duration::ZERO, secs(5.0));
+        assert_eq!(kept.saves.lock().unwrap().len(), 1);
+
+        let kept = Kept::holding(SAVED);
+        let mut memory = self::memory(&kept);
+        memory.arm(Duration::ZERO, opened, Some(&resting));
+        assert!(kept.saves.lock().unwrap().is_empty());
     }
 
     /// A write that failed is told once a run, the first: a folder that
@@ -2691,13 +3040,13 @@ mod tests {
         let mut memory = memory(&kept);
         memory.forget_the_document();
         assert_eq!(memory.saved(), None);
-        assert_eq!(memory.record(), RememberedWindow::FIRST_RUN);
+        assert_eq!(memory.record(), &Arrangements::default());
         assert!(kept.saves.lock().unwrap().is_empty(), "the file is left");
 
         let mut memory = self::memory(&kept);
         memory.arm(Duration::ZERO, Opened::default(), None);
         memory.forget_the_document();
         assert!(memory.saved().is_some());
-        assert_eq!(memory.record(), memory.saved().unwrap());
+        assert_eq!(Some(memory.record()), memory.saved());
     }
 }

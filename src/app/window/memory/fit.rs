@@ -81,7 +81,7 @@
 
 use bevy::math::{DVec2, IVec2, UVec2, Vec2};
 
-use super::remembered::{Arrangements, Opens, RememberedWindow, ScreenKind, ScreenMark};
+use super::remembered::{Arrangements, Opens, ScreenKind, ScreenMark};
 use crate::app::visuals::{MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, WINDOW_HEIGHT, WINDOW_WIDTH};
 use crate::app::window::{OPENING_ALLOWANCE, Opening, opening_for, opening_on};
 use crate::platform::{DesktopUnit, HostScreen};
@@ -164,110 +164,9 @@ pub(crate) struct OpeningPlan {
     /// nothing is tested - under Wayland, and with no screen listed, where
     /// the flags are dropped all the same.
     pub(crate) as_saved: bool,
-    /// Whether rule 3 put the ordinary window on the screen kept for a
-    /// state, another than the one it was saved on.
-    pub(crate) on_the_states_screen: bool,
     /// The index in the document of the screen whose own arrangement
     /// opens, where one does.
     pub(crate) own: Option<usize>,
-}
-
-/// How `saved` opens on a host of `kind` that lists `screens`, of which
-/// `primary` is the primary one. See the module docs.
-pub(crate) fn plan(
-    saved: &RememberedWindow,
-    kind: HostKind,
-    screens: &[HostScreen],
-    primary: Option<usize>,
-) -> OpeningPlan {
-    let unplaced = OpeningPlan {
-        size: saved.size,
-        placing: Placing::Left,
-        maximised: saved.maximised,
-        first_run_maximised: false,
-        fullscreen: saved.fullscreen,
-        screen: None,
-        as_saved: true,
-        on_the_states_screen: false,
-        own: None,
-    };
-    let unit = match kind {
-        HostKind::Unplaced => return unplaced,
-        HostKind::Placed(unit) => Some(unit),
-        HostKind::Centred => None,
-    };
-    let primary = primary.and_then(|index| screens.get(index));
-    let Some(fallback) = primary.or(screens.first()) else {
-        return OpeningPlan {
-            maximised: false,
-            fullscreen: false,
-            ..unplaced
-        };
-    };
-
-    // Rule 1, where there is a place to test.
-    let placed = unit.zip(saved.place).map(|(unit, corner)| {
-        let scale = saved.screen.map_or(1.0, ScreenMark::scale);
-        (unit, frame_of(unit, corner, saved.size, scale))
-    });
-    let under = placed.and_then(|(unit, frame)| screen_holding_most(unit, frame, screens));
-    let ordinary_screen = under.unwrap_or(fallback);
-
-    // Rule 3: the screen a state was kept on, where it is listed still and
-    // is not the one the ordinary window opens on.
-    let for_the_state = unit
-        .and(saved.state_screen)
-        .filter(|_| saved.maximised || saved.fullscreen)
-        .and_then(|kept| {
-            screens
-                .iter()
-                .find(|screen| mark(screen) == kept.mark && screen.origin == kept.origin)
-        })
-        .filter(|screen| !std::ptr::eq(*screen, ordinary_screen));
-
-    if let (Some((unit, frame)), Some(screen), None) = (placed, under, for_the_state)
-        && saved.screen == Some(mark(screen))
-        && title_bar_reached(unit, frame, screens)
-    {
-        return OpeningPlan {
-            placing: Placing::At(frame.origin),
-            screen: saved.screen,
-            ..unplaced
-        };
-    }
-
-    // Rule 2, and the hosts and states with no place. A window with a place
-    // has lost its screen by now, or opens on its state's; one with none is
-    // held against the screen a first run opens on.
-    let target = for_the_state.unwrap_or(ordinary_screen);
-    let same_screen =
-        for_the_state.is_none() && placed.is_none() && saved.screen == Some(mark(target));
-    let size = if same_screen {
-        saved.size
-    } else {
-        cut_to(saved.size, target)
-    };
-    let first_run = match (for_the_state.or(under), primary) {
-        // No primary screen: a first run looks at every screen listed.
-        (None, None) => {
-            let listed: Vec<Vec2> = screens.iter().map(logical).collect();
-            opening_on(None, &listed)
-        }
-        _ => Some(opening_for(logical(target))),
-    };
-    OpeningPlan {
-        size,
-        placing: match unit {
-            Some(unit) => Placing::At(centred_on(unit, target, size)),
-            None if primary.is_some() => Placing::CentredOnPrimary,
-            None => Placing::Left,
-        },
-        first_run_maximised: !same_screen && first_run == Some(Opening::Maximised),
-        screen: Some(mark(target)),
-        as_saved: same_screen,
-        on_the_states_screen: for_the_state.is_some(),
-        ..unplaced
-    }
 }
 
 /// The marks of `screens`, each once, in the order listed.
@@ -312,7 +211,7 @@ fn fits_within(size: UVec2, screen: &HostScreen) -> bool {
 /// own as that arrangement has it, and where no connected screen has one,
 /// on the primary screen from the arrangement used last. See the module
 /// docs.
-pub(crate) fn plan_arranged(
+pub(crate) fn plan(
     saved: &Arrangements,
     kind: HostKind,
     screens: &[HostScreen],
@@ -327,7 +226,6 @@ pub(crate) fn plan_arranged(
         fullscreen: last.is_some_and(|last| last.fullscreen),
         screen: None,
         as_saved: true,
-        on_the_states_screen: false,
         own: None,
     };
     let unit = match kind {
@@ -387,10 +285,15 @@ pub(crate) fn plan_arranged(
         } else {
             cut_to(own.size, target)
         };
+        // Under X11 a window cut to a small primary screen is maximised
+        // where a first run is, as rule 2 has it.
+        let first_run_maximised =
+            unit.is_none() && !as_saved && opening_for(logical(target)) == Opening::Maximised;
         return OpeningPlan {
             size,
             placing: centred(target, size),
             maximised: own.maximised,
+            first_run_maximised,
             fullscreen: own.fullscreen,
             screen: Some(kept),
             as_saved,
@@ -528,16 +431,6 @@ fn index_holding_most(unit: DesktopUnit, frame: Span, screens: &[HostScreen]) ->
     most.map(|(_, index)| index)
 }
 
-/// The screen holding most of `frame`: [`index_holding_most`]'s, as the
-/// screen itself.
-fn screen_holding_most(
-    unit: DesktopUnit,
-    frame: Span,
-    screens: &[HostScreen],
-) -> Option<&HostScreen> {
-    index_holding_most(unit, frame, screens).map(|index| &screens[index])
-}
-
 /// Whether the title bar of a window whose frame is `frame` can be reached
 /// on one of `screens`. See the module docs.
 fn title_bar_reached(unit: DesktopUnit, frame: Span, screens: &[HostScreen]) -> bool {
@@ -591,7 +484,7 @@ pub(crate) fn centred_on(unit: DesktopUnit, screen: &HostScreen, size: UVec2) ->
 
 #[cfg(test)]
 mod tests {
-    use super::super::remembered::ScreenPlace;
+    use super::super::remembered::{ScreenUsed, Write};
     use super::*;
 
     fn screen(origin: (i32, i32), pixels: (u32, u32), scale: f64) -> HostScreen {
@@ -602,27 +495,35 @@ mod tests {
         }
     }
 
-    fn saved(
+    /// One arrangement of `size` on `on`, at `place` from its corner, of
+    /// `kind`, in `states`.
+    fn one(
+        kind: ScreenKind,
+        on: &HostScreen,
         size: (u32, u32),
         place: Option<(i32, i32)>,
-        on: Option<((u32, u32), f64)>,
-    ) -> RememberedWindow {
-        RememberedWindow {
+        states: (bool, bool),
+    ) -> Arrangements {
+        let screen = ScreenUsed {
+            kind,
+            mark: Some(mark(on)),
+            turn: 0,
+            on_its_screen: true,
+        };
+        let mut arrangements = Arrangements::default();
+        let window = Write::Window {
             size: UVec2::new(size.0, size.1),
-            maximised: false,
-            fullscreen: false,
-            screen: on.map(|(pixels, scale)| ScreenMark::of(UVec2::new(pixels.0, pixels.1), scale)),
             place: place.map(|(x, y)| IVec2::new(x, y)),
-            state_screen: None,
-        }
-    }
-
-    /// `screen` as the game keeps a state's.
-    fn kept(screen: &HostScreen) -> Option<ScreenPlace> {
-        Some(ScreenPlace {
-            mark: mark(screen),
-            origin: screen.origin,
-        })
+        };
+        arrangements.use_screen(screen, window, &[], false);
+        let (maximised, fullscreen) = states;
+        let states = Write::States {
+            maximised,
+            fullscreen,
+            filling: (UVec2::ZERO, None),
+        };
+        arrangements.use_screen(screen, states, &[], false);
+        arrangements
     }
 
     const MAC: HostKind = HostKind::Placed(DesktopUnit::Points);
@@ -640,10 +541,6 @@ mod tests {
         )
     }
 
-    fn at(x: i32, y: i32) -> Placing {
-        Placing::At(IVec2::new(x, y))
-    }
-
     /// The host's kind follows what it keeps and what it reports.
     #[test]
     fn a_host_is_known_by_what_it_keeps_and_reports() {
@@ -655,328 +552,14 @@ mod tests {
         assert_eq!(HostKind::of(None, None), HostKind::Unplaced);
     }
 
-    /// Rule 1 on each host that keeps a place: the screen under the saved
-    /// place is the saved screen and the title bar is on it, so the window
-    /// opens as saved - also where a first run on that screen would have
-    /// maximised it, and where it is taller than a first run would allow.
-    #[test]
-    fn on_its_own_screen_the_window_opens_as_saved_and_nothing_else_is_tested() {
-        // A 13-inch MacBook Air, 2880x1800 at 2: 1440x900 points, where a
-        // first run maximises. The player's window is 1200x840, more than
-        // the 740 a first run would cut it to.
-        let laptop = [screen((0, 0), (2880, 1800), 2.0)];
-        assert_eq!(opening_for(logical(&laptop[0])), Opening::Maximised);
-        let tall = saved((1200, 840), Some((100, 30)), Some(((2880, 1800), 2.0)));
-        assert_eq!(
-            outcome(plan(&tall, MAC, &laptop, Some(0))),
-            (true, (1200, 840), at(100, 30), false)
-        );
-
-        // Windows at 125%: places and screens in pixels, the size logical.
-        let desk = [screen((0, 0), (2560, 1440), 1.25)];
-        let window = saved((1043, 977), Some((613, 80)), Some(((2560, 1440), 1.25)));
-        assert_eq!(
-            outcome(plan(&window, WINDOWS, &desk, Some(0))),
-            (true, (1043, 977), at(613, 80), false)
-        );
-
-        // The flags come back over it.
-        let flagged = RememberedWindow {
-            maximised: true,
-            fullscreen: true,
-            ..window
-        };
-        let planned = plan(&flagged, WINDOWS, &desk, Some(0));
-        assert!(planned.maximised && planned.fullscreen && planned.as_saved);
-        assert_eq!(planned.screen, flagged.screen);
-    }
-
-    /// Rule 3: a state returns on the screen the window was in that state
-    /// on, where that is another than the ordinary window's and is listed
-    /// still. The ordinary window goes there as a first run's would, and the
-    /// state is entered over it.
-    #[test]
-    fn a_state_returns_on_the_screen_it_was_entered_on() {
-        // Two monitors side by side. The ordinary window rests on the left
-        // one; it was dragged to the top edge of the right one and
-        // maximised there.
-        let desk = [
-            screen((0, 0), (1920, 1080), 1.0),
-            screen((1920, 0), (2560, 1440), 1.0),
-        ];
-        let ordinary = saved((1200, 800), Some((300, 120)), Some(((1920, 1080), 1.0)));
-        let carried = RememberedWindow {
-            maximised: true,
-            state_screen: kept(&desk[1]),
-            ..ordinary
-        };
-        let planned = plan(&carried, WINDOWS, &desk, Some(0));
-        // Centred on the right monitor: (2560 - 1200) / 2 and
-        // (1440 - 800) / 2 from its corner.
-        assert_eq!(
-            outcome(planned),
-            (false, (1200, 800), at(1920 + 680, 320), false)
-        );
-        assert!(planned.maximised && !planned.fullscreen);
-        assert_eq!(planned.screen, Some(mark(&desk[1])));
-
-        // The control: with no screen kept for the state, it returns where
-        // the ordinary window does, as saved.
-        let resting = RememberedWindow {
-            maximised: true,
-            ..ordinary
-        };
-        assert_eq!(
-            outcome(plan(&resting, WINDOWS, &desk, Some(0))),
-            (true, (1200, 800), at(300, 120), false)
-        );
-
-        // A state kept on the ordinary window's own screen changes nothing.
-        let at_home = RememberedWindow {
-            fullscreen: true,
-            state_screen: kept(&desk[0]),
-            ..ordinary
-        };
-        assert_eq!(
-            outcome(plan(&at_home, WINDOWS, &desk, Some(0))),
-            (true, (1200, 800), at(300, 120), false)
-        );
-
-        // The state's screen gone, or moved: the state returns on the
-        // ordinary window's screen.
-        let alone = [desk[0]];
-        assert_eq!(
-            outcome(plan(&carried, WINDOWS, &alone, Some(0))),
-            (true, (1200, 800), at(300, 120), false)
-        );
-        let rearranged = [desk[0], screen((0, -1440), (2560, 1440), 1.0)];
-        assert_eq!(
-            outcome(plan(&carried, WINDOWS, &rearranged, Some(0))),
-            (true, (1200, 800), at(300, 120), false)
-        );
-
-        // With neither flag the kept screen means nothing.
-        let unflagged = RememberedWindow {
-            maximised: false,
-            ..carried
-        };
-        assert_eq!(
-            outcome(plan(&unflagged, WINDOWS, &desk, Some(0))),
-            (true, (1200, 800), at(300, 120), false)
-        );
-
-        // The state's screen too small for the window: cut down there, as a
-        // first run would be, and maximised there where a first run is.
-        let small = [
-            screen((0, 0), (2560, 1440), 1.0),
-            screen((2560, 0), (1366, 768), 1.0),
-        ];
-        let large = saved((1600, 1000), Some((200, 100)), Some(((2560, 1440), 1.0)));
-        let on_the_small = RememberedWindow {
-            fullscreen: true,
-            state_screen: kept(&small[1]),
-            ..large
-        };
-        let planned = plan(&on_the_small, WINDOWS, &small, Some(0));
-        assert_eq!(opening_for(logical(&small[1])), Opening::Maximised);
-        assert_eq!(planned.size, cut_to(large.size, &small[1]));
-        assert!(planned.first_run_maximised && planned.fullscreen && !planned.as_saved);
-        assert_eq!(planned.screen, Some(mark(&small[1])));
-
-        // Another screen at the kept corner is not the state's screen: a
-        // second monitor swapped for one of another size, or set to
-        // another scale. The state returns where the ordinary window does.
-        let swapped = [desk[0], screen((1920, 0), (3840, 2160), 1.0)];
-        let rescaled = [desk[0], screen((1920, 0), (2560, 1440), 1.25)];
-        for another in [swapped, rescaled] {
-            let planned = plan(&carried, WINDOWS, &another, Some(0));
-            assert_eq!(outcome(planned), (true, (1200, 800), at(300, 120), false));
-            assert!(!planned.on_the_states_screen);
-        }
-
-        // Only a plan that put the window on its state's screen says so.
-        assert!(plan(&carried, WINDOWS, &desk, Some(0)).on_the_states_screen);
-        assert!(plan(&on_the_small, WINDOWS, &small, Some(0)).on_the_states_screen);
-        for elsewhere in [resting, at_home, unflagged] {
-            assert!(!plan(&elsewhere, WINDOWS, &desk, Some(0)).on_the_states_screen);
-        }
-        assert!(!plan(&carried, WINDOWS, &alone, Some(0)).on_the_states_screen);
-
-        // Where no place is kept there is no screen to choose for a state:
-        // the window is held against the primary screen, which here is the
-        // saved one, and under Wayland nothing is.
-        let centred = plan(&carried, HostKind::Centred, &desk, Some(0));
-        assert_eq!(
-            outcome(centred),
-            (true, (1200, 800), Placing::CentredOnPrimary, false)
-        );
-        assert_eq!(centred.screen, Some(mark(&desk[0])));
-        assert!(!centred.on_the_states_screen);
-        let unplaced = plan(&carried, HostKind::Unplaced, &desk, Some(0));
-        assert_eq!(outcome(unplaced), (true, (1200, 800), Placing::Left, false));
-        assert_eq!(unplaced.screen, None);
-        assert!(!unplaced.on_the_states_screen);
-    }
-
-    /// Rule 2, as a table of the ways the screen under the saved place is
-    /// no longer the saved one.
-    #[test]
-    fn on_another_screen_the_window_opens_as_a_first_run_would_at_its_size_cut_to_fit() {
-        // A laptop taken off its dock. Saved on the dock's 2560x1440
-        // monitor, 1800x1300 at (300, 200); now there is only the laptop's
-        // own 1920x1200 at 125%, 1536x960 logical. Most of the old place
-        // is on it, it is another screen, and a first run there is
-        // maximised. Underneath, the size is cut to 1536x800 and centred:
-        // 1920x1000 pixels on 1920x1200, so 100 down.
-        let docked = saved((1800, 1300), Some((300, 200)), Some(((2560, 1440), 1.0)));
-        let laptop = [screen((0, 0), (1920, 1200), 1.25)];
-        assert_eq!(
-            outcome(plan(&docked, WINDOWS, &laptop, Some(0))),
-            (false, (1536, 800), at(0, 100), true)
-        );
-
-        // The same pixels at another scale are another screen. 3840x2160
-        // at 150% held a 2000x1300 window; at 200% it is 1920x1080
-        // logical, where a first run has room and is not maximised.
-        let before = saved((2000, 1300), Some((100, 100)), Some(((3840, 2160), 1.5)));
-        let rescaled = [screen((0, 0), (3840, 2160), 2.0)];
-        assert_eq!(
-            outcome(plan(&before, WINDOWS, &rescaled, Some(0))),
-            (false, (1920, 920), at(0, 160), false)
-        );
-
-        // The screen is gone. Saved on a second monitor to the right, of
-        // which nothing is left: the primary one takes it, though it is
-        // the same size and scale as the one that went.
-        let on_the_second = saved((1200, 800), Some((2760, 100)), Some(((2560, 1440), 1.0)));
-        let one_left = [screen((0, 0), (2560, 1440), 1.0)];
-        assert_eq!(
-            outcome(plan(&on_the_second, WINDOWS, &one_left, Some(0))),
-            (false, (1200, 800), at(680, 320), false)
-        );
-
-        // A place off every screen, on a Mac: centred on the primary
-        // screen, in points. 1710x1107 points hold 1200x800 with 255
-        // across and 153 down to spare on each side.
-        let lost = saved((1200, 800), Some((-5000, -5000)), Some(((3420, 2214), 2.0)));
-        let air = [screen((0, 0), (3420, 2214), 2.0)];
-        assert_eq!(
-            outcome(plan(&lost, MAC, &air, Some(0))),
-            (false, (1200, 800), at(255, 153), false)
-        );
-
-        // A place off every screen with two screens listed: the primary
-        // one takes it, also where it is not the first listed. 1920x1080
-        // holds 1200x800 with 360 and 140 to spare on each side.
-        let nowhere = saved((1200, 800), Some((9000, 9000)), Some(((3840, 2160), 1.0)));
-        let primary_second = [
-            screen((-2560, 0), (2560, 1440), 1.0),
-            screen((0, 0), (1920, 1080), 1.0),
-        ];
-        assert_eq!(
-            outcome(plan(&nowhere, WINDOWS, &primary_second, Some(1))),
-            (false, (1200, 800), at(360, 140), false)
-        );
-        // The control: the same list with the other screen primary.
-        assert_eq!(
-            outcome(plan(&nowhere, WINDOWS, &primary_second, Some(0))),
-            (false, (1200, 800), at(-2560 + 680, 320), false)
-        );
-
-        // With two screens left, the one holding most of the old place
-        // takes it, primary or not. The second stands to the right of a
-        // 1920-wide primary; the window was mostly on it.
-        let straddling = saved((1400, 900), Some((1500, 50)), Some(((3840, 2160), 1.0)));
-        let two = [
-            screen((0, 0), (1920, 1080), 1.0),
-            screen((1920, 0), (2560, 1440), 1.0),
-        ];
-        assert_eq!(
-            outcome(plan(&straddling, WINDOWS, &two, Some(0))),
-            (false, (1400, 900), at(1920 + 580, 270), false)
-        );
-
-        // A screen too small for the window's minimum still gets the
-        // minimum, and is maximised as a first run is.
-        let small = [screen((0, 0), (1024, 768), 1.0)];
-        assert_eq!(
-            outcome(plan(&docked, WINDOWS, &small, Some(0))),
-            (false, (1040, 608), at(0, 80), true)
-        );
-        let smaller = [screen((0, 0), (800, 600), 1.0)];
-        assert_eq!(
-            outcome(plan(&docked, WINDOWS, &smaller, Some(0))),
-            (false, (1040, 600), at(0, 0), true)
-        );
-
-        // The saved flags come back over the new ordinary window, and the
-        // plan names the screen it chose.
-        let flagged = RememberedWindow {
-            fullscreen: true,
-            ..docked
-        };
-        let planned = plan(&flagged, WINDOWS, &laptop, Some(0));
-        assert!(planned.fullscreen && !planned.maximised && planned.first_run_maximised);
-        assert_eq!(
-            planned.screen,
-            Some(ScreenMark::of(UVec2::new(1920, 1200), 1.25))
-        );
-    }
-
-    /// A window snapped to the left edge of a Windows screen has its
-    /// frame's corner seven pixels onto the screen to the left. The screen
-    /// under it is the one holding most of it, so it opens as saved.
-    #[test]
-    fn the_screen_under_a_window_is_the_one_holding_most_of_it() {
-        let two = [
-            screen((0, 0), (1920, 1080), 1.0),
-            screen((1920, 0), (2560, 1440), 1.0),
-        ];
-        let snapped = saved((1266, 1361), Some((1913, 0)), Some(((2560, 1440), 1.0)));
-        assert_eq!(
-            outcome(plan(&snapped, WINDOWS, &two, Some(0))),
-            (true, (1266, 1361), at(1913, 0), false)
-        );
-        // The control: had the corner decided, the screen would be the
-        // left one, which is another size, and the window would have been
-        // moved. Seven pixels the other way it is, by both readings.
-        let corner_screen = &two[0];
-        assert_ne!(Some(mark(corner_screen)), snapped.screen);
-        let mostly_left = saved((1266, 1000), Some((300, 0)), Some(((2560, 1440), 1.0)));
-        assert!(!plan(&mostly_left, WINDOWS, &two, Some(0)).as_saved);
-
-        // "Most" is of the frame in pixels at the saved screen's scale. At
-        // 150% a 1200x800 window is 1800x1200 pixels: with its corner at
-        // 1900 it has 660 pixels of its width on the left screen and 1140
-        // on the right one, where it was saved.
-        let scaled = [
-            screen((0, 0), (2560, 1440), 1.5),
-            screen((2560, 0), (3840, 2160), 1.5),
-        ];
-        let wide = saved((1200, 800), Some((1900, 100)), Some(((3840, 2160), 1.5)));
-        assert_eq!(
-            outcome(plan(&wide, WINDOWS, &scaled, Some(0))),
-            (true, (1200, 800), at(1900, 100), false)
-        );
-        // The control: a window of 1200 pixels there - the same size at a
-        // scale of 1 - has 660 of them on the left screen and 540 on the
-        // right, so it is the left screen's.
-        let plain = [
-            screen((0, 0), (2560, 1440), 1.0),
-            screen((2560, 0), (3840, 2160), 1.0),
-        ];
-        let narrow = saved((1200, 800), Some((1900, 100)), Some(((3840, 2160), 1.0)));
-        assert!(!plan(&narrow, WINDOWS, &plain, Some(0)).as_saved);
-    }
-
-    /// The screen kept with a place is the one the plan will find under
-    /// that place again. A window lying half and half across two unlike
+    /// The screen a window is kept on is the one holding most of it, by the
+    /// frame's corner and the inside's size. A window lying half and half across two unlike
     /// screens is where it matters: the system's own answer goes by the
     /// whole frame, which is wider than the inside the game keeps, and for
     /// a few pixels either side of the middle the two would name different
     /// screens.
     #[test]
-    fn the_screen_kept_is_the_one_the_plan_finds_again() {
+    fn the_screen_kept_is_the_one_holding_most_of_the_window() {
         let two = [
             screen((0, 0), (1920, 1080), 1.0),
             screen((1920, 0), (2560, 1440), 1.0),
@@ -988,18 +571,6 @@ mod tests {
             // 1200 pixels from x: 1920 - x of them on the left screen,
             // which has the half at 1320 and is listed first.
             assert_eq!(kept, usize::from(x > 1320), "{x}");
-            let on = |index: usize| ((two[index].pixels.x, two[index].pixels.y), 1.0);
-            let as_kept = saved((1200, 800), Some((x, 100)), Some(on(kept)));
-            assert_eq!(
-                outcome(plan(&as_kept, WINDOWS, &two, Some(0))),
-                (true, (1200, 800), at(x, 100), false),
-                "{x}"
-            );
-            // The control: kept with the other screen, as a test by
-            // another rectangle would have it, the same window loses its
-            // place.
-            let otherwise = saved((1200, 800), Some((x, 100)), Some(on(1 - kept)));
-            assert!(!plan(&otherwise, WINDOWS, &two, Some(0)).as_saved, "{x}");
         }
 
         // Off every screen there is none to keep.
@@ -1027,8 +598,6 @@ mod tests {
             screen_to_keep(DesktopUnit::Pixels, corner, size, 1.0, &unlike),
             Some(1)
         );
-        let as_kept = saved((1200, 800), Some((1400, 100)), Some(((3840, 2160), 2.0)));
-        assert!(plan(&as_kept, WINDOWS, &unlike, Some(0)).as_saved);
         // Read at a scale of 2 from 200 it is 2400x1600 pixels: 1720 by
         // 980 of them on the left screen and 680 by 1600 on the right, so
         // the left one is kept. Read at a scale of 1 it would be wholly on
@@ -1054,70 +623,34 @@ mod tests {
         );
 
         // On a Mac the frame is in points whatever the scale, so the
-        // screen holding most of it is kept as it is.
+        // screen holding most of it is kept as it is. From 1000, 1200
+        // points have 710 of their width on the built-in screen of scale 2
+        // and 490 on the second; were the size doubled for the scale, the
+        // second would hold most. From 1200 the second has 690 of them.
         let mac = [
             screen((0, 0), (3420, 2214), 2.0),
             screen((1710, 0), (1920, 1080), 1.0),
         ];
-        let corner = IVec2::new(1000, 100);
         for scale in [1.0, 2.0] {
-            assert_eq!(
-                screen_to_keep(DesktopUnit::Points, corner, size, scale, &mac),
-                Some(0)
-            );
+            for (x, kept) in [(1000, 0), (1200, 1)] {
+                let corner = IVec2::new(x, 100);
+                assert_eq!(
+                    screen_to_keep(DesktopUnit::Points, corner, size, scale, &mac),
+                    Some(kept),
+                    "{x} at {scale}"
+                );
+            }
         }
-    }
-
-    /// A Mac's screens are compared in points: a window on a second
-    /// screen of scale 1, to the right of a built-in one of scale 2, is on
-    /// that second screen.
-    #[test]
-    fn a_macs_screens_are_compared_in_points() {
-        let screens = [
-            screen((0, 0), (3420, 2214), 2.0),
-            screen((1710, 0), (1920, 1080), 1.0),
-        ];
-        let on_the_second = saved((1200, 800), Some((1800, 100)), Some(((1920, 1080), 1.0)));
-        assert_eq!(
-            outcome(plan(&on_the_second, MAC, &screens, Some(0))),
-            (true, (1200, 800), at(1800, 100), false)
-        );
-        // And when that screen has gone, the built-in one takes it,
-        // centred in its points.
-        assert_eq!(
-            outcome(plan(&on_the_second, MAC, &screens[..1], Some(0))),
-            (false, (1200, 800), at(255, 153), false)
-        );
-
-        // The window's size is in points as well, whatever its screen's
-        // scale. Saved on the built-in screen with its corner at 1000,
-        // 1200x800 points have 710 of their width on that screen and 490
-        // on the second, so the built-in one holds most of it. Were the
-        // size doubled for the scale, the second would.
-        let across = saved((1200, 800), Some((1000, 100)), Some(((3420, 2214), 2.0)));
-        assert_eq!(
-            outcome(plan(&across, MAC, &screens, Some(0))),
-            (true, (1200, 800), at(1000, 100), false)
-        );
-        // The control: from 1200 the second screen has 690 of the 1200.
-        let further = saved((1200, 800), Some((1200, 100)), Some(((3420, 2214), 2.0)));
-        assert!(!plan(&further, MAC, &screens, Some(0)).as_saved);
     }
 
     /// The title bar's limits, each at its edge and one past it, on a
     /// screen that is otherwise the saved one.
     #[test]
     fn a_title_bar_that_cannot_be_reached_drops_the_place() {
-        let one = [screen((0, 0), (1920, 1080), 1.0)];
-        let on = Some(((1920, 1080), 1.0));
+        let hd = [screen((0, 0), (1920, 1080), 1.0)];
         let as_saved = |x, y| {
-            plan(
-                &saved((1200, 800), Some((x, y)), on),
-                WINDOWS,
-                &one,
-                Some(0),
-            )
-            .as_saved
+            let saved = one(ScreenKind::Placed, &hd[0], (1200, 800), Some((x, y)), (false, false));
+            plan(&saved, WINDOWS, &hd, Some(0)).as_saved
         };
         // Up: eight above the top is reached, nine is not.
         assert!(as_saved(100, -REACH_ABOVE));
@@ -1135,15 +668,9 @@ mod tests {
         // On Windows the limits are in pixels of the screen's scale: at
         // 150%, 200 logical is 300 pixels.
         let scaled = [screen((0, 0), (2880, 1620), 1.5)];
-        let on = Some(((2880, 1620), 1.5));
         let as_saved = |x, y| {
-            plan(
-                &saved((1200, 800), Some((x, y)), on),
-                WINDOWS,
-                &scaled,
-                Some(0),
-            )
-            .as_saved
+            let saved = one(ScreenKind::Placed, &scaled[0], (1200, 800), Some((x, y)), (false, false));
+            plan(&saved, WINDOWS, &scaled, Some(0)).as_saved
         };
         assert!(as_saved(2880 - 300, 100));
         assert!(!as_saved(2880 - 299, 100));
@@ -1156,9 +683,10 @@ mod tests {
         // MacBook Air, 2880x1800 at 2 and so 1440x900 points, the same
         // 200, 8 and 80 as on a screen of scale 1.
         let laptop = [screen((0, 0), (2880, 1800), 2.0)];
-        let on = Some(((2880, 1800), 2.0));
-        let as_saved =
-            |x, y| plan(&saved((1200, 800), Some((x, y)), on), MAC, &laptop, Some(0)).as_saved;
+        let as_saved = |x, y| {
+            let saved = one(ScreenKind::Placed, &laptop[0], (1200, 800), Some((x, y)), (false, false));
+            plan(&saved, MAC, &laptop, Some(0)).as_saved
+        };
         assert!(as_saved(100, -REACH_ABOVE));
         assert!(!as_saved(100, -REACH_ABOVE - 1));
         assert!(as_saved(100, 900 - REACH_BELOW));
@@ -1170,150 +698,38 @@ mod tests {
     }
 
     /// A window across two screens, one above the other, has its title bar
-    /// on the upper one while the lower holds most of it: reached.
+    /// on the upper one while the lower holds most of it: reached. The
+    /// upper screen is larger, so that the two are not alike and the
+    /// arrangement is the lower one's whatever their order.
     #[test]
     fn a_title_bar_on_the_screen_above_is_reached() {
         let stacked = [
             screen((0, 0), (1920, 1080), 1.0),
-            screen((0, -1080), (1920, 1080), 1.0),
+            screen((-320, -1440), (2560, 1440), 1.0),
         ];
-        let across = saved((1200, 1000), Some((100, -300)), Some(((1920, 1080), 1.0)));
+        let across = one(ScreenKind::Placed, &stacked[0], (1200, 1000), Some((100, -300)), (false, false));
         assert!(plan(&across, WINDOWS, &stacked, Some(0)).as_saved);
         // The control: without the upper screen the same place is 300
         // above the only screen's top, and is dropped.
         assert!(!plan(&across, WINDOWS, &stacked[..1], Some(0)).as_saved);
     }
 
-    /// Under X11 the saved screen is held against the primary one, since
-    /// that is where the window is centred: the same, and the size is
-    /// kept; another, and it is cut. No place is ever planned.
-    #[test]
-    fn where_the_desktop_places_the_window_the_size_follows_the_primary_screen() {
-        let kept = saved((1700, 1200), None, Some(((2560, 1440), 1.0)));
-        let same = [screen((0, 0), (2560, 1440), 1.0)];
-        assert_eq!(
-            outcome(plan(&kept, HostKind::Centred, &same, Some(0))),
-            (true, (1700, 1200), Placing::CentredOnPrimary, false)
-        );
-        // Taller than a first run would cut it to, and kept: 1440 less 160
-        // is 1280, and a 1400-tall window stays 1400.
-        let tall = saved((1700, 1400), None, Some(((2560, 1440), 1.0)));
-        assert_eq!(
-            plan(&tall, HostKind::Centred, &same, Some(0)).size,
-            UVec2::new(1700, 1400)
-        );
-
-        let laptop = [screen((0, 0), (1366, 768), 1.0)];
-        assert_eq!(
-            outcome(plan(&kept, HostKind::Centred, &laptop, Some(0))),
-            (false, (1366, 608), Placing::CentredOnPrimary, true)
-        );
-        // A window remembered on that small screen is not maximised there,
-        // though a first run is: the screen has not changed.
-        assert_eq!(opening_for(logical(&laptop[0])), Opening::Maximised);
-        let at_home = saved((1100, 650), None, Some(((1366, 768), 1.0)));
-        assert_eq!(
-            outcome(plan(&at_home, HostKind::Centred, &laptop, Some(0))),
-            (true, (1100, 650), Placing::CentredOnPrimary, false)
-        );
-        // The primary screen decides, not the first listed.
-        let both = [laptop[0], screen((1366, 0), (2560, 1440), 1.0)];
-        assert!(plan(&kept, HostKind::Centred, &both, Some(1)).as_saved);
-        assert!(!plan(&kept, HostKind::Centred, &both, Some(0)).as_saved);
-        // A place in the file, as one written on another system would
-        // have, is not used.
-        let placed = saved((1700, 1200), Some((40, 40)), Some(((2560, 1440), 1.0)));
-        assert_eq!(
-            plan(&placed, HostKind::Centred, &same, Some(0)).placing,
-            Placing::CentredOnPrimary
-        );
-        // With no primary screen named, nothing is centred, and a first
-        // run's maximising looks at every screen listed.
-        assert_eq!(
-            outcome(plan(&kept, HostKind::Centred, &laptop, None)),
-            (false, (1366, 608), Placing::Left, true)
-        );
-        assert_eq!(
-            outcome(plan(&kept, HostKind::Centred, &both, None)),
-            (false, (1366, 608), Placing::Left, false)
-        );
-    }
-
-    /// A saved state with no place opens on a host that keeps one as it
-    /// does where the desktop places the window, but centred by the game:
-    /// on the primary screen, at its size where that is the saved screen.
-    #[test]
-    fn a_state_with_no_place_is_centred_on_the_primary_screen() {
-        let screens = [
-            screen((0, 0), (2560, 1440), 1.0),
-            screen((2560, 0), (1920, 1080), 1.0),
-        ];
-        let unplaced = saved((1700, 1200), None, Some(((2560, 1440), 1.0)));
-        assert_eq!(
-            outcome(plan(&unplaced, WINDOWS, &screens, Some(0))),
-            (true, (1700, 1200), at(430, 120), false)
-        );
-        assert_eq!(
-            outcome(plan(&unplaced, WINDOWS, &screens, Some(1))),
-            (false, (1700, 920), at(2560 + 110, 80), false)
-        );
-        // With no screen known either, as a first run described as a
-        // saved state is: a first run's opening.
-        let first_run = saved((1040, 900), None, None);
-        assert_eq!(
-            outcome(plan(&first_run, WINDOWS, &screens, Some(0))),
-            (false, (1040, 900), at(760, 270), false)
-        );
-        let small = [screen((0, 0), (1366, 768), 1.0)];
-        assert_eq!(
-            outcome(plan(&first_run, WINDOWS, &small, Some(0))),
-            (false, (1040, 608), at(163, 80), true)
-        );
-        // A window remembered on that small screen, with no place, is not
-        // maximised there, though a first run is.
-        let at_home = saved((1100, 650), None, Some(((1366, 768), 1.0)));
-        assert_eq!(
-            outcome(plan(&at_home, WINDOWS, &small, Some(0))),
-            (true, (1100, 650), at(133, 59), false)
-        );
-    }
-
-    /// Under Wayland nothing is tested: the saved size and flags, whatever
-    /// the screens are.
-    #[test]
-    fn where_nothing_is_known_of_the_place_nothing_is_tested() {
-        let huge = RememberedWindow {
-            maximised: true,
-            fullscreen: true,
-            ..saved((4000, 3000), Some((9, 9)), Some(((800, 600), 1.0)))
-        };
-        for screens in [vec![], vec![screen((0, 0), (1366, 768), 1.0)]] {
-            let planned = plan(&huge, HostKind::Unplaced, &screens, None);
-            assert_eq!(outcome(planned), (true, (4000, 3000), Placing::Left, false));
-            assert!(planned.maximised && planned.fullscreen);
-            assert_eq!(planned.screen, None);
-        }
-    }
-
     /// With no screen listed the window opens at its saved size where the
     /// platform puts it, and neither flag is asked for.
     #[test]
     fn with_no_screen_listed_the_saved_size_opens_and_no_state_is_asked() {
-        let flagged = RememberedWindow {
-            maximised: true,
-            fullscreen: true,
-            ..saved((1200, 800), Some((100, 100)), Some(((1920, 1080), 1.0)))
-        };
+        let one_screen = screen((0, 0), (1920, 1080), 1.0);
+        let flagged = one(ScreenKind::Placed, &one_screen, (1200, 800), Some((100, 100)), (true, true));
         for kind in [MAC, WINDOWS, HostKind::Centred] {
             let planned = plan(&flagged, kind, &[], None);
             assert_eq!(outcome(planned), (true, (1200, 800), Placing::Left, false));
             assert!(!planned.maximised && !planned.fullscreen, "{kind:?}");
         }
         // The control: one screen, and the same state's flags are planned.
-        let one = [screen((0, 0), (1920, 1080), 1.0)];
-        assert!(plan(&flagged, WINDOWS, &one, Some(0)).fullscreen);
+        let listed = [one_screen];
+        assert!(plan(&flagged, WINDOWS, &listed, Some(0)).fullscreen);
         // A primary index past the list is no primary screen.
-        assert!(plan(&flagged, WINDOWS, &one, Some(3)).as_saved);
+        assert!(plan(&flagged, WINDOWS, &listed, Some(3)).as_saved);
     }
 
     /// Centring is Bevy's: the frame's corner where the inside's would be
@@ -1375,7 +791,7 @@ mod tests {
             screen((5760, 0), (1920, 1080), 1.0),
         ];
         // Under X11, on the primary screen whichever that is.
-        let large = saved((8192, 8192), None, Some(((5760, 3240), 3.0)));
+        let large = one(ScreenKind::X11, &dense[0], (8192, 8192), None, (false, false));
         let on_the_dense = plan(&large, HostKind::Centred, &dense, Some(0));
         assert!(on_the_dense.as_saved);
         assert_eq!(pixels_of(&on_the_dense, 1.0, &dense), UVec2::splat(24_576));
@@ -1476,23 +892,23 @@ mod arranged_tests {
                 },
             ],
         );
-        let plan = plan_arranged(&arrangements, MAC, &[laptop, above], Some(0));
-        assert_eq!(plan.placing, Placing::At(IVec2::new(-45, -1040)));
-        assert_eq!(plan.size, UVec2::new(1600, 900));
-        assert!(plan.as_saved && plan.maximised && !plan.first_run_maximised);
-        assert_eq!(plan.own, Some(1));
+        let planned = plan(&arrangements, MAC, &[laptop, above], Some(0));
+        assert_eq!(planned.placing, Placing::At(IVec2::new(-45, -1040)));
+        assert_eq!(planned.size, UVec2::new(1600, 900));
+        assert!(planned.as_saved && planned.maximised && !planned.first_run_maximised);
+        assert_eq!(planned.own, Some(1));
 
         let beside = HostScreen {
             origin: IVec2::new(1710, 0),
             ..above
         };
-        let plan = plan_arranged(&arrangements, MAC, &[laptop, beside], Some(0));
-        assert_eq!(plan.placing, Placing::At(IVec2::new(1770, 40)));
+        let planned = plan(&arrangements, MAC, &[laptop, beside], Some(0));
+        assert_eq!(planned.placing, Placing::At(IVec2::new(1770, 40)));
 
         // The laptop's own, with the monitor away.
-        let plan = plan_arranged(&arrangements, MAC, &[laptop], Some(0));
-        assert_eq!(plan.placing, Placing::At(IVec2::new(100, 80)));
-        assert_eq!((plan.size, plan.maximised), (UVec2::new(1200, 700), false));
+        let planned = plan(&arrangements, MAC, &[laptop], Some(0));
+        assert_eq!(planned.placing, Placing::At(IVec2::new(100, 80)));
+        assert_eq!((planned.size, planned.maximised), (UVec2::new(1200, 700), false));
     }
 
     /// Of several screens alike, the window opens on the one in the same
@@ -1512,11 +928,11 @@ mod arranged_tests {
             }],
         );
         for listed in [[left_one, right_one], [right_one, left_one]] {
-            let plan = plan_arranged(&arrangements, WINDOWS, &listed, Some(0));
-            assert_eq!(plan.placing, Placing::At(IVec2::new(2020, 100)));
+            let planned = plan(&arrangements, WINDOWS, &listed, Some(0));
+            assert_eq!(planned.placing, Placing::At(IVec2::new(2020, 100)));
         }
-        let plan = plan_arranged(&arrangements, WINDOWS, &[left_one], Some(0));
-        assert_eq!(plan.placing, Placing::At(IVec2::new(100, 100)));
+        let planned = plan(&arrangements, WINDOWS, &[left_one], Some(0));
+        assert_eq!(planned.placing, Placing::At(IVec2::new(100, 100)));
         assert_eq!(turn_of(&[right_one, left_one], 0), 1);
         assert_eq!(turn_of(&[right_one, left_one], 1), 0);
     }
@@ -1542,16 +958,16 @@ mod arranged_tests {
                     states,
                 }],
             );
-            let plan = plan_arranged(&arrangements, WINDOWS, &[small], Some(0));
+            let planned = plan(&arrangements, WINDOWS, &[small], Some(0));
             let cut = UVec2::new(window.0.0.min(1366), window.0.1.min(608));
-            assert_eq!(plan.size, cut, "{window:?}");
+            assert_eq!(planned.size, cut, "{window:?}");
             assert_eq!(
-                plan.placing,
+                planned.placing,
                 Placing::At(centred_on(DesktopUnit::Pixels, &small, cut))
             );
-            assert!(!plan.as_saved && !plan.first_run_maximised && !plan.maximised);
-            assert_eq!(plan.fullscreen, states.1);
-            assert_eq!(plan.own, Some(0));
+            assert!(!planned.as_saved && !planned.first_run_maximised && !planned.maximised);
+            assert_eq!(planned.fullscreen, states.1);
+            assert_eq!(planned.own, Some(0));
         }
     }
 
@@ -1573,23 +989,23 @@ mod arranged_tests {
                 states: (false, true),
             }],
         );
-        let plan = plan_arranged(&arrangements, WINDOWS, &[other, small], Some(1));
-        assert_eq!(plan.size, UVec2::new(1366, 608));
+        let planned = plan(&arrangements, WINDOWS, &[other, small], Some(1));
+        assert_eq!(planned.size, UVec2::new(1366, 608));
         assert_eq!(
-            plan.placing,
-            Placing::At(centred_on(DesktopUnit::Pixels, &small, plan.size))
+            planned.placing,
+            Placing::At(centred_on(DesktopUnit::Pixels, &small, planned.size))
         );
-        assert!(plan.first_run_maximised && plan.fullscreen && !plan.as_saved);
-        assert_eq!(plan.own, None);
-        assert_eq!(plan.screen, Some(mark(&small)));
+        assert!(planned.first_run_maximised && planned.fullscreen && !planned.as_saved);
+        assert_eq!(planned.own, None);
+        assert_eq!(planned.screen, Some(mark(&small)));
 
         // With no screen listed, the size alone and neither state.
-        let plan = plan_arranged(&arrangements, WINDOWS, &[], None);
+        let planned = plan(&arrangements, WINDOWS, &[], None);
         assert_eq!(
-            (plan.size, plan.placing),
+            (planned.size, planned.placing),
             (UVec2::new(1800, 1000), Placing::Left)
         );
-        assert!(!plan.fullscreen && !plan.maximised);
+        assert!(!planned.fullscreen && !planned.maximised);
     }
 
     /// Under X11 the primary screen's own arrangement opens at its size
@@ -1609,17 +1025,17 @@ mod arranged_tests {
                 states: (true, false),
             }],
         );
-        let plan = plan_arranged(
+        let planned = plan(
             &arrangements,
             HostKind::Centred,
             &[laptop, monitor],
             Some(0),
         );
         assert_eq!(
-            (plan.size, plan.placing),
+            (planned.size, planned.placing),
             (UVec2::new(1900, 1100), Placing::CentredOnPrimary)
         );
-        assert!(plan.as_saved && plan.maximised);
+        assert!(planned.as_saved && planned.maximised);
 
         let written_elsewhere = ScreenUsed {
             kind: ScreenKind::X11,
@@ -1632,29 +1048,29 @@ mod arranged_tests {
             place: None,
         };
         arrangements.use_screen(written_elsewhere, window, &[], false);
-        let plan = plan_arranged(
+        let planned = plan(
             &arrangements,
             HostKind::Centred,
             &[laptop, monitor],
             Some(0),
         );
-        assert_eq!(plan.size, UVec2::new(1900, 1040));
-        assert!(!plan.as_saved && !plan.maximised);
+        assert_eq!(planned.size, UVec2::new(1900, 1040));
+        assert!(!planned.as_saved && !planned.maximised);
 
-        let plan = plan_arranged(
+        let planned = plan(
             &arrangements,
             HostKind::Centred,
             &[laptop, monitor],
             Some(1),
         );
-        assert_eq!((plan.size, plan.own), (UVec2::new(1900, 1100), None));
-        assert_eq!(plan.screen, Some(mark(&monitor)));
+        assert_eq!((planned.size, planned.own), (UVec2::new(1900, 1100), None));
+        assert_eq!(planned.screen, Some(mark(&monitor)));
 
-        let plan = plan_arranged(&arrangements, HostKind::Unplaced, &[], None);
+        let planned = plan(&arrangements, HostKind::Unplaced, &[], None);
         assert_eq!(
-            (plan.size, plan.placing),
+            (planned.size, planned.placing),
             (UVec2::new(1900, 1100), Placing::Left)
         );
-        assert!(plan.as_saved);
+        assert!(planned.as_saved);
     }
 }

@@ -93,7 +93,7 @@ pub(crate) fn load(app: &mut App) -> Option<String> {
 /// holds a remembered window: the size the window is made at.
 pub(crate) fn saved_size(app: &App) -> Option<UVec2> {
     let saved = app.world().get_resource::<WindowMemory>()?.saved()?;
-    Some(saved.size)
+    Some(saved.last_arrangement()?.size)
 }
 
 /// Adds the systems that remember the window, where `app` holds a

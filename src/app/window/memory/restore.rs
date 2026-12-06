@@ -176,7 +176,8 @@ use bevy::render::renderer::RenderDevice;
 use bevy::window::{MonitorSelection, PrimaryWindow, WindowMode, WindowPosition};
 
 use super::fit::{self, HostKind, OpeningPlan, Placing};
-use super::remembered::RememberedWindow;
+use super::remembered::Arrangements;
+use super::rest;
 use super::track::{Asked, Opened, Ordinary, WindowMemory, not_used};
 use crate::app::window::{MAXIMISE_PATIENCE, WindowOpening};
 use crate::platform::{DesktopUnit, HostWindow, StateReturn};
@@ -388,7 +389,7 @@ pub(crate) fn open_the_remembered_window(
     let host = memory.host();
 
     if opening.plan.is_none() {
-        let (Some(saved), Some(reading)) = (memory.saved(), reading.as_ref()) else {
+        let (Some(saved), Some(reading)) = (memory.saved().cloned(), reading.as_ref()) else {
             // No window to read yet: wait for one, and not for ever.
             let since = *opening.waiting_since.get_or_insert(now);
             if memory.saved().is_none() || now.saturating_sub(since) >= PLACING_PATIENCE {
@@ -416,8 +417,7 @@ pub(crate) fn open_the_remembered_window(
                 ))
             );
             memory.forget_the_document();
-            let first_run = RememberedWindow::FIRST_RUN;
-            plan = fit::plan(&first_run, kind, &reading.screens, reading.primary);
+            plan = fit::plan(&Arrangements::default(), kind, &reading.screens, reading.primary);
         }
         if window.size() != plan.size.as_vec2() {
             window
@@ -435,7 +435,7 @@ pub(crate) fn open_the_remembered_window(
         }
         opening.steps = steps_for(&plan, kind, host.maximised, host.fullscreen, now);
         opening.unit = host.place;
-        opening.opened.on_the_states_screen = plan.on_the_states_screen;
+        opening.opened.own = plan.own;
         // Where the window cannot be read ordinary before a state is
         // entered, the plan is all that is known of the window beneath.
         let enters_a_state = opening
@@ -444,9 +444,11 @@ pub(crate) fn open_the_remembered_window(
             .any(|step| matches!(step, Step::Enter { .. }));
         if !matches!(kind, HostKind::Placed(_)) && enters_a_state {
             opening.opened.ordinary = Some(Ordinary {
-                size: plan.size,
-                screen: plan.screen.filter(|_| kind == HostKind::Centred),
-                place: None,
+                window: rest::Window {
+                    size: plan.size,
+                    place: None,
+                },
+                on: None,
             });
             opening.opened.ordinary_unread = true;
         }
@@ -620,7 +622,7 @@ pub(crate) fn open_the_remembered_window(
 
 #[cfg(test)]
 mod tests {
-    use super::super::remembered::{RememberedWindow, ScreenMark};
+    use super::super::remembered::{ScreenKind, ScreenMark};
     use super::super::testing::memory_app;
     use super::super::track::testing::*;
     use super::*;
@@ -629,10 +631,22 @@ mod tests {
     const MAC: Option<DesktopUnit> = Some(DesktopUnit::Points);
     const WINDOWS: Option<DesktopUnit> = Some(DesktopUnit::Pixels);
 
-    const SAVED: &str = r#"{"version":1,"width":1200,"height":800,"maximised":false,"fullscreen":false,"screen":{"width":2560,"height":1440,"scale":1000},"place":{"x":300,"y":200}}"#;
+    const SAVED: &str = r#"{"version":1,"screens":[{"kind":"placed","width":2560,"height":1440,"scale":1000,"turn":0,"used":1,"size":[1200,800],"place":[300,200],"maximised":false,"fullscreen":false}]}"#;
+
+    /// The same under X11, where the primary screen keeps no place.
+    const SAVED_UNDER_X11: &str = r#"{"version":1,"screens":[{"kind":"x11","width":2560,"height":1440,"scale":1000,"used":1,"size":[1200,800],"maximised":false,"fullscreen":false,"on_its_screen":true}]}"#;
 
     fn saved_with(maximised: bool, fullscreen: bool) -> String {
-        SAVED
+        with_states(SAVED, maximised, fullscreen)
+    }
+
+    fn x11_saved_with(maximised: bool, fullscreen: bool) -> String {
+        with_states(SAVED_UNDER_X11, maximised, fullscreen)
+    }
+
+    /// `document` with its one window in the states given.
+    fn with_states(document: &str, maximised: bool, fullscreen: bool) -> String {
+        document
             .replace(
                 r#""maximised":false"#,
                 &format!(r#""maximised":{maximised}"#),
@@ -740,7 +754,7 @@ mod tests {
     /// by the scale the window has at that moment.
     #[test]
     fn a_macs_place_is_asked_for_at_the_windows_scale() {
-        let saved = r#"{"version":1,"width":1200,"height":800,"maximised":false,"fullscreen":false,"screen":{"width":3420,"height":2214,"scale":2000},"place":{"x":215,"y":153}}"#;
+        let saved = r#"{"version":1,"screens":[{"kind":"placed","width":3420,"height":2214,"scale":2000,"turn":0,"used":1,"size":[1200,800],"place":[215,153],"maximised":false,"fullscreen":false}]}"#;
         let kept = Kept::holding(saved);
         let retina = crate::platform::HostScreen {
             origin: IVec2::ZERO,
@@ -827,10 +841,10 @@ mod tests {
             wait(&mut app, Duration::from_millis(250));
             app.update();
         }
-        let saved = RememberedWindow::from_json(&saved_with(true, true)).unwrap();
+        let saved = UsedLast::of_json(&saved_with(true, true));
         assert_eq!(
             kept.saved(),
-            [RememberedWindow {
+            [UsedLast {
                 fullscreen: false,
                 ..saved
             }]
@@ -842,13 +856,14 @@ mod tests {
     /// asked for and waited for hidden, then the fullscreen, and when that
     /// has arrived the game shows the window at once and asks for the
     /// maximise back in the same frame. Nothing of it is written. Leaving
-    /// the fullscreen then writes the flag alone, whether the system has
+    /// the fullscreen then writes the flag alone, once the window has come
+    /// to rest after the wait for that maximise: whether the system has
     /// un-maximised the window by then, as it did where it was tried, or
     /// has left it maximised, in which case the game asks again and still
     /// writes no maximise.
     #[test]
     fn a_macs_fullscreen_goes_in_from_a_window_the_opening_maximised_for_itself() {
-        let saved = r#"{"version":1,"width":1280,"height":800,"maximised":false,"fullscreen":true,"screen":{"width":3420,"height":2214,"scale":2000},"place":{"x":215,"y":153},"state_screen":{"width":3420,"height":2214,"scale":2000,"x":0,"y":0}}"#;
+        let saved = r#"{"version":1,"screens":[{"kind":"placed","width":3420,"height":2214,"scale":2000,"turn":0,"used":1,"size":[1280,800],"place":[215,153],"maximised":false,"fullscreen":true}]}"#;
         let retina = crate::platform::HostScreen {
             origin: IVec2::ZERO,
             pixels: UVec2::new(3420, 2214),
@@ -871,10 +886,9 @@ mod tests {
             shown.place = Some(IVec2::new(0, 33));
             shown.pixels = UVec2::new(3420, 2084);
         };
-        let left = RememberedWindow {
+        let left = UsedLast {
             fullscreen: false,
-            state_screen: None,
-            ..RememberedWindow::from_json(saved).unwrap()
+            ..UsedLast::of_json(saved)
         };
 
         for the_system_un_maximises in [true, false] {
@@ -937,7 +951,10 @@ mod tests {
                 wait(&mut app, Duration::from_millis(250));
                 app.update();
             }
-            assert_eq!(kept.saved(), [left], "the flag alone");
+            assert!(
+                kept.saves.lock().unwrap().is_empty(),
+                "nothing read of the window within the wait"
+            );
             assert_eq!(
                 window(&mut app).internal.take_maximize_request(),
                 None,
@@ -977,7 +994,7 @@ mod tests {
     /// there show it as soon as it is fullscreen.
     #[test]
     fn a_macs_fullscreen_is_waited_for_until_the_system_shows_the_window() {
-        let saved = r#"{"version":1,"width":1280,"height":800,"maximised":false,"fullscreen":true,"screen":{"width":3420,"height":2214,"scale":2000},"place":{"x":215,"y":153},"state_screen":{"width":3420,"height":2214,"scale":2000,"x":0,"y":0}}"#;
+        let saved = r#"{"version":1,"screens":[{"kind":"placed","width":3420,"height":2214,"scale":2000,"turn":0,"used":1,"size":[1280,800],"place":[215,153],"maximised":false,"fullscreen":true}]}"#;
         let retina = crate::platform::HostScreen {
             origin: IVec2::ZERO,
             pixels: UVec2::new(3420, 2214),
@@ -1007,10 +1024,9 @@ mod tests {
             shown.place = Some(IVec2::new(215, 153));
             shown.pixels = UVec2::new(2560, 1600);
         };
-        let left = RememberedWindow {
+        let left = UsedLast {
             fullscreen: false,
-            state_screen: None,
-            ..RememberedWindow::from_json(saved).unwrap()
+            ..UsedLast::of_json(saved)
         };
 
         for left_maximised in [false, true] {
@@ -1072,7 +1088,10 @@ mod tests {
                 wait(&mut app, Duration::from_millis(250));
                 app.update();
             }
-            assert_eq!(kept.saved(), [left], "the flag alone");
+            assert!(
+                kept.saves.lock().unwrap().is_empty(),
+                "nothing at rest a second after the wait"
+            );
             assert_eq!(
                 window(&mut app).internal.take_maximize_request(),
                 left_maximised.then_some(false),
@@ -1118,14 +1137,15 @@ mod tests {
     /// own wait runs from the arming. Nothing is written while the zoomed
     /// window stands and goes, so the file keeps its fullscreen for the
     /// next start, and a maximise the player makes once the wait is over is
-    /// written. The second leg has the maximise never arriving either: the
+    /// written, with the states as the game holds them: the fullscreen that
+    /// never came is not among them. The second leg has the maximise never arriving either: the
     /// window stays hidden to the end of the system's showing, and is then
     /// shown by the game, with nothing written. In the third the system
     /// keeps the zoom the opening asked back, and the tracker asks once
     /// more, two seconds (`TAKING_BACK`) after the arming and not before.
     #[test]
     fn a_macs_fullscreen_refused_by_a_locked_screen_keeps_the_file() {
-        let saved = r#"{"version":1,"width":1280,"height":800,"maximised":false,"fullscreen":true,"screen":{"width":3420,"height":2214,"scale":2000},"place":{"x":215,"y":153},"state_screen":{"width":3420,"height":2214,"scale":2000,"x":0,"y":0}}"#;
+        let saved = r#"{"version":1,"screens":[{"kind":"placed","width":3420,"height":2214,"scale":2000,"turn":0,"used":1,"size":[1280,800],"place":[215,153],"maximised":false,"fullscreen":true}]}"#;
         let retina = crate::platform::HostScreen {
             origin: IVec2::ZERO,
             pixels: UVec2::new(3420, 2214),
@@ -1221,7 +1241,7 @@ mod tests {
             system_changes(zoomed);
             samples(&mut app, 8);
             let last = kept.saved().last().copied().unwrap();
-            assert!(last.maximised && last.fullscreen, "the player's maximise");
+            assert!(last.maximised && !last.fullscreen, "the player's maximise");
         }
     }
 
@@ -1233,7 +1253,7 @@ mod tests {
     /// own showing is waited for.
     #[test]
     fn a_macs_fullscreen_over_a_maximised_window_is_shown_as_soon_as_it_arrives() {
-        let saved = r#"{"version":1,"width":1280,"height":800,"maximised":true,"fullscreen":true,"screen":{"width":3420,"height":2214,"scale":2000},"place":{"x":215,"y":153},"state_screen":{"width":3420,"height":2214,"scale":2000,"x":0,"y":0}}"#;
+        let saved = r#"{"version":1,"screens":[{"kind":"placed","width":3420,"height":2214,"scale":2000,"turn":0,"used":1,"size":[1280,800],"place":[215,153],"maximised":true,"fullscreen":true}]}"#;
         let retina = crate::platform::HostScreen {
             origin: IVec2::ZERO,
             pixels: UVec2::new(3420, 2214),
@@ -1310,10 +1330,10 @@ mod tests {
                 app.update();
             }
             assert_eq!(window(&mut app).internal.take_maximize_request(), None);
-            let saved = RememberedWindow::from_json(saved).unwrap();
+            let saved = UsedLast::of_json(saved);
             assert_eq!(
                 kept.saved(),
-                [RememberedWindow {
+                [UsedLast {
                     fullscreen: false,
                     ..saved
                 }],
@@ -1324,17 +1344,20 @@ mod tests {
 
     /// A fullscreen saved on a screen that is gone is entered on the screen
     /// there is, over a window the opening centred there. Leaving it shows
-    /// that window, which is the game's own and is not written over the
-    /// saved one: only the flag is. So when the screen returns, the old
-    /// size and place come back.
+    /// that window, which is the game's own, so it is written only as the
+    /// window beneath the flag: that screen gets an arrangement, and the
+    /// saved screen keeps its own, fullscreen and all. When that screen
+    /// returns, the window opens on it, which the player chose over the
+    /// first.
     #[test]
-    fn leaving_a_fullscreen_restored_elsewhere_keeps_the_saved_window_for_its_screen() {
+    fn leaving_a_fullscreen_restored_elsewhere_keeps_the_saved_screens_arrangement() {
         let second = crate::platform::HostScreen {
             origin: IVec2::new(2560, 0),
             pixels: UVec2::new(3840, 2160),
             scale: 1.0,
         };
-        let saved = r#"{"version":1,"width":1500,"height":1000,"maximised":false,"fullscreen":true,"screen":{"width":3840,"height":2160,"scale":1000},"place":{"x":3000,"y":400},"state_screen":{"width":3840,"height":2160,"scale":1000,"x":2560,"y":0}}"#;
+        // The second screen chosen over the first.
+        let saved = r#"{"version":1,"screens":[{"kind":"placed","width":3840,"height":2160,"scale":1000,"turn":0,"used":1,"size":[1500,1000],"place":[440,400],"maximised":false,"fullscreen":true},{"kind":"placed","width":2560,"height":1440,"scale":1000}],"chosen":[[0,1]]}"#;
         let kept = Kept::holding(saved);
 
         // One start with the second screen unplugged.
@@ -1379,15 +1402,27 @@ mod tests {
             app.update();
         }
         drop(app);
-        let before = RememberedWindow::from_json(saved).unwrap();
         assert_eq!(
             kept.saved(),
-            [RememberedWindow {
+            [UsedLast {
+                size: UVec2::new(1500, 1000),
+                place: Some(IVec2::new(530, 220)),
+                maximised: false,
                 fullscreen: false,
-                state_screen: None,
-                ..before
+                screen: Some(ScreenMark::of(UVec2::new(2560, 1440), 1.0)),
             }],
-            "the flag, and nothing of the window the opening made"
+            "the window the opening made there, and the flag"
+        );
+        let seconds = Some(ScreenMark::of(second.pixels, 1.0));
+        let kept_for = |document: &Arrangements| {
+            document
+                .find(ScreenKind::Placed, seconds)
+                .and_then(|index| document.screen(index).arrangement)
+        };
+        assert_eq!(
+            kept_for(&kept.documents()[0]),
+            kept_for(&Arrangements::from_json(saved).unwrap()),
+            "the second screen's own, fullscreen and all"
         );
 
         // The screen returns: the window opens where it was on it.
@@ -1404,7 +1439,7 @@ mod tests {
         let back = window(&mut app);
         assert_eq!(back.position, WindowPosition::At(IVec2::new(3000, 400)));
         assert_eq!(back.size(), Vec2::new(1500.0, 1000.0));
-        assert_eq!(back.mode, WindowMode::Windowed);
+        assert_eq!(back.mode, WindowMode::Windowed, "fullscreen once it stands");
     }
 
     /// A fullscreen that never arrives is given up after
@@ -1446,7 +1481,7 @@ mod tests {
     /// fullscreen window; asked for alone it goes through Bevy.
     #[test]
     fn under_x11_the_window_is_shown_first_and_its_states_asked_next() {
-        let document = saved_with(true, true).replace(r#","place":{"x":300,"y":200}"#, "");
+        let document = x11_saved_with(true, true);
         let kept = Kept::holding(&document);
         system_shows(Some(window_at((0, 0), (1200, 800))));
         let mut app = memory_app(host(None, StateReturn::AsShown), &kept);
@@ -1482,7 +1517,7 @@ mod tests {
         assert_eq!(both_asked_at_once(), 0, "once");
 
         // Maximised alone is Bevy's to ask for.
-        let alone = saved_with(true, false).replace(r#","place":{"x":300,"y":200}"#, "");
+        let alone = x11_saved_with(true, false);
         system_shows(Some(window_at((0, 0), (1200, 800))));
         let mut app = memory_app(host(None, StateReturn::AsShown), &Kept::holding(&alone));
         app.update();
@@ -1493,9 +1528,10 @@ mod tests {
         );
         assert_eq!(both_asked_at_once(), 0);
 
-        // On another primary screen the size is cut as a first run's
-        // would be, and that is not written back, in the state or out of
-        // it.
+        // On another primary screen the window is lent the arrangement used
+        // last, its size cut as a first run's would be. A state the player
+        // changes there is written for that screen, over the cut size and
+        // with no place, and the screen it was saved on keeps its own.
         let laptop = crate::platform::HostScreen {
             origin: IVec2::ZERO,
             pixels: UVec2::new(1366, 768),
@@ -1529,18 +1565,23 @@ mod tests {
             wait(&mut app, Duration::from_millis(250));
             app.update();
         }
-        let saved = RememberedWindow::from_json(&document).unwrap();
+        let cut = UsedLast {
+            size: UVec2::new(1200, 608),
+            place: None,
+            maximised: true,
+            fullscreen: false,
+            screen: Some(ScreenMark::of(laptop.pixels, 1.0)),
+        };
+        assert_eq!(kept.saved(), [cut], "the cut size, with the flag the player changed");
+        let first = Some(ScreenMark::of(UVec2::new(2560, 1440), 1.0));
+        let kept_for = |document: &Arrangements| {
+            document
+                .find(ScreenKind::X11, first)
+                .and_then(|index| document.screen(index).arrangement)
+        };
         assert_eq!(
-            kept.saved(),
-            [RememberedWindow {
-                fullscreen: false,
-                ..saved
-            }],
-            "the saved size and screen, with the one flag the player changed"
-        );
-        assert_eq!(
-            saved.screen,
-            Some(ScreenMark::of(UVec2::new(2560, 1440), 1.0))
+            kept_for(&kept.documents()[0]),
+            kept_for(&Arrangements::from_json(&document).unwrap())
         );
         // Out of maximised too, the window stands at a size the desktop
         // chose, which the opening had no chance to read: the second flag
@@ -1556,10 +1597,9 @@ mod tests {
         }
         assert_eq!(
             kept.saved().last(),
-            Some(&RememberedWindow {
+            Some(&UsedLast {
                 maximised: false,
-                fullscreen: false,
-                ..saved
+                ..cut
             })
         );
     }
@@ -1606,7 +1646,7 @@ mod tests {
     /// The steps for each kind of host, as a table.
     #[test]
     fn the_steps_follow_the_host() {
-        let saved = RememberedWindow::from_json(&saved_with(true, true)).unwrap();
+        let saved = Arrangements::from_json(&saved_with(true, true)).unwrap();
         let screens = [one_screen()];
         let now = Duration::from_secs(3);
         let enter = |maximised, fullscreen| Step::Enter {
@@ -1650,7 +1690,7 @@ mod tests {
 
         // A fullscreen the system has its own way into goes in from a
         // maximised window: the remembered one, or one borrowed for it.
-        let fullscreen_alone = RememberedWindow::from_json(&saved_with(false, true)).unwrap();
+        let fullscreen_alone = Arrangements::from_json(&saved_with(false, true)).unwrap();
         let alone = |fullscreen| {
             let plan = fit::plan(&fullscreen_alone, placed, &screens, Some(0));
             Vec::from(steps_for(&plan, placed, BeforeShown, fullscreen, now))
@@ -1685,10 +1725,13 @@ mod tests {
     /// A window that opens on a screen with no room for it is maximised as
     /// a first run there is, over the saved window cut to fit: hidden and
     /// before the showing on a host that hides its window, and after the
-    /// showing under X11. Neither the maximise nor the cut size is the
-    /// player's, and neither is written, not even when the player leaves
-    /// the maximise. On a Mac with fullscreen remembered that maximise is
-    /// the way in as well, and being a first run's it is not asked back.
+    /// showing under X11. Nothing is written while it stands. The player
+    /// leaving the maximise writes that screen's states over the window
+    /// the opening fitted, which becomes the screen's own arrangement, and
+    /// the screen the window was saved on keeps its own. On a Mac with
+    /// fullscreen remembered that maximise is the way in as well; being a
+    /// first run's it is not asked back, and leaving the fullscreen keeps
+    /// it among the states written.
     #[test]
     fn a_window_is_maximised_where_a_first_run_is_and_none_of_it_is_written() {
         let small = crate::platform::HostScreen {
@@ -1732,17 +1775,34 @@ mod tests {
             shown.pixels = UVec2::new(1366, 705);
         });
         quiet_for(&mut app, 20);
+        assert!(kept.saves.lock().unwrap().is_empty());
         system_changes(|shown| {
             shown.maximised = false;
             shown.place = Some(IVec2::new(83, 80));
             shown.pixels = UVec2::new(1200, 608);
         });
         quiet_for(&mut app, 20);
-        assert!(kept.saves.lock().unwrap().is_empty());
+        let fitted = UsedLast {
+            size: UVec2::new(1200, 608),
+            place: Some(IVec2::new(83, 80)),
+            maximised: false,
+            fullscreen: false,
+            screen: Some(ScreenMark::of(small.pixels, 1.0)),
+        };
+        assert_eq!(kept.saved(), [fitted]);
+        let saved_screen = |document: &Arrangements, kind| {
+            document
+                .find(kind, Some(ScreenMark::of(UVec2::new(2560, 1440), 1.0)))
+                .and_then(|index| document.screen(index).arrangement)
+        };
+        assert_eq!(
+            saved_screen(&kept.documents()[0], ScreenKind::Placed),
+            saved_screen(&Arrangements::from_json(SAVED).unwrap(), ScreenKind::Placed)
+        );
 
         // X11: shown first, at the cut size, and maximised on the next
         // frame.
-        let kept = Kept::holding(SAVED);
+        let kept = Kept::holding(SAVED_UNDER_X11);
         system_shows(Some(made));
         let mut app = memory_app(host(None, StateReturn::AsShown), &kept);
         app.update();
@@ -1760,12 +1820,23 @@ mod tests {
             shown.pixels = UVec2::new(1366, 705);
         });
         quiet_for(&mut app, 20);
+        assert!(kept.saves.lock().unwrap().is_empty());
         system_changes(|shown| {
             shown.maximised = false;
             shown.pixels = UVec2::new(1200, 608);
         });
         quiet_for(&mut app, 20);
-        assert!(kept.saves.lock().unwrap().is_empty());
+        assert_eq!(
+            kept.saved(),
+            [UsedLast {
+                place: None,
+                ..fitted
+            }]
+        );
+        assert_eq!(
+            saved_screen(&kept.documents()[0], ScreenKind::X11),
+            saved_screen(&Arrangements::from_json(SAVED_UNDER_X11).unwrap(), ScreenKind::X11)
+        );
 
         // A Mac, fullscreen remembered: the same screen at a scale of 2.
         let dense = crate::platform::HostScreen {
@@ -1833,14 +1904,14 @@ mod tests {
         });
         quiet_for(&mut app, 20);
         assert_eq!(window(&mut app).internal.take_maximize_request(), None);
-        let before = RememberedWindow::from_json(&saved).unwrap();
         assert_eq!(
             kept.saved(),
-            [RememberedWindow {
-                fullscreen: false,
-                ..before
+            [UsedLast {
+                maximised: true,
+                screen: Some(ScreenMark::of(dense.pixels, 2.0)),
+                ..fitted
             }],
-            "the flag the player changed, and no maximise"
+            "the flag the player changed, and the first run's maximise"
         );
     }
 
@@ -1853,11 +1924,11 @@ mod tests {
     /// then worked out at the scale Bevy holds now, and for a place that
     /// did not land, at the scale the window has now, and shows the window
     /// once it stands. Here a Mac's own screen at a scale of 2 and a
-    /// monitor above it at 1, and a window saved where the monitor is, on
-    /// a screen of another size.
+    /// monitor above it at 1, and a window saved on the monitor, taller
+    /// than it.
     #[test]
     fn a_size_and_a_place_that_landed_at_another_scale_are_asked_for_again() {
-        let saved = r#"{"version":1,"width":1800,"height":1300,"maximised":false,"fullscreen":false,"screen":{"width":3840,"height":2160,"scale":1000},"place":{"x":200,"y":-900}}"#;
+        let saved = r#"{"version":1,"screens":[{"kind":"placed","width":1920,"height":1080,"scale":1000,"turn":0,"used":1,"size":[1800,1300],"place":[305,180],"maximised":false,"fullscreen":false}]}"#;
         let retina = crate::platform::HostScreen {
             origin: IVec2::ZERO,
             pixels: UVec2::new(3420, 2214),
@@ -1912,7 +1983,7 @@ mod tests {
         app.update();
         assert!(window(&mut app).visible);
         assert!(is_shown(&app) && armed(&app));
-        // The fitting is the game's own, on a borrowed screen.
+        // The fitting is the game's own.
         for _ in 0..40 {
             wait(&mut app, Duration::from_millis(250));
             app.update();
@@ -1931,7 +2002,7 @@ mod tests {
     /// [`PLACING_PATIENCE`].
     #[test]
     fn where_the_system_puts_the_window_as_it_shows_it_is_not_written() {
-        let saved = r#"{"version":1,"width":1040,"height":900,"maximised":false,"fullscreen":false,"screen":{"width":3420,"height":2214,"scale":2000},"place":{"x":30,"y":-100}}"#;
+        let saved = r#"{"version":1,"screens":[{"kind":"placed","width":3420,"height":2214,"scale":2000,"turn":0,"used":1,"size":[1040,900],"place":[30,-100],"maximised":false,"fullscreen":false}]}"#;
         let retina = crate::platform::HostScreen {
             origin: IVec2::ZERO,
             pixels: UVec2::new(3420, 2214),
@@ -1973,7 +2044,7 @@ mod tests {
                 app.update();
             }
         };
-        let moved_down = r#""place":{"x":30,"y":33}"#;
+        let moved_down = r#""place":[30,33]"#;
 
         let kept = Kept::holding(saved);
         let mut app = placed(&kept);
@@ -1991,7 +2062,7 @@ mod tests {
         a_while(&mut app);
         let saves = kept.saves.lock().unwrap().clone();
         assert_eq!(saves.len(), 1);
-        assert!(saves[0].contains(r#""place":{"x":200,"y":150}"#));
+        assert!(saves[0].contains(r#""place":[200,150]"#));
 
         // The control: reported shown where it was placed, and moved the
         // frame after.
@@ -2022,45 +2093,49 @@ mod tests {
 
     /// A document can ask for more pixels than the graphics device draws:
     /// its bounds are in logical pixels, and the scale is known only once
-    /// there is a window. Such a document is given up before anything is
-    /// drawn. The window opens as a first run's, the file is left as it
-    /// is, and what the player then changes is written as after any first
-    /// run. The control is the same window at a scale that keeps it within
-    /// what can be drawn, which opens as saved.
+    /// there is a window. A window that fits its screen fits the pixels
+    /// the screen has, so it takes a screen of more pixels than can be
+    /// drawn, here 8192 logical pixels across at a scale of 3. Such a
+    /// document is given up before anything is drawn. The window opens as
+    /// a first run's, the file is left as it is, and what the player then
+    /// changes is written as after any first run. The control is the same
+    /// window at a scale that keeps it within what can be drawn, which
+    /// opens as saved.
     #[test]
     fn a_window_of_more_pixels_than_can_be_drawn_opens_as_a_first_run() {
         let document = |scale: u32| {
+            let (width, height) = (8192 * scale / 1000, 4320 * scale / 1000);
             format!(
-                r#"{{"version":1,"width":8192,"height":8192,"maximised":false,"fullscreen":false,"screen":{{"width":7680,"height":4320,"scale":{scale}}},"place":{{"x":100,"y":100}}}}"#
+                r#"{{"version":1,"screens":[{{"kind":"placed","width":{width},"height":{height},"scale":{scale},"turn":0,"used":1,"size":[8192,4000],"place":[0,100],"maximised":false,"fullscreen":false}}]}}"#
             )
         };
         let made_at = |scale: f64| {
-            let dense = crate::platform::HostScreen {
+            let vast = crate::platform::HostScreen {
                 origin: IVec2::ZERO,
-                pixels: UVec2::new(7680, 4320),
+                pixels: (UVec2::new(8192, 4320).as_dvec2() * scale).as_uvec2(),
                 scale,
             };
             HostWindow {
                 scale,
-                pixels: UVec2::splat((8192.0 * scale) as u32),
-                screen: Some(dense),
-                screens: vec![dense],
+                pixels: (UVec2::new(8192, 4000).as_dvec2() * scale).as_uvec2(),
+                screen: Some(vast),
+                screens: vec![vast],
                 ..window_at((40, 40), (0, 0))
             }
         };
 
-        // At a scale of 3 it would be 24,576 pixels a side.
+        // At a scale of 3 it would be 24,576 pixels across.
         let kept = Kept::holding(&document(3000));
         system_shows(Some(made_at(3.0)));
         let mut app = memory_app(host(WINDOWS, StateReturn::BeforeShown), &kept);
-        assert_eq!(window(&mut app).size(), Vec2::splat(8192.0));
+        assert_eq!(window(&mut app).size(), Vec2::new(8192.0, 4000.0));
         app.update();
         let first_run = window(&mut app);
         assert_eq!(first_run.size(), Vec2::new(1040.0, 900.0));
-        // Centred, in pixels: (7680 - 3120) / 2 and (4320 - 2700) / 2.
+        // Centred, in pixels: (24576 - 3120) / 2 and (12960 - 2700) / 2.
         assert_eq!(
             first_run.position,
-            WindowPosition::At(IVec2::new(2280, 810))
+            WindowPosition::At(IVec2::new(10728, 5130))
         );
         assert_eq!(app.world().resource::<WindowMemory>().saved(), None);
         system_follows(&mut app);
@@ -2081,14 +2156,14 @@ mod tests {
         assert_eq!(kept.saved()[0].size, UVec2::new(1040, 900));
         assert_eq!(kept.saved()[0].place, Some(IVec2::new(2400, 900)));
 
-        // The control: at a scale of 2 it is 16,384 a side, which is drawn.
+        // The control: at a scale of 2 it is 16,384 across, which is drawn.
         let kept = Kept::holding(&document(2000));
         system_shows(Some(made_at(2.0)));
         let mut app = memory_app(host(WINDOWS, StateReturn::BeforeShown), &kept);
         app.update();
         let as_saved = window(&mut app);
-        assert_eq!(as_saved.size(), Vec2::splat(8192.0));
-        assert_eq!(as_saved.position, WindowPosition::At(IVec2::new(100, 100)));
+        assert_eq!(as_saved.size(), Vec2::new(8192.0, 4000.0));
+        assert_eq!(as_saved.position, WindowPosition::At(IVec2::new(0, 100)));
         assert!(app.world().resource::<WindowMemory>().saved().is_some());
     }
 
@@ -2099,7 +2174,7 @@ mod tests {
     /// it is, and with nothing written.
     #[test]
     fn a_window_the_system_never_shows_is_shown_by_the_game_in_the_end() {
-        let saved = r#"{"version":1,"width":1280,"height":800,"maximised":false,"fullscreen":true,"screen":{"width":3420,"height":2214,"scale":2000},"place":{"x":215,"y":153},"state_screen":{"width":3420,"height":2214,"scale":2000,"x":0,"y":0}}"#;
+        let saved = r#"{"version":1,"screens":[{"kind":"placed","width":3420,"height":2214,"scale":2000,"turn":0,"used":1,"size":[1280,800],"place":[215,153],"maximised":false,"fullscreen":true}]}"#;
         let retina = crate::platform::HostScreen {
             origin: IVec2::ZERO,
             pixels: UVec2::new(3420, 2214),
@@ -2154,120 +2229,5 @@ mod tests {
             app.update();
         }
         assert!(kept.saves.lock().unwrap().is_empty());
-    }
-
-    /// A state kept on another screen than the ordinary window's returns
-    /// there, over a window the opening centres on that screen. The player
-    /// chose that screen for the window, so the window they come to on
-    /// leaving the state is written as theirs: its size, its place and its
-    /// screen. The control is the same document with that screen gone,
-    /// where the state returns over the saved window and leaving it writes
-    /// the flag alone.
-    #[test]
-    fn leaving_a_state_restored_on_its_own_screen_writes_the_window_found_there() {
-        let television = crate::platform::HostScreen {
-            origin: IVec2::new(2560, 0),
-            pixels: UVec2::new(3840, 2160),
-            scale: 1.5,
-        };
-        let saved = saved_with(true, false).replace(
-            r#""place":{"x":300,"y":200}}"#,
-            r#""place":{"x":300,"y":200},"state_screen":{"width":3840,"height":2160,"scale":1500,"x":2560,"y":0}}"#,
-        );
-        let before = RememberedWindow::from_json(&saved).unwrap();
-
-        let kept = Kept::holding(&saved);
-        system_shows(Some(HostWindow {
-            screens: vec![one_screen(), television],
-            ..window_at((100, 100), (1200, 800))
-        }));
-        let mut app = memory_app(host(WINDOWS, StateReturn::BeforeShown), &kept);
-        app.update();
-        // Centred on the television, in its pixels: (3840 - 1800) / 2 and
-        // (2160 - 1200) / 2 from its corner.
-        assert_eq!(
-            window(&mut app).position,
-            WindowPosition::At(IVec2::new(3580, 480))
-        );
-        system_changes(|shown| {
-            shown.scale = 1.5;
-            shown.screen = Some(television);
-            shown.place = Some(IVec2::new(3580, 480));
-            shown.pixels = UVec2::new(1800, 1200);
-        });
-        app.update();
-        assert_eq!(
-            window(&mut app).internal.take_maximize_request(),
-            Some(true)
-        );
-        system_changes(|shown| {
-            shown.maximised = true;
-            shown.place = Some(IVec2::new(2552, -8));
-            shown.pixels = UVec2::new(3840, 2097);
-        });
-        app.update();
-        assert!(window(&mut app).visible && armed(&app));
-        for _ in 0..20 {
-            wait(&mut app, Duration::from_millis(250));
-            app.update();
-        }
-        assert!(kept.saves.lock().unwrap().is_empty());
-        // The player leaves maximise, and finds the window the opening
-        // centred there.
-        system_changes(|shown| {
-            shown.maximised = false;
-            shown.place = Some(IVec2::new(3580, 480));
-            shown.pixels = UVec2::new(1800, 1200);
-        });
-        for _ in 0..12 {
-            wait(&mut app, Duration::from_millis(250));
-            app.update();
-        }
-        assert_eq!(
-            kept.saved().last(),
-            Some(&RememberedWindow {
-                maximised: false,
-                state_screen: None,
-                screen: Some(ScreenMark::of(UVec2::new(3840, 2160), 1.5)),
-                place: Some(IVec2::new(3580, 480)),
-                ..before
-            })
-        );
-
-        // The control: the television is gone.
-        let kept = Kept::holding(&saved);
-        system_shows(Some(window_at((100, 100), (1200, 800))));
-        let mut app = memory_app(host(WINDOWS, StateReturn::BeforeShown), &kept);
-        app.update();
-        assert_eq!(
-            window(&mut app).position,
-            WindowPosition::At(IVec2::new(300, 200))
-        );
-        system_follows(&mut app);
-        app.update();
-        system_changes(|shown| {
-            shown.maximised = true;
-            shown.place = Some(IVec2::new(-8, -8));
-            shown.pixels = UVec2::new(2560, 1377);
-        });
-        app.update();
-        assert!(window(&mut app).visible && armed(&app));
-        system_changes(|shown| {
-            shown.maximised = false;
-            shown.place = Some(IVec2::new(300, 200));
-            shown.pixels = UVec2::new(1200, 800);
-        });
-        for _ in 0..12 {
-            wait(&mut app, Duration::from_millis(250));
-            app.update();
-        }
-        assert_eq!(
-            kept.saved(),
-            [RememberedWindow {
-                maximised: false,
-                state_screen: None,
-                ..before
-            }]
-        );
     }
 }
