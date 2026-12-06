@@ -109,9 +109,11 @@
 //! two seconds, has passed since fullscreen last changed and a reading
 //! clear of fullscreen shows the window no longer maximised. Until then
 //! nothing is read of maximised, nor of the ordinary window, at the game's
-//! end as well. The two seconds count from the first reading in which
-//! winit no longer says fullscreen: by the green button that is the end of
-//! the system's way out, by the game's own key its beginning. Where the
+//! end as well, where the fullscreen the player left is written alone,
+//! over the screen's own window. The two seconds count from the first
+//! reading in which winit no longer says fullscreen: by the green button
+//! that is the end of the system's way out, by the game's own key its
+//! beginning. Where the
 //! fullscreen never came, they count from the arming, the opening having
 //! asked for the maximise back already. Where the window is still
 //! maximised when they are over, the game asks the system to un-maximise
@@ -926,14 +928,16 @@ impl WindowMemory {
             let guarded = tracker.guarded(now) || tracker.holding_the_mark(now);
             match tracker.last_ordinary {
                 Some(ordinary) if !guarded => self.rest_ordinary(ordinary),
-                _ if !tracker.holding_the_mark(now) => {
+                // Under the mark too: the states the game holds never
+                // include the borrowed maximise, so what is pending is the
+                // flag the player left, over the screen's own window.
+                _ => {
                     let (on, seen) = (tracker.last_on, tracker.seen);
                     tracker
                         .rests
                         .unrested_states(on, seen, &mut self.record, &connected);
                     self.keep();
                 }
-                _ => {}
             }
         }
         self.tracker = None;
@@ -2234,6 +2238,48 @@ mod tests {
             memory.sample(Duration::ZERO, &elsewhere);
             memory.close(Some(closed_at), Some(&elsewhere));
             assert_eq!(kept.saved().len(), usize::from(written), "{closed_at:?}");
+        }
+    }
+
+    /// A quit soon after the player leaves a fullscreen the opening entered
+    /// from a borrowed maximise, within [`TAKING_BACK`], writes what was
+    /// pending as any quit does: the flag alone, over the screen's own
+    /// window, and not the window read, which may still be on its way back
+    /// from the maximise. So with a frame to read the window in and with
+    /// none (a drop), as without the borrow.
+    #[test]
+    fn a_quit_while_the_mark_is_held_writes_the_flag_left() {
+        let fullscreen_saved = SAVED.replace(r#""fullscreen":false"#, r#""fullscreen":true"#);
+        let mut fullscreen = window_at((0, 0), (2560, 1440));
+        fullscreen.fullscreen = true;
+        let ordinary = window_at((300, 200), (1200, 800));
+        for borrowed in [true, false] {
+            for with_a_frame in [false, true] {
+                let label = format!("borrowed {borrowed}, with a frame {with_a_frame}");
+                let kept = Kept::holding(&fullscreen_saved);
+                let (mut memory, _) = WindowMemory::load(
+                    host(Some(DesktopUnit::Points), StateReturn::BeforeShown),
+                    Box::new(kept.clone()),
+                );
+                memory.arm(
+                    Duration::ZERO,
+                    Opened {
+                        ordinary: Some(saved_ordinary()),
+                        fullscreen: Asked::Entered,
+                        borrowed_maximise: borrowed,
+                        ..default()
+                    },
+                    Some(&fullscreen),
+                );
+                let now = stand(&mut memory, &fullscreen, Duration::ZERO, secs(5.0));
+                let now = stand(&mut memory, &ordinary, now, secs(1.0));
+                if with_a_frame {
+                    memory.close(Some(now), Some(&ordinary));
+                } else {
+                    drop(memory);
+                }
+                assert_eq!(kept.saved(), vec![UsedLast::of_json(SAVED)], "{label}");
+            }
         }
     }
 
