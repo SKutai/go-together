@@ -3777,6 +3777,91 @@ mod tests {
         }
     }
 
+    /// After a change in the list of screens the settling counts afresh. A
+    /// window that has stood for seconds is not taken to rest by the
+    /// reading that shows a screen joining, so where the system moves it
+    /// onto that screen a reading later, the move is still the system's and
+    /// is not written.
+    #[test]
+    fn the_settling_counts_afresh_after_a_change_in_the_list() {
+        let kept = Kept::holding(SAVED);
+        let mut memory = memory(&kept);
+        let resting = window_at((300, 200), (1200, 800));
+        memory.arm(
+            Duration::ZERO,
+            Opened {
+                ordinary: Some(saved_ordinary()),
+                ..default()
+            },
+            Some(&resting),
+        );
+        let now = stand(&mut memory, &resting, Duration::ZERO, secs(5.0));
+        let now = stand(
+            &mut memory,
+            &with_both(resting.clone()),
+            now,
+            Duration::ZERO,
+        );
+        let moved = on_the_television(window_at((3000, 300), (1800, 1200)));
+        stand(&mut memory, &moved, now, secs(3.0));
+        assert!(kept.saves.lock().unwrap().is_empty(), "the system's move");
+    }
+
+    /// A maximise the opening asked for and was still waiting on is given
+    /// up where the window's screen leaves: arriving after the system's
+    /// rest on the screen that is left, it is the player's, and written.
+    /// The control is the same maximise with no screen leaving, which is
+    /// the opening's and never written.
+    #[test]
+    fn an_awaited_state_is_given_up_where_the_windows_screen_leaves() {
+        for television_leaves in [true, false] {
+            let kept = Kept::holding(SAVED);
+            let mut memory = memory(&kept);
+            let resting = on_the_television(window_at((3000, 300), (2400, 1500)));
+            memory.arm(
+                Duration::ZERO,
+                Opened {
+                    ordinary: Some(Ordinary {
+                        window: rest::Window {
+                            size: UVec2::new(1600, 1000),
+                            place: Some(IVec2::new(440, 300)),
+                        },
+                        on: placed(the_televisions()),
+                    }),
+                    maximised: Asked::Awaited,
+                    ..default()
+                },
+                Some(&resting),
+            );
+            let now = stand(&mut memory, &resting, Duration::ZERO, secs(3.0));
+            let (carried, mut arrived) = if television_leaves {
+                let mut maximised = window_at((-8, -8), (2560, 1377));
+                maximised.maximised = true;
+                (window_at((400, 250), (1100, 700)), maximised)
+            } else {
+                let mut maximised = on_the_television(window_at((2552, -8), (3840, 2097)));
+                maximised.maximised = true;
+                (resting.clone(), maximised)
+            };
+            let now = stand(&mut memory, &carried, now, secs(3.0));
+            assert!(kept.saves.lock().unwrap().is_empty(), "the system's rest");
+            arrived.maximised = true;
+            stand(&mut memory, &arrived, now, secs(3.0));
+            let saved = kept.saved();
+            if television_leaves {
+                assert_eq!(
+                    saved,
+                    [UsedLast {
+                        maximised: true,
+                        ..UsedLast::of_json(SAVED)
+                    }]
+                );
+            } else {
+                assert!(saved.is_empty(), "the opening's maximise");
+            }
+        }
+    }
+
     /// Under Wayland a start asks for the size of the arrangement used last,
     /// of any kind: here an X11 session's, in a data folder X11 and Wayland
     /// share. A state the player then changes alone is written over that
