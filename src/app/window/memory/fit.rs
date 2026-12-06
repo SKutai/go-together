@@ -190,17 +190,42 @@ pub(crate) struct OpeningPlan {
 /// empty is no screen listed.
 pub(crate) fn within_bounds(reading: HostWindow) -> HostWindow {
     let kept = |screen: &HostScreen| mark(screen).within_bounds();
-    let primary = reading.primary.and_then(|index| {
-        let primary = reading.screens.get(index)?;
-        kept(primary).then(|| reading.screens[..index].iter().filter(|s| kept(s)).count())
-    });
-    let screens = reading.screens.iter().copied().filter(kept).collect();
+    let (screens, primary) = keeping(&reading.screens, reading.primary, kept);
     HostWindow {
         screen: reading.screen.filter(kept),
         screens,
         primary,
         ..reading
     }
+}
+
+/// `screens` with every screen known by `left_out` left out, and which of
+/// those left is the primary one, `primary` being the primary one's index
+/// in `screens`: none where the primary one was left out.
+pub(crate) fn leaving_out(
+    screens: &[HostScreen],
+    primary: Option<usize>,
+    left_out: ScreenMark,
+) -> (Vec<HostScreen>, Option<usize>) {
+    keeping(screens, primary, |screen| mark(screen) != left_out)
+}
+
+/// The screens of `screens` that `kept` keeps, in the order listed, and
+/// the index among them of the one at `primary` in `screens`, where it is
+/// kept.
+fn keeping(
+    screens: &[HostScreen],
+    primary: Option<usize>,
+    kept: impl Fn(&HostScreen) -> bool,
+) -> (Vec<HostScreen>, Option<usize>) {
+    let primary = primary.and_then(|index| {
+        let primary = screens.get(index)?;
+        kept(primary).then(|| screens[..index].iter().filter(|s| kept(s)).count())
+    });
+    (
+        screens.iter().copied().filter(|s| kept(s)).collect(),
+        primary,
+    )
 }
 
 /// The marks of `screens`, each once, in the order listed, leaving out a

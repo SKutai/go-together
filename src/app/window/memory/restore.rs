@@ -168,19 +168,35 @@
 //! The document's own bounds hold its size in logical pixels, so one made
 //! by hand near those bounds, opened on a screen of scale 3, passes them
 //! and comes to half as many pixels again as such a device draws. So where
-//! the plan's window is past the device's limit at the scale of the screen
-//! it opens on ([`fit::scale_of`]), the document is given up as one the
-//! game cannot use: a line in the log, and from there the start is a first
+//! the plan chose a screen and its window is past the device's limit at
+//! that screen's own scale, the document is given up as one the game
+//! cannot use: a line in the log, and from there the start is a first
 //! run's. A hand-made document of 8192 by 8192 under Xvfb at a scale of 3
-//! ended the game at every start before this was here (2026-12-05). A
-//! window the game wrote gets past the limit only at the scale it is made
-//! at, which it is drawn at until it stands on its screen: the plan cuts a
-//! window larger than the screen it opens on, but a monitor's own window of
-//! 7680 pixels across, made on a laptop's screen at 300%, would be 23,040
-//! until it stood on the monitor. That start alone opens as a first run's,
-//! with a line in the log, and the document is kept, so that what the
-//! player then changes is written into the file as it is, every other
-//! screen's arrangement with it.
+//! ended the game at every start before this was here (2026-12-05).
+//!
+//! A window the game wrote gets past the limit only at the scale it is
+//! made at, which it is drawn at until it stands on its screen: the plan
+//! cuts a window larger than the screen it opens on, but a monitor's own
+//! window of 7680 pixels across, made on a laptop's screen at 300%, would
+//! be 23,040 until it stood on the monitor. So the window is also judged
+//! at the scale it is made at, where that is the larger ([`fit::scale_of`]
+//! gives the other). Past the limit only there, the document is kept, and
+//! the start is planned again with that screen left out of the screens
+//! listed, so that the screen the same rules then give opens as they have
+//! it: at a desk where the monitor is chosen over the laptop, the laptop's
+//! own arrangement, at every start. The start is planned again once: where
+//! the window it then plans is past the limit too, or where the plan chose
+//! no screen to leave out, as under Wayland, where the largest scale
+//! listed stands for the window's own, the start opens as a first run's,
+//! and the document is still kept. Either way a line in the log says so,
+//! and what the player then changes is written into the file as it is,
+//! every other screen's arrangement with it.
+//!
+//! A first run maximises on a screen of little room. Where that screen
+//! has an arrangement of its own, which this start did not open, the
+//! maximise is the opening's own ([`Opened::maximise_its_own`]): never
+//! among the states held, so neither it nor its leaving is written, and
+//! that screen's own window stays as it was.
 
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -191,11 +207,11 @@ use bevy::render::renderer::RenderDevice;
 use bevy::window::{MonitorSelection, PrimaryWindow, WindowMode, WindowPosition};
 
 use super::fit::{self, HostKind, OpeningPlan, Placing};
-use super::remembered::Arrangements;
+use super::remembered::{Arrangements, ScreenKind, ScreenMark};
 use super::rest;
 use super::track::{Asked, Opened, Ordinary, WindowMemory, not_used};
 use crate::app::window::{MAXIMISE_PATIENCE, WindowOpening};
-use crate::platform::{DesktopUnit, HostWindow, StateReturn};
+use crate::platform::{DesktopUnit, HostScreen, HostWindow, StateReturn, WINDOW_STATE_FILE_NAME};
 
 /// How long a hidden window is waited for to stand where it was asked to
 /// before the opening goes on: half a second, as [`MAXIMISE_PATIENCE`] is,
@@ -385,6 +401,19 @@ fn steps_for(
     steps
 }
 
+/// Whether `saved` holds an arrangement of its own for the screen known by
+/// `mark`, of the kind a host of `kind` writes.
+fn arranged(saved: &Arrangements, kind: HostKind, mark: ScreenMark) -> bool {
+    let kind = match kind {
+        HostKind::Placed(_) => ScreenKind::Placed,
+        HostKind::Centred => ScreenKind::X11,
+        HostKind::Unplaced => return false,
+    };
+    saved
+        .find(kind, Some(mark))
+        .is_some_and(|index| saved.screen(index).arrangement.is_some())
+}
+
 /// Whether `ordinary`, as a reading measures it, stands on another screen
 /// than the one `plan` was made for.
 fn off_its_screen(ordinary: Option<Ordinary>, plan: &OpeningPlan) -> bool {
@@ -424,40 +453,71 @@ pub(crate) fn open_the_remembered_window(
         };
         let kind = HostKind::of(host.place, reading.place);
         let mut plan = fit::plan(&saved, kind, &reading.screens, reading.primary);
-        // A window of more pixels than the graphics device draws: on its
-        // own screen, the document is no use; only at the scale the window
-        // is made at, this start alone is a first run's.
+        // A window of more pixels than the graphics device draws: see the
+        // module docs.
         let limit = largest_side(device.as_deref());
-        let its_screens = fit::scale_of(&plan, &reading.screens).unwrap_or(reading.scale);
-        let past = |scale: f64| {
-            let pixels = fit::pixels_at(&plan, scale);
+        let past = |plan: &OpeningPlan, scale: f64| {
+            let pixels = fit::pixels_at(plan, scale);
             (pixels.max_element() > limit).then_some(pixels)
         };
-        let given_up = past(its_screens);
-        if let Some(pixels) = given_up.or_else(|| past(its_screens.max(reading.scale))) {
-            warn!(
-                "{}",
-                not_used(&format!(
-                    "its window would be {} by {} pixels here, and no more than {limit} a side \
-                     can be drawn{}",
-                    pixels.x,
-                    pixels.y,
-                    if given_up.is_some() {
-                        ""
-                    } else {
-                        " until it stands on its screen; the file is kept"
-                    }
-                ))
-            );
-            if given_up.is_some() {
-                memory.forget_the_document();
-            }
-            plan = fit::plan(
+        // At the scale of the screen it stands on, or of the one it is
+        // made on, whichever is the larger.
+        let past_where_drawn = |plan: &OpeningPlan, screens: &[HostScreen]| {
+            let its_screens = fit::scale_of(plan, screens).unwrap_or(reading.scale);
+            past(plan, its_screens.max(reading.scale))
+        };
+        let first_run = || {
+            fit::plan(
                 &Arrangements::default(),
                 kind,
                 &reading.screens,
                 reading.primary,
+            )
+        };
+        if let Some(pixels) = plan.screen.and_then(|mark| past(&plan, mark.scale())) {
+            warn!(
+                "{}",
+                not_used(&format!(
+                    "its window would be {} by {} pixels on its screen, and no more than \
+                     {limit} a side can be drawn",
+                    pixels.x, pixels.y
+                ))
             );
+            memory.forget_the_document();
+            plan = first_run();
+        } else if let Some(pixels) = past_where_drawn(&plan, &reading.screens) {
+            let elsewhere = plan.screen.and_then(|mark| {
+                let (screens, primary) = fit::leaving_out(&reading.screens, reading.primary, mark);
+                let elsewhere = fit::plan(&saved, kind, &screens, primary);
+                past_where_drawn(&elsewhere, &screens)
+                    .is_none()
+                    .then_some(elsewhere)
+            });
+            let at_first = (pixels.x, pixels.y);
+            if let Some(elsewhere) = elsewhere {
+                warn!(
+                    "The window's remembered state ({WINDOW_STATE_FILE_NAME}) for its screen \
+                     would be {} by {} pixels where the window is made, and no more than \
+                     {limit} a side can be drawn: the window opens as it would with that \
+                     screen away, and the file is kept",
+                    at_first.0, at_first.1
+                );
+                plan = elsewhere;
+            } else {
+                warn!(
+                    "{}",
+                    not_used(&format!(
+                        "its window could be {} by {} pixels, and no more than {limit} a side \
+                         can be drawn; the file is kept",
+                        at_first.0, at_first.1
+                    ))
+                );
+                plan = first_run();
+                // A first run's maximise on a screen with an arrangement of
+                // its own is the opening's, and never among the states held.
+                opening.opened.maximise_its_own = plan.first_run_maximised
+                    && plan.screen.is_some_and(|mark| arranged(&saved, kind, mark));
+            }
         }
         if window.size() != plan.size.as_vec2() {
             window
@@ -669,10 +729,11 @@ pub(crate) fn open_the_remembered_window(
 
 #[cfg(test)]
 mod tests {
-    use super::super::remembered::{ScreenKind, ScreenMark};
+    use super::super::remembered::Opens;
     use super::super::testing::memory_app;
     use super::super::track::testing::*;
     use super::*;
+    use crate::app::visuals::{WINDOW_HEIGHT, WINDOW_WIDTH};
     use crate::platform::WindowMemoryHost;
 
     const MAC: Option<DesktopUnit> = Some(DesktopUnit::Points);
@@ -2515,15 +2576,17 @@ mod tests {
     /// only at the scale the window is made at: a monitor's own window of
     /// 7680 by 4000 at 100%, with the window made on a laptop's screen at
     /// 300%, would be 23,040 pixels across until it stood on the monitor.
-    /// That start opens as a first run, on the laptop, and the document is
-    /// kept, so the player's first change goes into the file as it is: the
-    /// laptop's arrangement becomes the window they moved, and the
-    /// monitor's stays. A document past what can be drawn on its own
-    /// screen, as above, is given up.
+    /// That start is planned again with the monitor left out of the screens
+    /// listed, and the screen that then opens by the same rules does: here
+    /// the laptop's own arrangement. The document is kept. With the monitor
+    /// chosen over the laptop, as a carry to the monitor leaves it, every
+    /// start at that desk is such a start: the laptop's own opens each
+    /// time, the player's moves there are written to it, and the monitor's
+    /// arrangement and the choice stay as they were. A document past what
+    /// can be drawn on its own screen, as above, is given up.
     #[test]
-    fn a_document_past_what_is_drawn_only_where_the_window_is_made_is_kept() {
-        let document = r#"{"version":1,"screens":[{"kind":"placed","width":5760,"height":3240,"scale":3000,"turn":0,"used":1,"size":[1200,800],"place":[100,100],"maximised":false,"fullscreen":false},{"kind":"placed","width":7680,"height":4320,"scale":1000,"turn":0,"used":2,"size":[7680,4000],"place":[0,100],"maximised":false,"fullscreen":false}]}"#;
-        let kept = Kept::holding(document);
+    fn a_document_past_what_is_drawn_only_where_the_window_is_made_opens_the_next_screen() {
+        let document = r#"{"version":1,"screens":[{"kind":"placed","width":5760,"height":3240,"scale":3000,"turn":0,"used":1,"size":[1200,800],"place":[100,100],"maximised":false,"fullscreen":false},{"kind":"placed","width":7680,"height":4320,"scale":1000,"turn":0,"used":2,"size":[7680,4000],"place":[0,100],"maximised":false,"fullscreen":false}],"chosen":[[1,0]]}"#;
         let monitor = crate::platform::HostScreen {
             origin: IVec2::ZERO,
             pixels: UVec2::new(7680, 4320),
@@ -2534,54 +2597,311 @@ mod tests {
             pixels: UVec2::new(5760, 3240),
             scale: 3.0,
         };
-        system_shows(Some(HostWindow {
-            place: Some(IVec2::new(7780, 100)),
-            pixels: UVec2::new(3600, 2400),
+        let (monitors_mark, laptops_mark) = (
+            ScreenMark::of(monitor.pixels, monitor.scale),
+            ScreenMark::of(laptop.pixels, laptop.scale),
+        );
+        let mut json = document.to_string();
+        for start in 0..3 {
+            let kept = Kept::holding(&json);
+            system_shows(Some(HostWindow {
+                place: Some(IVec2::new(7780, 100)),
+                pixels: UVec2::new(3600, 2400),
+                scale: 3.0,
+                screen: Some(laptop),
+                screens: vec![monitor, laptop],
+                primary: Some(1),
+                ..window_at((0, 0), (1, 1))
+            }));
+            let mut app = memory_app(host(WINDOWS, StateReturn::BeforeShown), &kept);
+            app.update();
+            // Each start opens where the player last left the window.
+            let moved = 30 * start;
+            let opened = window(&mut app);
+            assert_eq!(
+                (opened.size(), opened.position),
+                (
+                    Vec2::new(1200.0, 800.0),
+                    WindowPosition::At(IVec2::new(7780 + moved, 100 + moved))
+                ),
+                "start {start}: the laptop's own"
+            );
+            assert!(app.world().resource::<WindowMemory>().saved().is_some());
+            system_follows(&mut app);
+            app.update();
+            for _ in 0..8 {
+                wait(&mut app, Duration::from_millis(250));
+                app.update();
+            }
+            assert!(armed(&app));
+            system_changes(|shown| {
+                shown.place = shown.place.map(|place| place + IVec2::new(30, 30));
+            });
+            for _ in 0..12 {
+                wait(&mut app, Duration::from_millis(250));
+                app.update();
+            }
+            let written = kept.documents().pop().expect("the player's move");
+            let arranged = |mark: ScreenMark| {
+                written
+                    .find(ScreenKind::Placed, Some(mark))
+                    .and_then(|index| written.screen(index).arrangement)
+            };
+            let monitors = arranged(monitors_mark).expect("the monitor's arrangement");
+            assert_eq!(
+                (monitors.size, monitors.place),
+                (UVec2::new(7680, 4000), Some(IVec2::new(0, 100))),
+                "start {start}"
+            );
+            let laptops = arranged(laptops_mark).expect("the laptop's arrangement");
+            assert_eq!(
+                (laptops.size, laptops.place),
+                (
+                    UVec2::new(1200, 800),
+                    Some(IVec2::new(130 + moved, 130 + moved))
+                ),
+                "start {start}"
+            );
+            let the_monitor = written.find(ScreenKind::Placed, Some(monitors_mark));
+            assert_eq!(
+                Some(written.opens(
+                    ScreenKind::Placed,
+                    &[monitors_mark, laptops_mark],
+                    Some(laptops_mark)
+                )),
+                the_monitor.map(Opens::Own),
+                "start {start}: the monitor still chosen"
+            );
+            json = written.to_json();
+        }
+    }
+
+    /// Under Wayland the game is told nothing of the window's screen, so
+    /// the plan chooses none, and the largest scale listed stands for the
+    /// window's own: a window the game wrote of 7000 by 3800, on a monitor
+    /// at 100% with a screen at 300% listed beside it, would be 21,000
+    /// pixels across. That start opens as a first run, and the document is
+    /// kept, so the player's first change is written beside an X11
+    /// session's arrangement, which stays.
+    #[test]
+    fn under_wayland_a_document_past_what_is_drawn_opens_as_a_first_run_and_is_kept() {
+        let shared = r#"{"version":1,"screens":[{"kind":"x11","width":2560,"height":1440,"scale":1000,"used":1,"size":[1600,900],"maximised":false,"fullscreen":false,"on_its_screen":true},{"kind":"wayland","used":2,"size":[7000,3800],"maximised":false,"fullscreen":false}]}"#;
+        let kept = Kept::holding(shared);
+        let monitor = crate::platform::HostScreen {
+            origin: IVec2::ZERO,
+            pixels: UVec2::new(7680, 4320),
+            scale: 1.0,
+        };
+        let laptop = crate::platform::HostScreen {
+            origin: IVec2::ZERO,
+            pixels: UVec2::new(2880, 1800),
             scale: 3.0,
-            screen: Some(laptop),
+        };
+        system_shows(Some(HostWindow {
+            place: None,
+            minimised: None,
+            primary: None,
+            screen: Some(monitor),
             screens: vec![monitor, laptop],
-            primary: Some(1),
-            ..window_at((0, 0), (1, 1))
+            ..window_at((0, 0), (7000, 3800))
         }));
-        let mut app = memory_app(host(WINDOWS, StateReturn::BeforeShown), &kept);
+        let mut app = memory_app(host(None, StateReturn::AsShown), &kept);
         app.update();
         assert_eq!(
             window(&mut app).size(),
-            Vec2::new(1040.0, 900.0),
+            Vec2::new(WINDOW_WIDTH as f32, WINDOW_HEIGHT as f32),
             "a first run's"
         );
         assert!(app.world().resource::<WindowMemory>().saved().is_some());
         system_follows(&mut app);
-        app.update();
         for _ in 0..8 {
             wait(&mut app, Duration::from_millis(250));
             app.update();
         }
         assert!(armed(&app));
         assert!(kept.saves.lock().unwrap().is_empty(), "the file is left");
-        system_changes(|shown| {
-            shown.place = shown.place.map(|place| place + IVec2::new(30, 30));
-        });
+        system_changes(|shown| shown.pixels = UVec2::new(1500, 800));
         for _ in 0..12 {
             wait(&mut app, Duration::from_millis(250));
             app.update();
         }
-        let written = kept.documents().pop().expect("the player's move");
-        let arranged = |screen: &crate::platform::HostScreen| {
+        let written = kept.documents().pop().expect("the player's resize");
+        let arrangement = |kind: ScreenKind, mark: Option<ScreenMark>| {
             written
+                .find(kind, mark)
+                .and_then(|index| written.screen(index).arrangement)
+                .map(|arrangement| arrangement.size)
+        };
+        assert_eq!(
+            arrangement(ScreenKind::Wayland, None),
+            Some(UVec2::new(1500, 800))
+        );
+        assert_eq!(
+            arrangement(
+                ScreenKind::X11,
+                Some(ScreenMark::of(UVec2::new(2560, 1440), 1.0))
+            ),
+            Some(UVec2::new(1600, 900)),
+            "the X11 session's arrangement stays"
+        );
+    }
+
+    /// Where the screen planned again is past what can be drawn as well, the
+    /// start opens as a first run and the document is kept. A first run
+    /// maximises on a screen of little room, as a laptop's of 1280 by 800
+    /// at 300%; where that screen has an arrangement of its own, the
+    /// maximise is the opening's, and never among the states held: the
+    /// fullscreen key writes the fullscreen alone, leaving it back to the
+    /// maximise writes neither state, and leaving that for the first run's
+    /// window writes nothing, so the laptop's own window stays as it was.
+    /// A maximise the player enters after that is theirs, and written.
+    ///
+    /// It takes three screens: with the monitor and the laptop alone, the
+    /// laptop's own arrangement opens, as in the test above, and is checked
+    /// first here. With a second monitor chosen over the laptop, and itself
+    /// past what can be drawn at the laptop's scale, the start planned
+    /// again chooses that one, and a first run opens on the laptop, which
+    /// is the primary screen.
+    #[test]
+    fn a_first_runs_maximise_on_an_arranged_screen_is_never_written() {
+        let monitor = crate::platform::HostScreen {
+            origin: IVec2::new(3840, 0),
+            pixels: UVec2::new(7680, 4320),
+            scale: 1.0,
+        };
+        let laptop = crate::platform::HostScreen {
+            origin: IVec2::ZERO,
+            pixels: UVec2::new(3840, 2400),
+            scale: 3.0,
+        };
+        let second = crate::platform::HostScreen {
+            origin: IVec2::new(11520, 0),
+            pixels: UVec2::new(6400, 3600),
+            scale: 1.0,
+        };
+        const LAPTOP: &str = r#"{"kind":"placed","width":3840,"height":2400,"scale":3000,"turn":0,"used":1,"size":[1200,700],"place":[40,40],"maximised":false,"fullscreen":false}"#;
+        const MONITOR: &str = r#"{"kind":"placed","width":7680,"height":4320,"scale":1000,"turn":0,"used":2,"size":[7680,4000],"place":[0,100],"maximised":false,"fullscreen":false}"#;
+        const SECOND: &str = r#"{"kind":"placed","width":6400,"height":3600,"scale":1000,"turn":0,"used":3,"size":[6000,3400],"place":[100,100],"maximised":false,"fullscreen":false}"#;
+        let made_on_the_laptop = |screens: Vec<crate::platform::HostScreen>| HostWindow {
+            place: Some(IVec2::new(120, 150)),
+            pixels: UVec2::new(3600, 2100),
+            scale: 3.0,
+            screen: Some(laptop),
+            screens,
+            primary: Some(0),
+            ..window_at((0, 0), (1, 1))
+        };
+
+        // The monitor and the laptop: the laptop's own opens.
+        let two = format!(r#"{{"version":1,"screens":[{LAPTOP},{MONITOR}],"chosen":[[1,0]]}}"#);
+        let kept = Kept::holding(&two);
+        system_shows(Some(made_on_the_laptop(vec![laptop, monitor])));
+        let mut app = memory_app(host(WINDOWS, StateReturn::BeforeShown), &kept);
+        app.update();
+        let opened = window(&mut app);
+        assert_eq!(
+            (opened.size(), opened.position),
+            (
+                Vec2::new(1200.0, 700.0),
+                WindowPosition::At(IVec2::new(40, 40))
+            ),
+            "the laptop's own"
+        );
+
+        // With the second monitor too, chosen over the laptop: a first run
+        // on the laptop, maximised, and the document kept.
+        let three = format!(
+            r#"{{"version":1,"screens":[{LAPTOP},{MONITOR},{SECOND}],"chosen":[[1,0],[1,2],[2,0]]}}"#
+        );
+        let kept = Kept::holding(&three);
+        system_shows(Some(made_on_the_laptop(vec![laptop, monitor, second])));
+        let mut app = memory_app(host(WINDOWS, StateReturn::BeforeShown), &kept);
+        app.update();
+        let first_run = fit::plan(
+            &Arrangements::default(),
+            HostKind::Placed(DesktopUnit::Pixels),
+            &[laptop, monitor, second],
+            Some(0),
+        );
+        assert!(first_run.first_run_maximised);
+        let Placing::At(corner) = first_run.placing else {
+            panic!("{first_run:?}");
+        };
+        assert_eq!(window(&mut app).size(), first_run.size.as_vec2());
+        assert_eq!(window(&mut app).position, WindowPosition::At(corner));
+        assert!(app.world().resource::<WindowMemory>().saved().is_some());
+        system_follows(&mut app);
+        app.update();
+        let the_first_runs = HostWindow {
+            place: Some(corner),
+            pixels: first_run.size * 3,
+            ..made_on_the_laptop(vec![laptop, monitor, second])
+        };
+        let maximised = |shown: &mut HostWindow| {
+            shown.maximised = true;
+            shown.fullscreen = false;
+            shown.place = Some(IVec2::new(-24, -24));
+            shown.pixels = UVec2::new(3888, 2328);
+        };
+        system_changes(maximised);
+        for _ in 0..4 {
+            app.update();
+        }
+        assert!(armed(&app));
+        let a_while = |app: &mut App| {
+            for _ in 0..12 {
+                wait(app, Duration::from_millis(250));
+                app.update();
+            }
+        };
+        a_while(&mut app);
+        assert!(
+            kept.saves.lock().unwrap().is_empty(),
+            "the start wrote nothing"
+        );
+        let laptops = || {
+            let written = kept.documents().pop().expect("a write");
+            let index = written
                 .find(
                     ScreenKind::Placed,
-                    Some(ScreenMark::of(screen.pixels, screen.scale)),
+                    Some(ScreenMark::of(laptop.pixels, laptop.scale)),
                 )
-                .and_then(|index| written.screen(index).arrangement)
+                .expect("the laptop");
+            let arrangement = written.screen(index).arrangement.expect("arranged");
+            (
+                arrangement.size,
+                arrangement.place,
+                arrangement.maximised,
+                arrangement.fullscreen,
+            )
         };
-        let monitors = arranged(&monitor).expect("the monitor's arrangement");
-        assert_eq!(
-            (monitors.size, monitors.place),
-            (UVec2::new(7680, 4000), Some(IVec2::new(0, 100)))
-        );
-        let laptops = arranged(&laptop).expect("the laptop's arrangement");
-        assert_eq!(laptops.size, UVec2::new(1040, 900));
+        let its_own = (UVec2::new(1200, 700), Some(IVec2::new(40, 40)));
+
+        // The fullscreen key: the fullscreen alone.
+        system_changes(|shown| {
+            shown.fullscreen = true;
+            shown.maximised = false;
+            shown.place = Some(IVec2::ZERO);
+            shown.pixels = laptop.pixels;
+        });
+        a_while(&mut app);
+        assert_eq!(laptops(), (its_own.0, its_own.1, false, true));
+
+        // Back to the maximise: neither state.
+        system_changes(maximised);
+        a_while(&mut app);
+        assert_eq!(laptops(), (its_own.0, its_own.1, false, false));
+
+        // Out of it, to the first run's window: nothing.
+        let saves = kept.saves.lock().unwrap().len();
+        system_changes(|shown| *shown = the_first_runs.clone());
+        a_while(&mut app);
+        assert_eq!(kept.saves.lock().unwrap().len(), saves);
+
+        // The player's own maximise.
+        system_changes(maximised);
+        a_while(&mut app);
+        assert_eq!(laptops(), (its_own.0, its_own.1, true, false));
     }
 
     /// A screen listed outside the document's bounds, here one of 0 by 0

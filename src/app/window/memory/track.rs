@@ -143,7 +143,16 @@
 //! window, is the opening's too, and is not written by itself. But it is
 //! among the states the game holds, so where the player then changes a
 //! state alone, the screen's two states are written with it, and the screen
-//! keeps opening maximised (`super::rest`).
+//! keeps opening maximised (`super::rest`). Not where that screen has an
+//! arrangement of its own that the start did not open, as where a
+//! remembered window too large to draw opened a first run
+//! (`super::restore`): there the maximise is never among the states held
+//! ([`Opened::maximise_its_own`]). A state the player changes alone writes
+//! the screen's two states without it, a rest in it after leaving a
+//! fullscreen writes neither, and it stands until the window is seen out of
+//! it, or in it on another screen than it last rested on, where it is a
+//! maximise held. One asked for and not yet seen is given up as the
+//! window's own screen leaves, as any state the opening waits for is.
 //!
 //! **A change in the list of screens is the system's doing, and so is what
 //! happens to the window with it.** Any change in the list - a screen
@@ -351,6 +360,12 @@ pub(crate) struct Opened {
     /// most of a window placed across two lies on the other: that window
     /// is known there, but it is not one the opening fitted there.
     pub(crate) off_its_screen: bool,
+    /// Whether the maximise asked for is a first run's, on a screen with
+    /// an arrangement of its own that did not open: the opening's own, and
+    /// never among the states held, so `maximised` says what became of it
+    /// but nothing of it is written. It stands until the window is seen
+    /// out of it, or in it on another screen.
+    pub(crate) maximise_its_own: bool,
 }
 
 /// What has become of a maximise the opening borrowed
@@ -365,6 +380,19 @@ enum Borrowed {
     /// The window was still maximised [`TAKING_BACK`] after fullscreen was
     /// left, and the game has asked the system to un-maximise it.
     AskedBack,
+}
+
+/// What has become of a maximise that is the opening's own
+/// ([`Opened::maximise_its_own`]).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+enum ItsOwn {
+    /// There is none, or it is gone.
+    #[default]
+    No,
+    /// It was asked for and has not been seen.
+    Coming,
+    /// It has been seen, and the window has not been seen out of it since.
+    Standing,
 }
 
 /// What the tracker knows once the window has opened.
@@ -408,6 +436,8 @@ struct Tracker {
     last_ordinary: Option<Ordinary>,
     /// A maximise the opening borrowed, until it is seen gone.
     borrowed: Borrowed,
+    /// A maximise that is the opening's own, until it is seen gone.
+    its_own: ItsOwn,
     /// Until when a fullscreen the opening saw arrive may still turn out
     /// not to have: one reading at the fullscreen frame was its arrival,
     /// and one gone within [`SETTLE`] of the arming is not the player's
@@ -635,6 +665,14 @@ impl WindowMemory {
         } else {
             opened.maximised == Asked::Entered || reading.is_some_and(|reading| reading.maximised)
         };
+        // A maximise that is the opening's own is followed apart, and is
+        // never among the states held.
+        let its_own = match (opened.maximise_its_own, maximised) {
+            (false, _) => ItsOwn::No,
+            (true, true) => ItsOwn::Standing,
+            (true, false) => ItsOwn::Coming,
+        };
+        let maximised = maximised && its_own == ItsOwn::No;
         let seen = States {
             maximised,
             fullscreen,
@@ -653,7 +691,7 @@ impl WindowMemory {
             last_sample: now,
             seen,
             awaited: States {
-                maximised: opened.maximised != Asked::No && !maximised,
+                maximised: opened.maximised != Asked::No && !maximised && its_own == ItsOwn::No,
                 fullscreen: fullscreen_awaited,
             },
             // Where the fullscreen a maximise was borrowed for had not come,
@@ -673,6 +711,7 @@ impl WindowMemory {
             } else {
                 Borrowed::No
             },
+            its_own,
             opening_fullscreen_until: (opened.fullscreen == Asked::Entered).then_some(now + SETTLE),
             rests: Rests::start(
                 on,
@@ -769,6 +808,23 @@ impl WindowMemory {
         if on_a_joined_screen {
             tracker.rests.systems_put_it();
         }
+        // The opening's own maximise is its own on the screen the window
+        // last rested on alone: the window maximised on another, carried
+        // there by the player or the system, is in a maximise held.
+        let where_it_was = |on: Option<ScreenUsed>| on.map(|on| (on.kind, on.mark, on.turn));
+        let in_its_own = tracker.its_own == ItsOwn::Standing
+            && reading.maximised
+            && !reading.fullscreen
+            && on.is_some();
+        let elsewhere = tracker
+            .rests
+            .rested()
+            .is_some_and(|rested| where_it_was(Some(rested)) != where_it_was(on));
+        if in_its_own && elsewhere {
+            tracker.its_own = ItsOwn::No;
+            tracker.seen.maximised = true;
+            tracker.flag_changed = Some(now);
+        }
         let ordinary = ordinary.filter(|_| !tracker.holding_the_mark(now));
         tracker.last_ordinary = ordinary;
         let settled =
@@ -788,8 +844,12 @@ impl WindowMemory {
         tracker.settling = None;
         let seen = tracker.seen;
         // Under the mark too: the states seen never hold the borrowed
-        // maximise, so a rest there is of the fullscreen alone.
-        if !seen.any() || on.is_none() {
+        // maximise, so a rest there is of the fullscreen alone. Nor do they
+        // hold the opening's own: a rest in it is a rest in neither state,
+        // which writes both where one was held at the last rest, as where
+        // the player left a fullscreen entered from it.
+        let in_its_own = tracker.its_own == ItsOwn::Standing && reading.maximised;
+        if !(seen.any() || in_its_own) || on.is_none() {
             tracker.standing = None;
             return;
         }
@@ -894,6 +954,9 @@ impl WindowMemory {
             };
             if left {
                 tracker.awaited = States::default();
+                if tracker.its_own == ItsOwn::Coming {
+                    tracker.its_own = ItsOwn::No;
+                }
                 tracker.rests.systems_put_it();
             }
         }
@@ -942,6 +1005,16 @@ impl WindowMemory {
             } else if reading.maximised && tracker.borrowed == Borrowed::Held && long_enough {
                 tracker.borrowed = Borrowed::AskedBack;
                 self.unmaximise = true;
+            }
+        } else if clear_of_fullscreen && tracker.its_own != ItsOwn::No {
+            // The maximise that is the opening's own: never held, so the
+            // states seen do not change as it comes or goes, though the
+            // window seen out of it is a flag's change all the same.
+            if reading.maximised {
+                tracker.its_own = ItsOwn::Standing;
+            } else if tracker.its_own == ItsOwn::Standing {
+                tracker.its_own = ItsOwn::No;
+                tracker.flag_changed = Some(now);
             }
         } else if clear_of_fullscreen && reading.maximised != tracker.seen.maximised {
             tracker.seen.maximised = reading.maximised;
@@ -2258,6 +2331,90 @@ mod tests {
         assert!(!memory.take_unmaximise());
         assert_eq!(kept.saved().len(), 1);
         assert!(kept.saved()[0].maximised && !kept.saved()[0].fullscreen);
+    }
+
+    /// A maximise that is the opening's own stands on the screen it opened
+    /// on alone, and only while the opening could still be waiting for it.
+    /// Here the window opens in it on a screen whose own window is 1200x800
+    /// at (300, 200), with a second screen beside it. Carried to the second
+    /// in it, as Windows does with Win+Shift+Arrow, the window is in a
+    /// maximise held, and that screen's arrangement is written maximised,
+    /// as at any carry in a state. Asked for and not yet seen when the
+    /// window's own screen leaves, the maximise is given up, as any state
+    /// the opening waits for is then: one that arrives after that is the
+    /// player's, and written. The control is the same maximise arriving
+    /// late with no screen leaving, which is the opening's own and written
+    /// nowhere.
+    #[test]
+    fn the_openings_own_maximise_stands_on_its_own_screen_alone() {
+        let l = one_screen();
+        let m = HostScreen {
+            origin: IVec2::new(2560, 0),
+            pixels: UVec2::new(1920, 1080),
+            scale: 1.0,
+        };
+        let on =
+            |screen: HostScreen, screens: &[HostScreen], place: (i32, i32), size: (u32, u32)| {
+                HostWindow {
+                    screen: Some(screen),
+                    screens: screens.to_vec(),
+                    ..window_at(place, size)
+                }
+            };
+        let maximised = |reading: HostWindow| HostWindow {
+            maximised: true,
+            ..reading
+        };
+        let ordinary_on_l = on(l, &[l, m], (300, 200), (1200, 800));
+        let maximised_on_l = maximised(on(l, &[l, m], (0, 25), (2560, 1375)));
+        let start = |kept: &Kept, asked: Asked, reading: &HostWindow| {
+            let mut memory = memory(kept);
+            memory.arm(
+                Duration::ZERO,
+                Opened {
+                    ordinary: Some(saved_ordinary()),
+                    maximised: asked,
+                    maximise_its_own: true,
+                    ..default()
+                },
+                Some(reading),
+            );
+            let now = stand(&mut memory, reading, Duration::ZERO, secs(5.0));
+            assert!(kept.saves.lock().unwrap().is_empty());
+            (memory, now)
+        };
+        let m_mark = Some(ScreenMark::of(m.pixels, m.scale));
+
+        // Carried in it to the other screen.
+        let kept = Kept::holding(SAVED);
+        let (mut memory, now) = start(&kept, Asked::Entered, &maximised_on_l);
+        let maximised_on_m = maximised(on(m, &[l, m], (2560, 25), (1920, 1015)));
+        stand(&mut memory, &maximised_on_m, now, secs(5.0));
+        let saved = kept.saved();
+        assert_eq!(saved.len(), 1);
+        assert_eq!((saved[0].screen, saved[0].maximised), (m_mark, true));
+
+        // Awaited as its screen leaves, and the player's after that.
+        let kept = Kept::holding(SAVED);
+        let (mut memory, now) = start(&kept, Asked::Awaited, &ordinary_on_l);
+        let now = stand(
+            &mut memory,
+            &on(m, &[m], (2660, 100), (1200, 800)),
+            now,
+            secs(5.0),
+        );
+        assert!(kept.saves.lock().unwrap().is_empty(), "the system's carry");
+        let maximised_on_m = maximised(on(m, &[m], (2560, 25), (1920, 1015)));
+        stand(&mut memory, &maximised_on_m, now, secs(5.0));
+        let saved = kept.saved();
+        assert_eq!(saved.len(), 1);
+        assert_eq!((saved[0].screen, saved[0].maximised), (m_mark, true));
+
+        // The control: arriving late, its screen still there.
+        let kept = Kept::holding(SAVED);
+        let (mut memory, now) = start(&kept, Asked::Awaited, &ordinary_on_l);
+        stand(&mut memory, &maximised_on_l, now, secs(5.0));
+        assert!(kept.saves.lock().unwrap().is_empty());
     }
 
     /// The game's own way out of fullscreen on a Mac that leaves the

@@ -50,7 +50,10 @@
 //! a fullscreen is kept, a maximise the opening borrowed on a Mac to enter
 //! fullscreen from is never among them, and a maximise a first run made
 //! for itself is: on a screen where a first run maximises, a state the
-//! player changes alone keeps the window opening maximised there.
+//! player changes alone keeps the window opening maximised there. That is
+//! so unless the screen has an arrangement of its own, which the start did
+//! not open (`super::restore` says when): there the first run's maximise
+//! is the opening's own, and never among them.
 //!
 //! The game's end goes by the last reading ([`Rests::unrested_states`]): a
 //! state entered or left that has not yet come to rest is written where
@@ -298,8 +301,9 @@ impl Rests {
         self.beneath_not_theirs = false;
     }
 
-    /// The window came to rest `on` a screen in `states`, at least one of
-    /// them: see the module docs for what is written.
+    /// The window came to rest `on` a screen in `states`: at least one of
+    /// them, or none where it rests in a maximise that is the opening's own
+    /// and not held. See the module docs for what is written.
     pub(crate) fn in_state(
         &mut self,
         on: ScreenUsed,
