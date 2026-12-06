@@ -1379,4 +1379,47 @@ mod arranged_tests {
         );
         assert!(planned.as_saved);
     }
+
+    /// Under X11, where no screen listed has an arrangement of its own and
+    /// the one used last is borrowed, the window is maximised as a first run
+    /// is: by the primary screen where one is named, since the game asks
+    /// for its centre, and where none is, only where every screen is short
+    /// of room, since the window manager puts the window where it will.
+    #[test]
+    fn under_x11_a_borrowed_window_is_maximised_as_a_first_run_is() {
+        let short = screen((0, 0), (1366, 768), 1.0);
+        let also_short = screen((1366, 0), (1280, 800), 1.0);
+        let roomy = screen((1366, 0), (2560, 1440), 1.0);
+        let elsewhere = screen((0, 0), (3840, 2160), 1.0);
+        let arrangements = arranged(
+            ScreenKind::X11,
+            &[Left {
+                on: elsewhere,
+                turn: 0,
+                window: ((1800, 1000), None),
+                states: (false, false),
+            }],
+        );
+
+        // A short primary screen named beside a roomy one.
+        let planned = plan(&arrangements, HostKind::Centred, &[short, roomy], Some(0));
+        assert_eq!(
+            (planned.placing, planned.screen),
+            (Placing::CentredOnPrimary, Some(mark(&short)))
+        );
+        assert!(planned.first_run_maximised);
+
+        // No primary screen, and every screen short.
+        let planned = plan(&arrangements, HostKind::Centred, &[short, also_short], None);
+        assert_eq!(planned.placing, Placing::Left);
+        assert!(planned.first_run_maximised);
+
+        // No primary screen, the first short and the other roomy.
+        let planned = plan(&arrangements, HostKind::Centred, &[short, roomy], None);
+        assert_eq!(
+            (planned.placing, planned.screen),
+            (Placing::Left, Some(mark(&short)))
+        );
+        assert!(!planned.first_run_maximised);
+    }
 }
