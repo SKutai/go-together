@@ -164,8 +164,9 @@ mod track;
 
 use bevy::ecs::system::NonSendMarker;
 use bevy::prelude::*;
-use bevy::window::{PrimaryWindow, WindowCloseRequested};
+use bevy::window::{Monitor, PrimaryWindow, WindowCloseRequested};
 
+use self::remembered::ScreenMark;
 use self::restore::{RememberedOpening, open_the_remembered_window};
 use self::track::{Asked, Opened, remember_the_window, remember_the_window_as_it_closes};
 use super::{
@@ -226,6 +227,15 @@ pub(crate) fn add_systems(app: &mut App) -> bool {
             .after(start_remembering_after_a_first_run),
     );
     restores
+}
+
+/// Whether `monitor` is within the bounds of what is kept of a screen, as
+/// every screen a reading lists is judged (`fit::within_bounds`): the
+/// first run's opening counts no other monitor, so that it judges its
+/// maximise from the same list as [`a_first_run_maximises`].
+pub(crate) fn within_bounds(monitor: &Monitor) -> bool {
+    let pixels = UVec2::new(monitor.physical_width, monitor.physical_height);
+    ScreenMark::of(pixels, monitor.scale_factor).within_bounds()
 }
 
 /// Whether a first run maximises its window on the screens `reading`
@@ -418,6 +428,74 @@ mod tests {
         });
         run_for(&mut app, 40);
         assert!(kept.saves.lock().unwrap().is_empty());
+    }
+
+    /// A monitor outside the bounds of what is kept of a screen, here one
+    /// of 0 by 0 pixels listed as the primary monitor, is counted neither
+    /// by the first run's opening nor by the memory, which leaves such a
+    /// screen out of every reading. With a monitor of room beside it, the
+    /// window is shown at once where the platform puts it, and the memory
+    /// agrees that the first run maximised nothing. Counted, the monitor of
+    /// no size would have had no room, and the window would have been
+    /// maximised by an opening the memory did not take for a first run's.
+    /// So too where it is the only monitor listed and none is primary.
+    #[test]
+    fn a_first_run_counts_no_monitor_outside_the_bounds() {
+        let nothing = HostScreen {
+            origin: IVec2::new(5000, 5000),
+            pixels: UVec2::ZERO,
+            scale: 1.0,
+        };
+        let reading = HostWindow {
+            screens: vec![nothing, one_screen()],
+            primary: Some(0),
+            ..window_at((30, 30), (1040, 900))
+        };
+        assert!(a_first_run_maximises(&reading), "counted");
+        assert!(!a_first_run_maximises(&fit::within_bounds(reading.clone())));
+
+        let kept = Kept::default();
+        let host = host(Some(DesktopUnit::Pixels), StateReturn::BeforeShown);
+        system_shows(Some(reading));
+        let mut app = memory_app(host, &kept);
+        let listed = |pixels: UVec2| Monitor {
+            name: None,
+            physical_width: pixels.x,
+            physical_height: pixels.y,
+            physical_position: IVec2::ZERO,
+            refresh_rate_millihertz: None,
+            scale_factor: 1.0,
+            video_modes: Vec::new(),
+        };
+        app.world_mut().spawn((listed(UVec2::ZERO), PrimaryMonitor));
+        app.world_mut().spawn(listed(UVec2::new(2560, 1440)));
+        app.update();
+        let mut opened = window(&mut app);
+        assert!(opened.visible);
+        assert_eq!(opened.position, WindowPosition::Automatic);
+        assert_eq!(opened.internal.take_maximize_request(), None);
+        assert!(app.world().resource::<WindowMemory>().is_armed());
+        run_for(&mut app, 12);
+        assert!(kept.saves.lock().unwrap().is_empty());
+
+        // No primary monitor, and none listed but the one of no size: no
+        // monitor counted, so the window is shown at once and not
+        // maximised, as with none listed at all.
+        let alone = HostWindow {
+            screens: vec![nothing],
+            primary: None,
+            ..window_at((30, 30), (1040, 900))
+        };
+        assert!(a_first_run_maximises(&alone), "counted");
+        assert!(!a_first_run_maximises(&fit::within_bounds(alone.clone())));
+        let kept = Kept::default();
+        system_shows(Some(alone));
+        let mut app = memory_app(host, &kept);
+        app.world_mut().spawn(listed(UVec2::ZERO));
+        app.update();
+        let mut opened = window(&mut app);
+        assert!(opened.visible);
+        assert_eq!(opened.internal.take_maximize_request(), None);
     }
 
     /// A close request reads the window a last time and waits for the

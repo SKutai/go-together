@@ -570,9 +570,12 @@ leave. Where no maximised size comes within half a second - a desktop with no
 window manager sends none, and an X11 window manager ignores a request from a
 window not yet mapped - the window is shown at 1040x900 and asked again on the
 next frame, once it is shown, and is drawn at 1040x900 until the maximised size
-arrives, if it does. With no primary monitor known the window cannot be
-centred, but it is maximised where every monitor listed is short of room, and
-otherwise shown at 1040x900 where the platform puts it. That is Wayland, which
+arrives, if it does. A monitor listed at a size or scale outside what is kept
+of a screen (the next subject), as one of 0 by 0 pixels, is not counted. With
+no primary monitor known, as where such a monitor is listed as the primary
+one, the window cannot be centred, but it is maximised where every monitor
+counted is short of room, and otherwise shown at 1040x900 where the platform
+puts it. That is Wayland, which
 names no primary monitor but lists its outputs, and lets a window be maximised
 though not positioned, nor hidden, so there the first frames are drawn at
 1040x900 until the maximised size arrives. Under Wayland the game has been run

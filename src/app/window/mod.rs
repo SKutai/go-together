@@ -508,9 +508,24 @@ pub(crate) enum WindowOpening {
     Shown,
 }
 
-/// Places the hidden window on the first frame, from the monitors' logical
-/// sizes ([`opening_on`]), and shows it once it is placed; see the module
-/// docs.
+/// Whether the first run counts `monitor`: in a desktop build only a
+/// monitor whose size and scale are within what the window's memory keeps
+/// of a screen, so that the opening and the memory judge the first run's
+/// maximise from one list (`memory::within_bounds`); in a browser build,
+/// every one.
+fn counted(monitor: &Monitor) -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    return memory::within_bounds(monitor);
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = monitor;
+        true
+    }
+}
+
+/// Places the hidden window on the first frame, from the logical sizes of
+/// the monitors it counts ([`counted`], [`opening_on`]), and shows it once
+/// it is placed; see the module docs.
 pub(crate) fn place_the_opening_window(
     mut opening: ResMut<WindowOpening>,
     mut windows: Query<&mut Window, With<PrimaryWindow>>,
@@ -529,8 +544,13 @@ pub(crate) fn place_the_opening_window(
     };
     match *opening {
         WindowOpening::Unplaced => {
-            let listed: Vec<Vec2> = monitors.iter().map(logical).collect();
-            match opening_on(primary.single().ok().map(logical), &listed) {
+            let listed: Vec<Vec2> = monitors
+                .iter()
+                .filter(|monitor| counted(monitor))
+                .map(logical)
+                .collect();
+            let primary = primary.single().ok().filter(|monitor| counted(monitor));
+            match opening_on(primary.map(logical), &listed) {
                 Some(Opening::Centred) => {
                     window.position = WindowPosition::Centered(MonitorSelection::Primary);
                     window.visible = true;
