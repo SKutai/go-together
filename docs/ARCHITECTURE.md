@@ -853,12 +853,14 @@ time from `icons/go-together.svg` and compiled in as raw pixels so that nothing
 decodes one, the choice of an image for a size, and the call into winit, which
 is one of the two places the game names winit's own types: the other is
 `platform::window_memory`, which reads the window through winit's window,
-monitor and fullscreen types. Those two are the uses its code makes of the
-`winit` dependency in `Cargo.toml`. That line also switches on winit's
-`wayland-dlopen` feature for the Linux build, which Bevy leaves off (the
-comment beside it says why), and it adds no crate to the graph: it is the winit
-Bevy already builds, at Bevy's version, and if the two ever differ the icon's
-type and the window's stop matching and the build fails.
+monitor and fullscreen types and, on Linux, takes the window's display through
+winit's display handle for its one call into libXrandr
+([Unsafe code](SECURITY.md#unsafe-code)). Those two are the uses its code makes
+of the `winit` dependency in `Cargo.toml`. That line also switches on winit's
+`wayland-dlopen` feature for the Linux build, which Bevy leaves off (the comment
+beside it says why), and it adds no crate to the graph: it is the winit Bevy
+already builds, at Bevy's version, and if the two ever differ the icon's type
+and the window's stop matching and the build fails.
 [`docs/DISTRIBUTION.md`](DISTRIBUTION.md#icons) says which icons each platform
 shows and from where.
 

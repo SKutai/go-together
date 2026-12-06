@@ -243,7 +243,8 @@ fn read(entity: Entity) -> Option<HostWindow> {
 /// `window` belongs to an X11 session, so that winit reads the screens
 /// again when they change: see the module docs. Where libXrandr cannot be
 /// loaded it says so once in the log, and the screens stay those read as
-/// the game started. On the main thread only, as [`read`] is.
+/// the game started until something else makes winit read them again. On
+/// the main thread only, as [`read`] is.
 ///
 /// The one call, `XRRQueryExtension`, is sound for these reasons, which
 /// `docs/SECURITY.md` gives at more length. Its display is the one winit
@@ -279,9 +280,8 @@ fn hear_screen_changes(window: &Window) {
     TOLD.call_once(|| {
         let Ok(xrandr) = Xrandr::open() else {
             bevy::log::warn!(
-                "libXrandr could not be loaded, so the game reads the screens only as it \
-                 starts: a screen that joins, leaves or changes while it runs is seen at the \
-                 next start"
+                "libXrandr could not be loaded, so a screen that joins, leaves or changes \
+                 while the game runs may not be seen until the next start"
             );
             return;
         };
