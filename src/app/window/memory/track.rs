@@ -3655,6 +3655,128 @@ mod tests {
         assert!(kept.saves.lock().unwrap().is_empty(), "the list's doing");
     }
 
+    /// Of two screens alike, one leaving the list is taken as the window's
+    /// own, whichever of the two the window stood on: the list holds fewer
+    /// of its size and scale than before. The window the player then leaves
+    /// the maximise for is the system's and not written, and the flag is.
+    /// The control is a screen of another size leaving: the window then left
+    /// for is the player's.
+    #[test]
+    fn one_of_two_alike_screens_leaving_is_the_windows_own() {
+        let right = HostScreen {
+            origin: IVec2::new(2560, 0),
+            ..one_screen()
+        };
+        let television = HostScreen {
+            origin: IVec2::new(5120, 0),
+            ..television()
+        };
+        let on_the_right = |reading: HostWindow, screens: &[HostScreen]| HostWindow {
+            screen: Some(right),
+            screens: screens.to_vec(),
+            ..reading
+        };
+        for alike_leaves in [true, false] {
+            let before = [one_screen(), right, television];
+            let after: &[HostScreen] = if alike_leaves {
+                &[right, television]
+            } else {
+                &[one_screen(), right]
+            };
+            let kept = Kept::holding(SAVED);
+            let mut memory = memory(&kept);
+            let resting = HostWindow {
+                screens: before.to_vec(),
+                ..window_at((300, 200), (1200, 800))
+            };
+            memory.arm(
+                Duration::ZERO,
+                Opened {
+                    ordinary: Some(saved_ordinary()),
+                    ..default()
+                },
+                Some(&resting),
+            );
+            let now = stand(&mut memory, &resting, Duration::ZERO, secs(3.0));
+            let mut maximised = on_the_right(window_at((2552, -8), (2560, 1377)), &before);
+            maximised.maximised = true;
+            let now = stand(&mut memory, &maximised, now, secs(3.0));
+            assert_eq!(kept.saved().len(), 1, "the player's maximise");
+            let now = stand(
+                &mut memory,
+                &HostWindow {
+                    screens: after.to_vec(),
+                    ..maximised.clone()
+                },
+                now,
+                secs(3.0),
+            );
+            assert_eq!(kept.saved().len(), 1, "the system's rest");
+            let dropped = on_the_right(window_at((2860, 300), (1100, 700)), after);
+            stand(&mut memory, &dropped, now, secs(3.0));
+            let saved = kept.saved();
+            assert_eq!(saved.len(), 2, "alike left: {alike_leaves}");
+            assert!(!saved[1].maximised);
+            let size = if alike_leaves {
+                (1200, 800)
+            } else {
+                (1100, 700)
+            };
+            assert_eq!(
+                saved[1].size,
+                UVec2::new(size.0, size.1),
+                "alike left: {alike_leaves}"
+            );
+        }
+    }
+
+    /// A window first read on a screen that joined is the system's doing
+    /// only within [`SETTLE`] of the joining. Dragged on the first screen as
+    /// the television joins and brought to it maximised more than a second
+    /// later, with no rest between, the window beneath that maximise is the
+    /// player's: leaving it writes their window, with its place. Within the
+    /// second, the system's: the flag is written, over no place.
+    #[test]
+    fn a_window_brought_to_a_joined_screen_after_a_second_is_the_players() {
+        for late in [true, false] {
+            let kept = Kept::holding(SAVED);
+            let mut memory = memory(&kept);
+            let resting = window_at((300, 200), (1200, 800));
+            memory.arm(
+                Duration::ZERO,
+                Opened {
+                    ordinary: Some(saved_ordinary()),
+                    ..default()
+                },
+                Some(&resting),
+            );
+            let mut now = stand(&mut memory, &resting, Duration::ZERO, secs(3.0));
+            // The television joins mid-drag: a new place at every reading.
+            let dragged = if late { 7 } else { 2 };
+            for step in 1..=dragged {
+                let reading = with_both(window_at((300 + 10 * step, 200), (1200, 800)));
+                now = stand(&mut memory, &reading, now, Duration::ZERO);
+            }
+            let mut there = on_the_television(window_at((2552, -8), (3840, 2097)));
+            there.maximised = true;
+            now = stand(&mut memory, &there, now, secs(3.0));
+            assert!(kept.saves.lock().unwrap().is_empty(), "the system's rest");
+            let left_there = on_the_television(window_at((3000, 400), (1100, 700)));
+            stand(&mut memory, &left_there, now, secs(3.0));
+            let saved = kept.saved();
+            assert_eq!(saved.len(), 1, "late: {late}");
+            assert_eq!(
+                (
+                    saved[0].screen,
+                    saved[0].maximised,
+                    saved[0].place.is_some()
+                ),
+                (the_televisions(), false, late),
+                "late: {late}"
+            );
+        }
+    }
+
     /// Under Wayland a start asks for the size of the arrangement used last,
     /// of any kind: here an X11 session's, in a data folder X11 and Wayland
     /// share. A state the player then changes alone is written over that
