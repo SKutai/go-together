@@ -105,14 +105,17 @@ adapter boundary.
 The crate has one `unsafe` block, which only the Linux build compiles:
 `hear_screen_changes` in `src/platform/window_memory.rs`, which lets a
 running game see the screens change under X11. winit 0.30.13 reads the
-list of screens again only on an event of the X server's RandR extension,
-which the server sends as a screen joins, leaves, changes mode or is made
-primary. winit asks the server for those events, but it reads events
+list of screens again on an event of the X server's RandR extension, which
+the server sends as a screen joins, leaves, changes mode or is made
+primary, and otherwise only where something else drops the list, as a
+change of an XSETTINGS manager's settings does (read in winit's source and
+not tried). winit asks the server for those events, but it reads events
 through Xlib, which turns an extension's events into events only once a
 library has registered how, and drops the rest; none of the libraries
 winit opens registers RandR's. Without the block, a running game under X11
-never sees the screens change, and what the window does after a change is
-written to the arrangement of the screen that was primary at the start.
+sees the screens change only where something else makes winit read the
+list again, and until then what the window does after a change is written
+to the arrangement of the screen that was primary at the start.
 
 - **What it calls.** One function of libXrandr, `XRRQueryExtension`, once
   in a run, given the Xlib display winit opened for its event loop and two

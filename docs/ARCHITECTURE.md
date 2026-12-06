@@ -786,9 +786,10 @@ Eight limits are known, each given with how it is known:
 - Under X11 winit reports only the fullscreen the game asked for, so F11 is
   remembered and a fullscreen entered by a window manager's own key is not
   (seen under openbox).
-- Under X11 winit 0.30.13 reads the list of screens again only on the X
-  server's RandR events, which Xlib drops unless a library tells it how to
-  convert them. The game tells it, with the crate's one `unsafe` call
+- Under X11 winit 0.30.13 reads the list of screens again on the X server's
+  RandR events, which Xlib drops unless a library tells it how to convert
+  them, and otherwise only where something else drops its list. The game
+  tells it, with the crate's one `unsafe` call
   ([Unsafe code](SECURITY.md#unsafe-code)), and then a change in the list -
   a screen unplugged or plugged in, a changed resolution, another screen
   made primary - was seen while the game ran (under Xvfb and under sway's

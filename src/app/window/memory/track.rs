@@ -185,17 +185,18 @@
 //!
 //! **Under X11 the running game sees a change in the list through RandR.**
 //! The screens are read through winit, and winit 0.30.13 reads them again
-//! under X11 only on an event of the X server's RandR extension, which
-//! Xlib drops unless a library has told it how to convert one; the game
-//! tells it (`crate::platform::window_memory`), and a screen unplugged or
-//! plugged in, a changed resolution and another screen made primary were
-//! then seen while the game ran (under Xvfb and under sway's Xwayland,
-//! 2026-12-06). Where libXrandr cannot be loaded, the game reads the
-//! screens as it starts, until something else makes winit read them again,
-//! as a change of an XSETTINGS manager's settings does (read in winit's
-//! source and not tried); until then what the window does after such a
-//! change is the player's, written to the arrangement of the screen that
-//! was primary at the start and measured against the screens listed then.
+//! under X11 on an event of the X server's RandR extension, which Xlib drops
+//! unless a library has told it how to convert one, and otherwise only where
+//! something else drops its list; the game tells it
+//! (`crate::platform::window_memory`), and a screen unplugged or plugged in, a
+//! changed resolution and another screen made primary were then seen while the
+//! game ran (under Xvfb and under sway's Xwayland, 2026-12-06). Where
+//! libXrandr cannot be loaded, the game reads the screens as it starts, until
+//! something else makes winit read them again, as a change of an XSETTINGS
+//! manager's settings does (read in winit's source and not tried); until then
+//! what the window does after such a change is the player's, written to the
+//! arrangement of the screen that was primary at the start and measured
+//! against the screens listed then.
 //!
 //! How long the system is given is therefore one rest. A move it makes
 //! within [`SETTLE`] of the change is its own, and one made later than that

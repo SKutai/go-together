@@ -43,21 +43,23 @@
 //! # Screens that change under X11
 //!
 //! winit 0.30.13 keeps the list of X11 screens it read first, and reads it
-//! again only on an event of the X server's RandR extension, the one that
-//! tells of screens joining, leaving, changing mode or made primary. It
-//! asks the server for those events, but it reads events through Xlib, and
-//! Xlib turns an extension's events into events only once a library has
-//! told it how; winit's own X11 libraries never tell it for RandR. So Xlib
-//! drops each of them, and a running game would never see the screens
-//! change. On Linux, `hear_screen_changes` tells it, once, the first time a
-//! window of an X11 session is read: it calls `XRRQueryExtension` from
-//! libXrandr on the Xlib display winit opened. Under Wayland it does
-//! nothing, and other hosts do not have it. Where libXrandr cannot be
-//! loaded, the game says so once in the log and reads the screens as it
-//! starts, as it would without the call. It is the crate's one `unsafe`
+//! again on an event of the X server's RandR extension, the one that tells of
+//! screens joining, leaving, changing mode or made primary, and otherwise only
+//! where something else drops the list, as a change of an XSETTINGS manager's
+//! settings does (read in winit's source and not tried). It asks the server
+//! for those events, but it reads events through Xlib, and Xlib turns an
+//! extension's events into events only once a library has told it how; winit's
+//! own X11 libraries never tell it for RandR. So Xlib drops each of them, and
+//! a running game would see the screens change only where something else made
+//! winit read the list again. On Linux, `hear_screen_changes` tells it, once,
+//! the first time a window of an X11 session is read: it calls
+//! `XRRQueryExtension` from libXrandr on the Xlib display winit opened. Under
+//! Wayland it does nothing, and other hosts do not have it. Where libXrandr
+//! cannot be loaded, the game says so once in the log and reads the screens as
+//! it starts, as it would without the call. It is the crate's one `unsafe`
 //! block, and `docs/SECURITY.md`'s "Unsafe code" gives why it is sound. If
-//! winit comes to convert RandR's events itself, the call has nothing left
-//! to do and can go.
+//! winit comes to convert RandR's events itself, the call has nothing left to
+//! do and can go.
 //!
 //! # The document
 //!
