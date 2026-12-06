@@ -353,10 +353,11 @@ pub(crate) fn screen_to_keep(
 }
 
 /// How many pixels along each side the ordinary window of `plan` comes to
-/// at the largest scale it may be drawn at as it opens: the scale of the
-/// screen the plan chose, or, where it chose none, the largest of the
-/// window's own `scale` now and those of `screens`, on any of which the
-/// desktop may put it.
+/// at the largest scale it may be drawn at as it opens: the window's own
+/// `scale` now, the scale it is made at and drawn at until it stands on
+/// its screen, or where larger the scale of the screen the plan chose, or,
+/// where it chose none, of any of `screens`, on which the desktop may put
+/// it.
 pub(crate) fn pixels_of(plan: &OpeningPlan, scale: f64, screens: &[HostScreen]) -> UVec2 {
     let scale = plan.screen.map_or_else(
         || {
@@ -365,7 +366,7 @@ pub(crate) fn pixels_of(plan: &OpeningPlan, scale: f64, screens: &[HostScreen]) 
                 .map(|screen| screen.scale)
                 .fold(scale, f64::max)
         },
-        ScreenMark::scale,
+        |screen| screen.scale().max(scale),
     );
     (plan.size.as_dvec2() * scale).round().as_uvec2()
 }
@@ -890,10 +891,30 @@ mod tests {
         assert_eq!(pixels_of(&unplaced, 1.0, &dense[1..]), UVec2::splat(8192));
         assert_eq!(pixels_of(&unplaced, 2.0, &dense[1..]), UVec2::splat(16_384));
         assert_eq!(pixels_of(&unplaced, 1.5, &[]), UVec2::splat(12_288));
-        // A plan that cut the window for its screen is counted as cut.
+        // A plan that cut the window for its screen is counted as cut, at
+        // the scale the window is made at where that is larger: it is drawn
+        // at that scale until it stands on its screen.
         let cut = plan(&large, HostKind::Centred, &dense, Some(1));
         assert!(!cut.as_saved);
-        assert_eq!(pixels_of(&cut, 3.0, &dense), UVec2::new(1920, 920));
+        assert_eq!(pixels_of(&cut, 1.0, &dense), UVec2::new(1920, 920));
+        assert_eq!(pixels_of(&cut, 3.0, &dense), UVec2::new(5760, 2760));
+        // A monitor's own window that fits it, made on a laptop's screen at
+        // a scale of 3 before it is moved there.
+        let monitor = screen((0, 0), (7680, 4320), 1.0);
+        let laptop = screen((7680, 0), (5760, 3240), 3.0);
+        let own = one(
+            ScreenKind::Placed,
+            &monitor,
+            (7680, 4000),
+            Some((0, 100)),
+            (false, false),
+        );
+        let on_the_monitor = plan(&own, WINDOWS, &[laptop, monitor], Some(0));
+        assert!(on_the_monitor.as_saved);
+        assert_eq!(
+            pixels_of(&on_the_monitor, 3.0, &[laptop, monitor]),
+            UVec2::new(23_040, 12_000)
+        );
     }
 }
 

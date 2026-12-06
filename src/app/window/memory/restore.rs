@@ -170,10 +170,15 @@
 //! and comes to half as many pixels again as such a device draws. So where
 //! the plan's window is past the device's limit ([`fit::pixels_of`]), the
 //! document is given up as one the game cannot use: a line in the log, and
-//! from there the start is a first run's. A hand-made document of 8192 by
-//! 8192 under Xvfb at a scale of 3 ended the game at every start before
-//! this was here (2026-12-05); no window a desktop saved gets there, since
-//! the plan cuts a window larger than the screen it opens on.
+//! from there the start is a first run's. The scale counted is the larger
+//! of the screen's the plan opens on and the window's own as it is made,
+//! since the window is drawn at the second until it stands on that screen.
+//! A hand-made document of 8192 by 8192 under Xvfb at a scale of 3 ended
+//! the game at every start before this was here (2026-12-05). A window a
+//! desktop saved gets there only where it is made on a dense screen and
+//! opens on another: the plan cuts a window larger than the screen it
+//! opens on, so a monitor's own window of 7680 pixels across, made on a
+//! laptop's screen at 300%, is given up, and the start is a first run's.
 
 use std::collections::VecDeque;
 use std::time::Duration;
