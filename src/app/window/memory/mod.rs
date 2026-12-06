@@ -64,7 +64,8 @@
 //! - **A window the desktop sized as it opened.** A tiling desktop's tile,
 //!   and the window a compositor gives on the way out of a state the game
 //!   opened in, are the desktop's and are not written; nor is where the
-//!   system puts the window when the list of screens changes (`track`). A
+//!   system puts the window when the list of screens changes (`track`),
+//!   but under X11, where the running game sees no such change (below). A
 //!   size the desktop changes later for reasons of its own is written like
 //!   the player's: the game cannot tell the two apart.
 //!
@@ -112,19 +113,25 @@
 //! - Under X11 an arrangement belongs to the primary screen, so where
 //!   docking does not change which screen is primary, docked and undocked
 //!   share one, and a state left on a second monitor comes back on the
-//!   primary one. Where docking makes the monitor primary while the game
-//!   runs, what the player then does to the window on the laptop's screen
-//!   is written to the monitor's arrangement, in place of the one it had.
-//!   Asking for the centre of another screen could be tried and has not
-//!   been.
-//! - On Linux the game cannot tell whether a screen leaving the list was
-//!   the window's own, so it takes any that leaves to be, and under X11 a
-//!   change of the primary screen too; a screen joining counts only where
-//!   X11 makes it primary. After that, the ordinary window the player first
-//!   comes to on leaving the maximise or fullscreen the window rested in
-//!   is taken as the system's and not written, even where the system left
-//!   the window alone, and a state the opening still waited for is given
-//!   up.
+//!   primary one. Asking for the centre of another screen could be tried
+//!   and has not been.
+//! - Under X11 the game reads the screens as it starts. winit 0.30.13 keeps
+//!   the list it read first for as long as the game runs, so a screen
+//!   unplugged or plugged in, a changed resolution and another screen made
+//!   primary are seen at the next start and not before (seen under Xvfb and
+//!   under sway's Xwayland, 2026-12-06; `track`). What the window does after
+//!   such a change is taken as the player's and written to the arrangement
+//!   of the screen that was primary at the start: where docking makes the
+//!   monitor primary while the game runs, what the player then does to the
+//!   window is written to the laptop's screen's arrangement, and where the
+//!   window's screen goes, what the system then does to the window is
+//!   taken as the player's too.
+//! - Under Wayland the game cannot tell whether a screen leaving the list
+//!   was the window's own, so it takes any that leaves to be. After that,
+//!   the ordinary window the player first comes to on leaving the maximise
+//!   or fullscreen the window rested in is taken as the system's and not
+//!   written, even where the system left the window alone, and a state the
+//!   opening still waited for is given up.
 //! - Sixteen screens: a screen goes when sixteen others have been used
 //!   after it.
 //! - Not seen on a machine: a cable pulled from a Windows 11 machine

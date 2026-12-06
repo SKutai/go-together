@@ -979,16 +979,15 @@ left there. Unplug that screen and start again: the window opens on the other
 as it was left there, or, where it was never used there, centred on the main
 screen at the size used last; plug the screen back in and the next start is on
 it again, as it was, as long as the window was not carried meanwhile. On a Mac
-three more rounds of it are worth
-making, since none was seen when the remembered window was tried on
-2026-12-05. One with the Dock showing: a maximised window then stops short of
-the Dock, and a fullscreen start may show a step of the Dock's thickness. One
-with the menu bar showing on the desktop, on a screen with no camera
-housing: a maximised window then begins below the menu bar, with a step of
-the same kind. And one on a macOS older than 26: there, after a fullscreen
-remembered over an ordinary window, the window may stand at the maximised
-frame for two seconds on the first way out, before the game takes it to your
-window itself
+three more rounds of it are worth making, since none was seen when the
+remembered window was tried on 2026-12-05. One with the Dock showing: a
+maximised window then stops short of the Dock, and a fullscreen start may show
+a step of the Dock's thickness. One with the menu bar showing on the desktop,
+on a screen with no camera housing: a maximised window then begins below the
+menu bar, with a step of the same kind. And one on a macOS older than 26:
+there, after a fullscreen remembered over an ordinary window, the window may
+stand at the maximised frame for two seconds on the first way out, before the
+game takes it to your window itself
 ([The window's size, and what answers to it](ARCHITECTURE.md#the-windows-size-and-what-answers-to-it)
 has the table of what each system gives back).
 

@@ -72,9 +72,10 @@
 //! from the one used last, leaves it exactly as it was, so that each
 //! screen's own arrangement is still there when the window can stand there
 //! again; so does a state that could not be entered, and so does a first
-//! run nobody touched, which writes no document at all. (Under X11 and Wayland the window is on screen while a
-//! remembered state is still awaited, so a fullscreen key pressed in that
-//! time is part of the starting point too, and is not written.)
+//! run nobody touched, which writes no document at all. (Under X11 and
+//! Wayland the window is on screen while a remembered state is still
+//! awaited, so a fullscreen key pressed in that time is part of the
+//! starting point too, and is not written.)
 //!
 //! A state the opening asked for and that had not arrived when the tracker
 //! was armed is the opening's own when it does arrive, and is not written.
@@ -171,6 +172,17 @@
 //! up. And since the next rest is the system's, a state the player left
 //! that had not come to rest when the list changed stays kept for its
 //! screen.
+//!
+//! **Under X11 the running game sees no change in the list.** The screens
+//! are read through winit, and winit 0.30.13 keeps the list it read first
+//! under X11 for as long as the game runs: a screen unplugged or plugged
+//! in, a changed resolution and another screen made primary are all seen
+//! at the next start, and not before (seen under Xvfb and under sway's
+//! Xwayland, 2026-12-06). So under X11 the game reads the screens as it
+//! starts, and what the window does after such a change is the player's,
+//! written to the arrangement of the screen that was primary at the start
+//! and measured against the screens listed then. The rules for X11 above
+//! are written, and tested, for a list that changes.
 //!
 //! How long the system is given is therefore one rest. A move it makes
 //! within [`SETTLE`] of the change is its own, and one made later than that
@@ -859,6 +871,8 @@ impl WindowMemory {
                 // Under X11, where the document knows the window only by
                 // the primary screen, a change of the primary screen is the
                 // window's own screen leaving, and so is any screen leaving.
+                // winit 0.30.13 shows the running game neither under X11
+                // (the module docs), so this is for a winit that does.
                 // Under Wayland, where the game is told nothing of the
                 // window's screen and winit names no primary one, any
                 // screen leaving is, and nothing else: a screen joining at
@@ -3287,7 +3301,9 @@ mod tests {
     /// carried the window in its state from a screen that went, or put it
     /// on a screen that came, the ordinary window beneath that state is the
     /// system's: the window the player then leaves the state for is not
-    /// written, and the flag is, over the window the screen keeps.
+    /// written, and the flag is, over the window the screen keeps. The X11
+    /// legs test the logic alone: under X11 winit 0.30.13 shows the running
+    /// game no change in the list (the module docs).
     #[test]
     fn any_change_in_the_list_of_screens_makes_the_next_rest_the_systems() {
         let resting = window_at((300, 200), (1200, 800));
