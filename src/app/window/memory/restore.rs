@@ -743,6 +743,95 @@ mod tests {
         assert!(kept.saves.lock().unwrap().is_empty());
     }
 
+    /// The window is made at the size of the arrangement used last, here a
+    /// television's, and where the screen connected has its own, it is
+    /// resized to that before it is shown: on Windows while still hidden,
+    /// under X11 in the frame it is shown in. The start is a use of that
+    /// screen, written once, and the television's arrangement is left as it
+    /// was. The control: with that screen's own used last, nothing is
+    /// written.
+    #[test]
+    fn a_window_made_at_another_screens_size_opens_at_its_own() {
+        let placed_document = |own_used: u32| {
+            format!(
+                r#"{{"version":1,"screens":[{{"kind":"placed","width":2560,"height":1440,"scale":1000,"turn":0,"used":{own_used},"size":[1200,800],"place":[300,200],"maximised":false,"fullscreen":false}},{{"kind":"placed","width":3840,"height":2160,"scale":1500,"turn":0,"used":{},"size":[1600,1000],"place":[440,300],"maximised":false,"fullscreen":false}}]}}"#,
+                3 - own_used
+            )
+        };
+        let x11_document = |own_used: u32| {
+            format!(
+                r#"{{"version":1,"screens":[{{"kind":"x11","width":2560,"height":1440,"scale":1000,"used":{own_used},"size":[1200,800],"maximised":false,"fullscreen":false,"on_its_screen":true}},{{"kind":"x11","width":3840,"height":2160,"scale":1500,"used":{},"size":[1600,1000],"maximised":false,"fullscreen":false,"on_its_screen":true}}]}}"#,
+                3 - own_used
+            )
+        };
+        let televisions = |document: &Arrangements, kind| {
+            document
+                .find(kind, Some(ScreenMark::of(UVec2::new(3840, 2160), 1.5)))
+                .and_then(|index| document.screen(index).arrangement)
+        };
+        for (kind, place) in [(ScreenKind::Placed, WINDOWS), (ScreenKind::X11, None)] {
+            for own_used_last in [false, true] {
+                let document = if kind == ScreenKind::Placed {
+                    placed_document(if own_used_last { 2 } else { 1 })
+                } else {
+                    x11_document(if own_used_last { 2 } else { 1 })
+                };
+                let kept = Kept::holding(&document);
+                let made = if own_used_last {
+                    (1200, 800)
+                } else {
+                    (1600, 1000)
+                };
+                system_shows(Some(window_at((100, 100), made)));
+                let mut app = memory_app(host(place, StateReturn::BeforeShown), &kept);
+                let case = format!("{kind:?}, its own used last: {own_used_last}");
+                assert_eq!(
+                    window(&mut app).size(),
+                    Vec2::new(made.0 as f32, made.1 as f32),
+                    "{case}"
+                );
+                app.update();
+                let first = window(&mut app);
+                assert_eq!(first.size(), Vec2::new(1200.0, 800.0), "{case}");
+                if kind == ScreenKind::Placed {
+                    assert!(!first.visible, "{case}");
+                    assert_eq!(
+                        first.position,
+                        WindowPosition::At(IVec2::new(300, 200)),
+                        "{case}"
+                    );
+                    system_follows(&mut app);
+                    app.update();
+                } else {
+                    assert!(first.visible, "{case}");
+                    system_follows(&mut app);
+                }
+                assert!(window(&mut app).visible && armed(&app), "{case}");
+                for _ in 0..240 {
+                    wait(&mut app, Duration::from_millis(250));
+                    app.update();
+                }
+                let saves = kept.documents();
+                let before = Arrangements::from_json(&document).unwrap();
+                if own_used_last {
+                    assert!(saves.is_empty(), "{case}");
+                } else {
+                    assert_eq!(saves.len(), 1, "{case}");
+                    assert_eq!(
+                        kept.saved()[0].size,
+                        UVec2::new(1200, 800),
+                        "{case}: the start's screen used last"
+                    );
+                    assert_eq!(
+                        televisions(&saves[0], kind),
+                        televisions(&before, kind),
+                        "{case}"
+                    );
+                }
+            }
+        }
+    }
+
     /// A window the system never reports where it was asked to stand is
     /// shown all the same once [`PLACING_PATIENCE`] has passed, and not a
     /// frame before.
