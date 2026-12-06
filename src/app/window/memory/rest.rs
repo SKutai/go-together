@@ -15,7 +15,8 @@
 //!   state. That screen's two states are written over its own ordinary
 //!   window, or where it has none over the filling ([`Rests::filling`]).
 //! - **A state is entered or left on the same screen**: that screen's two
-//!   states as they are now, over its own ordinary window. Under Wayland,
+//!   states as they are now, over its own ordinary window, or where it has
+//!   none over the filling. Under Wayland,
 //!   until the player's own window is written in the run, they go over
 //!   the size the opening asked for instead: that of the arrangement used
 //!   last, which may be an X11 session's. Where the ordinary window the
