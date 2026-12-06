@@ -2485,6 +2485,62 @@ mod tests {
         assert!(kept.saves.lock().unwrap().is_empty());
     }
 
+    /// Leaving the opening's own maximise is a change of a flag, as leaving
+    /// any state is: a window dragged out of it is not written by a quit
+    /// within [`CLOSING_GUARD`] of the change, since the window may not yet
+    /// be where it is going. Here the window opens in it on a screen whose
+    /// own window is 1200x800 at (300, 200), is dragged out to 1100x700 at
+    /// (700, 400), and the game quits half a second later: nothing is
+    /// written. The control quits three seconds after the drag, and the
+    /// window dragged out is written as that screen's own.
+    #[test]
+    fn a_quit_just_after_leaving_the_openings_own_maximise_writes_nothing() {
+        let l = one_screen();
+        let maximised_on_l = HostWindow {
+            maximised: true,
+            screen: Some(l),
+            screens: vec![l],
+            ..window_at((0, 25), (2560, 1375))
+        };
+        let dragged_out = HostWindow {
+            screen: Some(l),
+            screens: vec![l],
+            ..window_at((700, 400), (1100, 700))
+        };
+        for (after, written) in [(secs(0.5), false), (secs(3.0), true)] {
+            let kept = Kept::holding(SAVED);
+            let mut memory = memory(&kept);
+            memory.arm(
+                Duration::ZERO,
+                Opened {
+                    ordinary: Some(saved_ordinary()),
+                    maximised: Asked::Entered,
+                    maximise_its_own: true,
+                    ..default()
+                },
+                Some(&maximised_on_l),
+            );
+            let now = stand(&mut memory, &maximised_on_l, Duration::ZERO, secs(5.0));
+            assert!(kept.saves.lock().unwrap().is_empty(), "the start");
+            let now = stand(&mut memory, &dragged_out, now, after);
+            memory.close(Some(now), Some(&dragged_out));
+            let last = kept.documents().pop();
+            assert_eq!(last.is_some(), written, "a quit {after:?} after");
+            if let Some(last) = last {
+                let own = arranged(&last, mark()).expect("the screen's own");
+                assert_eq!(
+                    (own.size, own.place, own.maximised, own.fullscreen),
+                    (
+                        UVec2::new(1100, 700),
+                        Some(IVec2::new(700, 400)),
+                        false,
+                        false
+                    )
+                );
+            }
+        }
+    }
+
     /// The game's own way out of fullscreen on a Mac that leaves the
     /// opening's maximise standing: winit stops saying fullscreen as the
     /// way out begins, the window answers neither fullscreen nor maximised
