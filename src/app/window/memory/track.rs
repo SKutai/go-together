@@ -929,8 +929,9 @@ impl WindowMemory {
         let now = now.unwrap_or(tracker.last_sample);
         match reading {
             // A minimised window counts as on the screen it last rested
-            // on.
+            // on. The list is read all the same, as at every sample.
             Some(reading) if reading.minimised == Some(true) => {
+                self.take_the_screens(now, reading);
                 if let Some(tracker) = self.tracker.as_mut() {
                     tracker.last_ordinary = None;
                     tracker.last_on = tracker.rests.rested();
@@ -4089,6 +4090,61 @@ mod tests {
                 kept4(((1800, 1000), Some((60, 40))), (false, false))
             )
         );
+    }
+
+    /// Fullscreen left on the television, minimised at once and closed from
+    /// the taskbar, with the close's reading the first to show the
+    /// television gone: the leaving had not come to rest, and the screen
+    /// that left keeps its state. The control is the same close with the
+    /// television still listed, which writes the leaving.
+    #[test]
+    fn a_minimised_close_reads_the_list_of_screens() {
+        for gone in [true, false] {
+            let kept = Kept::holding(SAVED);
+            let mut memory = memory(&kept);
+            let resting = on_the_television(window_at((3000, 300), (2400, 1500)));
+            memory.arm(
+                Duration::ZERO,
+                Opened {
+                    ordinary: Some(Ordinary {
+                        window: rest::Window {
+                            size: UVec2::new(1600, 1000),
+                            place: Some(IVec2::new(440, 300)),
+                        },
+                        on: placed(the_televisions()),
+                    }),
+                    ..default()
+                },
+                Some(&resting),
+            );
+            let now = stand(&mut memory, &resting, Duration::ZERO, secs(3.0));
+            let mut fullscreen = on_the_television(window_at((2560, 0), (3840, 2160)));
+            fullscreen.fullscreen = true;
+            let now = stand(&mut memory, &fullscreen, now, secs(3.0));
+            assert_eq!(kept.saved().len(), 1, "the player's fullscreen");
+            let now = stand(&mut memory, &resting, now, Duration::ZERO);
+            let minimised = HostWindow {
+                minimised: Some(true),
+                ..resting.clone()
+            };
+            let now = stand(&mut memory, &minimised, now, Duration::ZERO);
+            let last = if gone {
+                HostWindow {
+                    screens: vec![one_screen()],
+                    ..minimised
+                }
+            } else {
+                minimised
+            };
+            memory.close(Some(now), Some(&last));
+            let saved = kept.saved();
+            if gone {
+                assert_eq!(saved.len(), 1, "the television keeps its fullscreen");
+            } else {
+                assert_eq!(saved.len(), 2, "the leaving");
+                assert!(!saved[1].fullscreen);
+            }
+        }
     }
 
     /// Under Wayland a start asks for the size of the arrangement used last,
