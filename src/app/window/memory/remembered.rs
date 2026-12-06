@@ -1014,6 +1014,10 @@ mod arrangements_tests {
             ("docked straight after a trip", "uM/M uL/L sM=M sL=L sLM=L"),
             ("a hotel television", "uH/H uW/W uH/H sW=W sT<W"),
             ("a start changes no choice", "uM/LM mL/LM sM=M sM=M sLM=L"),
+            (
+                "a carry turns a carried choice round",
+                "mL/LM uM/M sM=M mM/LM sLM=M",
+            ),
         ] {
             story(title, steps);
         }
@@ -1031,8 +1035,9 @@ mod arrangements_tests {
     /// Seventeen desks, each used alone: the one used longest ago goes. And
     /// a desk the game opens on, at every start and never touched, is not
     /// the one that goes, since a start counts as a use. A screen only known
-    /// goes first, and of two, the one known longest. Each document left
-    /// reads back as it was written.
+    /// goes first, and of two, the one known longest; one connected is
+    /// spared while one away can go. Each document left reads back as it
+    /// was written.
     #[test]
     fn the_screen_used_longest_ago_makes_room() {
         let desk = |count: u32| mark(2000 + count, 1000);
@@ -1122,6 +1127,36 @@ mod arrangements_tests {
         assert!(arrangements.find(ScreenKind::Placed, Some(june)).is_some());
         assert_eq!(arrangements.screens().len(), MAX_SCREENS);
         reads_back(&arrangements);
+
+        // A screen connected is spared while one away can go: the desk used
+        // longest ago stays where it is connected with the new one, and the
+        // next oldest, away, goes. With every one of them connected, the one
+        // used longest ago of all goes.
+        for all_connected in [false, true] {
+            let mut arrangements = Arrangements::default();
+            for count in 1..=16 {
+                let screen = desk(count);
+                arrangements.use_screen(placed(screen), window(1040, 700, None), &[screen], false);
+            }
+            let new = desk(17);
+            let connected: Vec<ScreenMark> = if all_connected {
+                (1..=17).map(desk).collect()
+            } else {
+                vec![desk(1), new]
+            };
+            arrangements.use_screen(placed(new), window(1040, 700, None), &connected, false);
+            let kept = |count| {
+                arrangements
+                    .find(ScreenKind::Placed, Some(desk(count)))
+                    .is_some()
+            };
+            assert_eq!(
+                (kept(1), kept(2), kept(17)),
+                (!all_connected, all_connected, true),
+                "all connected: {all_connected}"
+            );
+            reads_back(&arrangements);
+        }
     }
 
     /// A write over a screen's states keeps its ordinary window, and one to

@@ -1022,6 +1022,21 @@ mod arranged_tests {
         assert_eq!(planned.placing, Placing::At(IVec2::new(100, 100)));
         assert_eq!(turn_of(&[right_one, left_one], 0), 1);
         assert_eq!(turn_of(&[right_one, left_one], 1), 0);
+
+        // Left on the third of three, with two of them connected: the last
+        // of those two, not the first.
+        let third = screen((3840, 0), (1920, 1080), 1.0);
+        let arrangements = arranged(
+            ScreenKind::Placed,
+            &[Left {
+                on: third,
+                turn: 2,
+                window: ((1200, 700), Some((100, 100))),
+                states: (false, false),
+            }],
+        );
+        let planned = plan(&arrangements, WINDOWS, &[left_one, right_one], Some(0));
+        assert_eq!(planned.placing, Placing::At(IVec2::new(2020, 100)));
     }
 
     /// A screen's own window whose title bar cannot be reached, or that is
