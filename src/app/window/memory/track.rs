@@ -2464,6 +2464,97 @@ mod tests {
         }
     }
 
+    /// Under X11 and Wayland the opening asks for a remembered state as the
+    /// window appears, without reading the ordinary window beneath it.
+    /// Where that state is still awaited when the tracker is armed - it
+    /// comes late, or never, as on a tiling desktop that maximises nothing
+    /// - the window the desktop shows is the desktop's too: nothing is
+    /// written where the state never comes, and where it comes and the
+    /// player leaves it, the flag alone, over the window remembered. The
+    /// control is an opening that had read the window, whose later window
+    /// is the player's.
+    #[test]
+    fn a_desktops_window_beneath_an_awaited_state_is_not_written() {
+        let under_wayland = |reading: HostWindow| HostWindow {
+            place: None,
+            minimised: None,
+            primary: None,
+            ..reading
+        };
+        let asked = Ordinary {
+            window: rest::Window {
+                size: UVec2::new(1200, 800),
+                place: None,
+            },
+            on: None,
+        };
+        for wayland in [false, true] {
+            let saved = if wayland {
+                r#"{"version":1,"screens":[{"kind":"wayland","used":1,"size":[1200,800],"maximised":true,"fullscreen":false}]}"#.to_string()
+            } else {
+                SAVED_UNDER_X11.replace(r#""maximised":false"#, r#""maximised":true"#)
+            };
+            let read = |reading: HostWindow| {
+                if wayland {
+                    under_wayland(reading)
+                } else {
+                    reading
+                }
+            };
+            let tile = read(window_at((2, 50), (2556, 1368)));
+            for unread in [true, false] {
+                for arrives in [false, true] {
+                    let label = format!("wayland {wayland}, unread {unread}, arrives {arrives}");
+                    let kept = Kept::holding(&saved);
+                    let (mut memory, _) = WindowMemory::load(
+                        host(None, StateReturn::AsShown),
+                        Box::new(kept.clone()),
+                    );
+                    let first = if arrives {
+                        read(window_at((680, 320), (1200, 800)))
+                    } else {
+                        tile.clone()
+                    };
+                    memory.arm(
+                        Duration::ZERO,
+                        Opened {
+                            ordinary: Some(asked),
+                            ordinary_unread: unread,
+                            maximised: Asked::Awaited,
+                            ..default()
+                        },
+                        Some(&first),
+                    );
+                    // The window stands for longer than it takes to come to
+                    // rest before the state arrives.
+                    let mut now = stand(&mut memory, &first, Duration::ZERO, secs(1.5));
+                    if arrives {
+                        let mut maximised = read(window_at((0, 0), (2560, 1377)));
+                        maximised.maximised = true;
+                        now = stand(&mut memory, &maximised, now, secs(5.0));
+                        assert!(kept.saves.lock().unwrap().is_empty(), "{label}");
+                    }
+                    now = stand(&mut memory, &tile, now, secs(5.0));
+                    memory.close(Some(now), Some(&tile));
+                    let saved = kept.saved();
+                    match (unread, arrives) {
+                        (true, false) => assert!(saved.is_empty(), "{label}: {saved:?}"),
+                        (true, true) => {
+                            assert_eq!(saved.len(), 1, "{label}");
+                            assert_eq!(saved[0].size, UVec2::new(1200, 800), "{label}");
+                            assert!(!saved[0].maximised, "{label}");
+                        }
+                        (false, _) => {
+                            let last = saved.last().expect(&label);
+                            assert_eq!(last.size, UVec2::new(2556, 1368), "{label}");
+                            assert!(!last.maximised, "{label}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// Where the opening entered a remembered state before it could read
     /// the window, the ordinary window the desktop gives on the way out is
     /// the desktop's: under a tiling window manager it is the tile, and it

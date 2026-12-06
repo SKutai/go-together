@@ -20,7 +20,10 @@
 //!   written too, unless it is the system's (below), or given by a Linux
 //!   desktop on the way out of a state the opening entered.
 //! - **An ordinary window changes at rest on the same screen**: that
-//!   screen's arrangement becomes it.
+//!   screen's arrangement becomes it, unless it is the first to settle
+//!   under a Linux opening that asked for a state without reading the
+//!   window, whose state has not arrived: that is the desktop's (a tile,
+//!   where a tiling desktop maximises nothing), and the starting point.
 //! - **The next rest is the system's** after a change in the list of
 //!   screens ([`Rests::systems_next`]): it becomes the starting point
 //!   there, and nothing is written. Where that rest is in a state the
@@ -102,13 +105,20 @@ pub(crate) struct Rests {
     /// made the next rest its own: where that rest is in a state, the
     /// ordinary window beneath it is the system's too.
     systems_put_it: bool,
+    /// Whether the opening entered or asked for a state without reading
+    /// the ordinary window beneath it, as under X11 and Wayland: a state
+    /// of the opening's that arrives late has the desktop's window beneath
+    /// it too.
+    unread: bool,
 }
 
 impl Rests {
     /// The starting point: the opening put the window `on` that screen,
     /// with the ordinary `window` where it knows it, in `states`.
-    /// `beneath_not_theirs` says the ordinary window shown when the state
-    /// is first left is the desktop's, not the player's.
+    /// `beneath_not_theirs` says the opening did not read the ordinary
+    /// window: the one shown when its state is first left, or the first to
+    /// settle while a state it asked for has not arrived, is the
+    /// desktop's, not the player's.
     pub(crate) fn start(
         on: Option<ScreenUsed>,
         window: Option<Window>,
@@ -122,9 +132,10 @@ impl Rests {
             known: window.map(|window| (mark, window)).into_iter().collect(),
             fitted: window.filter(|_| on.is_some()).map(|window| (mark, window)),
             read: window.map(|window| window.size),
-            beneath_not_theirs: beneath_not_theirs && states.any(),
+            beneath_not_theirs,
             systems_next: false,
             systems_put_it: false,
+            unread: beneath_not_theirs,
         }
     }
 
@@ -132,6 +143,7 @@ impl Rests {
     /// point, and never written. The fullscreen stays as held.
     pub(crate) fn openings_maximise(&mut self) {
         self.states.maximised = true;
+        self.beneath_not_theirs |= self.unread;
     }
 
     /// A fullscreen of the opening's came to stand after all: one it asked
@@ -140,6 +152,7 @@ impl Rests {
     /// maximise stays as held.
     pub(crate) fn openings_fullscreen(&mut self, fullscreen: bool) {
         self.states.fullscreen = fullscreen;
+        self.beneath_not_theirs |= self.unread && fullscreen;
     }
 
     /// The next rest is the system's: see the module docs.
@@ -229,7 +242,9 @@ impl Rests {
                     document.use_screen(on, states, connected, false);
                 }
             }
-            Some(_) if known.is_some_and(|known| known != window) => {
+            // Where the opening did not read the window, the first to settle
+            // is the desktop's: the starting point, unwritten.
+            Some(_) if known.is_some_and(|known| known != window) && !self.beneath_not_theirs => {
                 document.use_screen(on, write, connected, false);
             }
             Some(_) => {}
