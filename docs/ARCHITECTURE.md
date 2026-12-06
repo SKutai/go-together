@@ -755,6 +755,9 @@ Not seen:
   rests on its tests alone.
 - F11 itself under Wayland. The tool that sends keys there brings a keymap of
   its own and the game reads physical keys, so the key never arrived as F11.
+- An X11 desktop that runs an XSETTINGS manager, and whether it changes its
+  settings as its screens change, which would make winit read the list of
+  screens again.
 - GNOME's and KDE's own desktops, and weston.
 
 **A Mac's fullscreen.** The fullscreen the green button and
@@ -798,12 +801,12 @@ Eight limits are known, each given with how it is known:
   the next start (seen under Xvfb and under sway's Xwayland, 2026-12-06).
   What the window does after such a change, until the list is read again,
   is taken as the player's and written to the arrangement of the screen that
-  was primary at the start. On a desktop that runs an XSETTINGS manager, a
-  change of its settings makes winit read the list again (read in winit's
-  source and not tried); neither setup the game was tried on runs one, and
-  whether a desktop changes those settings as its screens change is not
-  seen. From the moment the list is read again, the rules for a list that
-  changes apply.
+  was primary at the start. On a desktop that runs an XSETTINGS manager, one
+  already running as the game starts, a change of its settings makes winit
+  read the list again (read in winit's source and not tried); no setup the
+  game was tried on runs one, and whether a desktop changes those settings
+  as its screens change is not seen. From the moment the list is read again,
+  the rules for a list that changes apply.
 - A window manager may place the window as it likes whatever the game asks:
   xfwm4 put it in the top-left corner, on a first run too (seen).
 - The size a desktop gives the window as it opens is not the player's and is

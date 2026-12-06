@@ -185,20 +185,20 @@
 //!
 //! **Under X11 the running game sees no change in the list until winit
 //! reads it again.** The screens are read through winit, and winit 0.30.13
-//! keeps the list it read first under X11 until something makes it read
-//! the list again: a screen unplugged or plugged in, a changed resolution
-//! and another screen made primary were all seen at the next start, and
-//! not before (seen under Xvfb and under sway's Xwayland, 2026-12-06). On a
-//! desktop that runs an XSETTINGS manager, a change of its settings makes
-//! winit read the list again (read in winit's source and not tried);
-//! neither setup the game was tried on runs one, and whether a desktop
-//! changes those settings as its screens change is not seen. So under X11
-//! the game reads the screens as it starts, and until the list is read
-//! again what the window does after such a change is the player's, written
-//! to the arrangement of the screen that was primary at the start and
-//! measured against the screens listed then. The rules for X11 above are
-//! written, and tested, for a list that changes, and apply from the moment
-//! the list is read again.
+//! keeps the list it read first under X11 until something makes it read the
+//! list again: a screen unplugged or plugged in, a changed resolution and
+//! another screen made primary were all seen at the next start, and not
+//! before (seen under Xvfb and under sway's Xwayland, 2026-12-06). On a
+//! desktop that runs an XSETTINGS manager, one already running as the game
+//! starts, a change of its settings makes winit read the list again (read
+//! in winit's source and not tried); no setup the game was tried on runs
+//! one, and whether a desktop changes those settings as its screens change
+//! is not seen. So under X11 the game reads the screens as it starts, and
+//! until the list is read again what the window does after such a change is
+//! the player's, written to the arrangement of the screen that was primary
+//! at the start and measured against the screens listed then. The rules for
+//! X11 above are written, and tested, for a list that changes, and apply
+//! from the moment the list is read again.
 //!
 //! How long the system is given is therefore one rest. A move it makes
 //! within [`SETTLE`] of the change is its own, and one made later than that

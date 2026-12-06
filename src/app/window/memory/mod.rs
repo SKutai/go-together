@@ -127,15 +127,16 @@
 //!   so a screen unplugged or plugged in, a changed resolution and another
 //!   screen made primary are seen at the next start (seen under Xvfb and
 //!   under sway's Xwayland, 2026-12-06; `track`). On a desktop that runs an
-//!   XSETTINGS manager, a change of its settings makes winit read the list
-//!   again (read in winit's source and not tried), and whether a desktop
-//!   changes them as its screens change is not seen. Until the list is read
-//!   again, what the window does after such a change is taken as the
-//!   player's and written to the arrangement of the screen that was primary
-//!   at the start: where docking makes the monitor primary while the game
-//!   runs, what the player then does to the window is written to the
-//!   laptop's screen's arrangement, and where the window's screen goes,
-//!   what the system then does to the window is taken as the player's too.
+//!   XSETTINGS manager, one already running as the game starts, a change of
+//!   its settings makes winit read the list again (read in winit's source
+//!   and not tried), and whether a desktop changes them as its screens
+//!   change is not seen. Until the list is read again, what the window does
+//!   after such a change is taken as the player's and written to the
+//!   arrangement of the screen that was primary at the start: where docking
+//!   makes the monitor primary while the game runs, what the player then
+//!   does to the window is written to the laptop's screen's arrangement,
+//!   and where the window's screen goes, what the system then does to the
+//!   window is taken as the player's too.
 //! - Under Wayland the game cannot tell whether a screen leaving the list
 //!   was the window's own, so it takes any that leaves to be. After that,
 //!   the ordinary window the player first comes to on leaving the maximise
@@ -151,7 +152,8 @@
 //!   monitor connected, and mirroring; a Mac with "Displays have separate
 //!   Spaces" off; how a Mac carries a zoomed or fullscreen window between
 //!   screens, and what it un-zooms to after a zoom it entered again on a
-//!   screen that came back; X11 with two outputs.
+//!   screen that came back; X11 with two outputs; an X11 desktop that runs
+//!   an XSETTINGS manager.
 //!
 //! # A first run stays a first run
 //!
