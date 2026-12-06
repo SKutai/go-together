@@ -647,6 +647,45 @@ mod tests {
         }
     }
 
+    /// At the scales laptops and monitors are commonly set to under
+    /// Windows, 125% and 150%, the frame is the inside's size times the
+    /// scale, rounded, and that is what decides which of two screens holds
+    /// the window.
+    #[test]
+    fn at_125_or_150_percent_the_frame_in_pixels_decides_the_screen() {
+        let laptop_and_monitor = [
+            screen((0, 0), (1920, 1200), 1.25),
+            screen((1920, 0), (3840, 2160), 1.5),
+        ];
+        let keep = |x: i32, size: (u32, u32), scale: f64| {
+            let corner = IVec2::new(x, 100);
+            let size = UVec2::new(size.0, size.1);
+            screen_to_keep(
+                DesktopUnit::Pixels,
+                corner,
+                size,
+                scale,
+                &laptop_and_monitor,
+            )
+        };
+        // 1200x800 at 150% is 1800x1200 pixels: from 1900, 20 of them
+        // across are on the laptop and 1780 on the monitor.
+        assert_eq!(keep(1900, (1200, 800), 1.5), Some(1));
+        // From 1100 the scale decides. At 125% the frame is 1500x1000, with
+        // 820 by 1000 pixels on the laptop and 680 by 1000 on the monitor;
+        // at 150% it is 1800x1200, with 820 by 1100 on the laptop, whose
+        // screen ends at 1200, and 980 by 1200 on the monitor.
+        assert_eq!(keep(1100, (1200, 800), 1.25), Some(0));
+        assert_eq!(keep(1100, (1200, 800), 1.5), Some(1));
+        // The pixels are rounded, not cut: 1043x600 at 150% is 1565x900,
+        // wholly within both screens' height, so from 1138 the monitor
+        // holds 783 columns of it against the laptop's 782. Cut to 1564
+        // the two would hold 782 each, and the laptop, listed first, would
+        // be kept. From 1137 the laptop holds 783.
+        assert_eq!(keep(1138, (1043, 600), 1.5), Some(1));
+        assert_eq!(keep(1137, (1043, 600), 1.5), Some(0));
+    }
+
     /// The title bar's limits, each at its edge and one past it, on a
     /// screen that is otherwise the saved one.
     #[test]
