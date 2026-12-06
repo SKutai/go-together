@@ -732,8 +732,10 @@ Not seen:
   with a monitor connected, mirroring, a Mac with "Displays have separate
   Spaces" off, how a Mac carries a zoomed or fullscreen window between
   screens and what it un-zooms to after a zoom it entered again on a screen
-  that came back, and X11 with two outputs, but for two screens of sway's
-  Xwayland in a container, were not tried at all.
+  that came back, a monitor unplugged under X11, which winit may still list
+  where nothing switches its output off (read in winit's source), and X11
+  with two outputs, but for two screens of sway's Xwayland in a container,
+  were not tried at all.
 - A Mac with its Dock showing, where the maximised frame stops short of the
   Dock and the fullscreen one does not, so that a fullscreen start may show a
   step of the Dock's thickness; a Mac whose menu bar shows on the desktop, as

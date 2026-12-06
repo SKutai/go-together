@@ -187,19 +187,20 @@
 //! own arrangement, at every start. It is left out of the choosing alone:
 //! it is still on the desk, so the test that the window's title bar can be
 //! reached still reads it ([`fit::plan_reaching`]), and a laptop's window
-//! whose title bar stands on the monitor above opens as it was. Under X11,
-//! where the game asks only for the centre of the primary screen, a start
-//! that leaves the primary one out of the choosing asks for no place, and
-//! the window manager puts the window where it will (`fit`, "The rule").
-//! Where the window planned again is past the limit as well, its screen is
-//! left out of the choosing in turn, and so on until a plan is not, which
-//! is no more plans than there are screens. Only where no screen is left to
-//! choose, or the plan chose none to leave out - under Wayland, where the
-//! largest scale listed stands for the window's own, and with no screen
-//! listed, where the scale the window is made at does - does the start open
-//! as a first run's, the document still kept. Either way a line in the log
-//! says so, and what the player then changes is written into the file as it
-//! is, every other screen's arrangement with it.
+//! whose title bar stands on the monitor above opens as it was. Under X11
+//! every plan chooses the primary screen where one is named, and the game
+//! asks only for its centre, so a start planned again, having left that
+//! screen out of the choosing, always asks for no place, and the window
+//! manager puts the window where it will (`fit`, "The rule"). Where the
+//! window planned again is past the limit as well, its screen is left out
+//! of the choosing in turn, and so on until a plan is not, which is no more
+//! plans than there are screens. Only where no screen is left to choose, or
+//! the plan chose none to leave out - under Wayland, where the largest
+//! scale listed stands for the window's own, and with no screen listed,
+//! where the scale the window is made at does - does the start open as a
+//! first run's, the document still kept. Either way a line in the log says
+//! so, and what the player then changes is written into the file as it is,
+//! every other screen's arrangement with it.
 //!
 //! A first run maximises on a screen of little room. Where that screen
 //! has an arrangement of its own, which this start did not open, the

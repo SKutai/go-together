@@ -168,14 +168,13 @@
 //! the window was first read on it within [`SETTLE`] of its joining, at
 //! another turn among screens alike, on one whose corner moved or newly in
 //! a state, as when the system enters a state again on a screen that came
-//! back - the
-//! ordinary window the player first comes to on leaving that state is the
-//! system's too, since it is the window the system put beneath the state;
-//! a second change in the list before that rest leaves it so. The game
-//! never brings an arrangement back while it runs, so a screen unplugged
-//! while the game is open takes the window to another unwritten, and the
-//! arrangement of the screen that went is there when it comes back at the
-//! next start. The list is read while the window is minimised too,
+//! back - the ordinary window the player first comes to on leaving that
+//! state is the system's too, since it is the window the system put beneath
+//! the state; a second change in the list before that rest leaves it so.
+//! The game never brings an arrangement back while it runs, so a screen
+//! unplugged while the game is open takes the window to another unwritten,
+//! and the arrangement of the screen that went is there when it comes back
+//! at the next start. The list is read while the window is minimised too,
 //! when nothing else is. Where the window's own screen left - under X11,
 //! where the primary screen changed or any screen left, and under Wayland
 //! where any screen left - a state the opening still waited for is given
@@ -190,18 +189,21 @@
 //! only where something else drops its list; the game tells it
 //! (`crate::platform::window_memory`), and an output turned off and on, a
 //! changed resolution and another screen made primary were then seen while
-//! the game ran (under Xvfb and under sway's Xwayland, 2026-12-06). The
-//! window's own screen, which winit keeps apart from the list, can lag
-//! behind it after a mode change until the window manager next configures
-//! the window (read in winit's source and not tried); the game reads it
-//! only to tell a window as large as its screen from an ordinary one. Where
-//! libXrandr cannot be loaded, the game reads the screens as it starts,
-//! until something else makes winit read them again, as a change of the
-//! settings of an XSETTINGS manager already running as the game starts does
-//! (read in winit's source and not tried); until then what the window does
-//! after such a change is the player's, written to the arrangement of the
-//! screen that was primary at the start and measured against the screens
-//! listed then.
+//! the game ran (under Xvfb and under sway's Xwayland, 2026-12-06; no cable
+//! was pulled). winit lists every output that has a mode, whether or not a
+//! monitor is connected to it, so a monitor unplugged where nothing
+//! switches its output off may stay listed (read in winit's source and not
+//! tried). The window's own screen, which winit keeps apart from the list,
+//! can lag behind it after a mode change until the window manager next
+//! configures the window (read in winit's source and not tried); the game
+//! reads it only to tell a window as large as its screen from an ordinary
+//! one. Where libXrandr cannot be loaded, the game reads the screens as it
+//! starts, until something else makes winit read them again, as a change of
+//! the settings of an XSETTINGS manager already running as the game starts
+//! does (read in winit's source and not tried); until then what the window
+//! does after such a change is the player's, written to the arrangement of
+//! the screen that was primary at the start and measured against the
+//! screens listed then.
 //!
 //! How long the system is given is therefore one rest. A move it makes
 //! within [`SETTLE`] of the change is its own, and one made later than that
@@ -2352,7 +2354,7 @@ mod tests {
     /// as at any carry in a state. Alike screens share one arrangement, so
     /// carried to a screen alike its own the maximise is still the
     /// opening's own: the turn alone is written, the arrangement's own
-    /// states as saved, whether that is maximised or not. It is still the
+    /// states as saved, maximised, fullscreen or neither. It is still the
     /// opening's own where a screen alike its own joins or leaves on the
     /// left, which changes only the window's turn among them: nothing is
     /// written at the change, and the fullscreen key writes the fullscreen
@@ -2418,24 +2420,31 @@ mod tests {
         assert_eq!((saved[0].screen, saved[0].maximised), (m_mark, true));
 
         // Carried in it to a screen alike on the right: the turn alone, with
-        // the arrangement's own states as saved, maximised or not.
+        // the arrangement's own states as saved, maximised, fullscreen or
+        // neither.
         let alike_on_the_right = HostScreen {
             origin: IVec2::new(2560, 0),
             ..l
         };
         let both = [l, alike_on_the_right];
-        for saved_maximised in [false, true] {
-            let document = SAVED.replace(
-                r#""maximised":false"#,
-                &format!(r#""maximised":{saved_maximised}"#),
-            );
+        for saved_states in [(false, false), (true, false), (false, true)] {
+            let (saved_maximised, saved_fullscreen) = saved_states;
+            let document = SAVED
+                .replace(
+                    r#""maximised":false"#,
+                    &format!(r#""maximised":{saved_maximised}"#),
+                )
+                .replace(
+                    r#""fullscreen":false"#,
+                    &format!(r#""fullscreen":{saved_fullscreen}"#),
+                );
             let kept = Kept::holding(&document);
             let reading = maximised(on(l, &both, (0, 25), (2560, 1375)));
             let (mut memory, now) = start(&kept, Asked::Entered, &reading);
             let carried = maximised(on(alike_on_the_right, &both, (2560, 25), (2560, 1375)));
             stand(&mut memory, &carried, now, secs(5.0));
             let written = kept.documents();
-            assert_eq!(written.len(), 1, "saved maximised {saved_maximised}");
+            assert_eq!(written.len(), 1, "saved {saved_states:?}");
             let shared = arranged(&written[0], mark()).expect("the screen's own");
             assert_eq!(
                 (shared.size, shared.place, shared.turn),
@@ -2443,8 +2452,8 @@ mod tests {
             );
             assert_eq!(
                 (shared.maximised, shared.fullscreen),
-                (saved_maximised, false),
-                "saved maximised {saved_maximised}: its own states"
+                saved_states,
+                "saved {saved_states:?}: its own states"
             );
         }
 
