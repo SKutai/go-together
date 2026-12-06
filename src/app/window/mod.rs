@@ -77,7 +77,11 @@
 //! nothing about the bars a desktop keeps for itself - a taskbar, a Dock, a
 //! menu bar - only each monitor's size and scale factor. So "room" is the
 //! window's size plus [`OPENING_ALLOWANCE`] for those bars, an estimate
-//! whose sources are on the constant.
+//! whose sources are on the constant. In a desktop build the first run
+//! counts only the monitors whose size and scale are within what the
+//! window's memory keeps of a screen ([`counted`]); one outside them, as
+//! one listed at 0 by 0 pixels, is not counted, and a primary monitor not
+//! counted is no primary known.
 //!
 //! Bevy makes the window before it knows the monitors, so the window opens
 //! hidden, and [`place_the_opening_window`] places it on the first frame,
@@ -95,7 +99,7 @@
 //! would stand centred, so the window stands a title bar below the middle.
 //!
 //! With no primary monitor known the window cannot be centred, but it can
-//! still be maximised: it is where every monitor listed is short of room,
+//! still be maximised: it is where every monitor counted is short of room,
 //! and otherwise it is shown at the opening size where the platform puts
 //! it ([`opening_on`]). Wayland is that case: winit names no primary
 //! monitor there, though it lists the outputs, and a window cannot be
