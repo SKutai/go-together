@@ -5,13 +5,14 @@ of one call was written, argued sound and tried in a container, and then
 dropped: it would have been the crate's first `unsafe` code, and the crate
 has forbidden such code since
 ([`../SECURITY.md`](../SECURITY.md#unsafe-code)). The limit it would have
-lifted stands, and the fix that remains is winit's, below. Nothing here
-describes current behaviour - see [`README.md`](README.md).
+lifted stands, and the fix that remains is winit's, below. Nothing here is
+the record of current behaviour: that is in the settled documents, as
+[`README.md`](README.md) says.
 
 ## The limit
 
 Under X11 a running game does not see a change in the list of screens - a
-monitor joining or leaving, a changed mode or scale, another screen made
+monitor joining or leaving, a changed resolution, another screen made
 primary - until its next start, or until something else makes winit read
 the list again; and until then what the window does after such a change is
 written to the arrangement of the screen that was primary at the start. The
@@ -40,10 +41,15 @@ RandR's events and never receives one.
   an event whose type is that number. That function reloads the Xft
   database, drops winit's list of monitors and reads it again, and rescales
   each window whose monitor's scale has changed. It runs as well when the
-  root window's `RESOURCE_MANAGER` property changes, or the
-  `_XSETTINGS_SETTINGS` property of an XSETTINGS manager's window, which such
-  a manager changes as its settings change: that is the one other way a
-  running game would see a new list, read in winit's source and not tried.
+  `_XSETTINGS_SETTINGS` property of an XSETTINGS manager's window changes,
+  which such a manager does as its settings change, since winit asks that
+  window for its property changes: that is the one other way a running game
+  would see a new list, read in winit's source and not tried. The function's
+  other branch, for the root window's `RESOURCE_MANAGER` property, never
+  runs for it, since winit asks for property changes on its own windows and
+  the XSETTINGS window alone, never on the root (`window.rs`,
+  `xdisplay.rs`): under Xvfb on 2026-12-06, `xrdb -merge`, which changes
+  that property, left a running game's list as it was.
 - Xlib turns an extension's wire event into an `XEvent` only through a
   converter the extension's library has registered with it
   (`XESetWireToEvent`), and discards an event of a type that has none.
@@ -72,10 +78,12 @@ libXrandr's `XRRQueryExtension`, on the display winit opened, once in a run.
 As it was written, in outline, for whoever has to write it again:
 
 - `x11-dl`, winit's own bindings to the X11 libraries, as a Linux-only
-  optional dependency behind the `client` feature, at the version winit uses
-  (2.21.0 with winit 0.30.13), so that it adds no crate to any build. It
-  opens libXrandr at run time, as winit opens its X11 libraries, so no build
-  needs the library's headers and the game still starts without it.
+  optional dependency behind the `client` feature, at the version
+  `Cargo.lock` resolves for winit (2.21.0 on 2026-12-07; winit itself asks
+  for 2.19.1 or later in the same major), so that the two requirements unify
+  and it adds no crate to any build. It opens libXrandr at run time, as
+  winit opens its X11 libraries, so no build needs the library's headers and
+  the game still starts without it.
 - In `src/platform/window_memory.rs`, where the game reads one of winit's
   windows (`read`), a function compiled for Linux alone and called before
   the reading:
@@ -121,6 +129,11 @@ As it was written, in outline, for whoever has to write it again:
   `libXrandr.so` opens, or the one that opens lacks a function the bindings
   expect, as a libXrandr older than 1.5 lacks `XRRGetMonitors` - the game
   logs one line and goes on as now.
+- With it, `docs/DISTRIBUTION.md`'s table of the libraries a Linux build
+  opens gained a row for `libXrandr.so.2`, opened when present and done
+  without when not, and the X11 items of the settled documents and module
+  docs were reworded to what a running game then does; a rewrite does the
+  same.
 - What it switches on: from the call on, winit's own `process_dpi_change`
   runs at each RandR event, as it never had with this game.
 - What was seen of it, in a container on 2026-12-06: under sway's Xwayland
@@ -128,8 +141,10 @@ As it was written, in outline, for whoever has to write it again:
   primary, an output leave and join, and an output's mode change; under
   Xvfb it saw its one screen change mode and change back; and it went on
   running through each. Every output there reported no physical size, so
-  winit's scale was 1 throughout and the rescaling in `process_dpi_change`
-  never ran. No X11 desktop with a monitor was tried.
+  winit's scale was 1 throughout, and nothing shows the rescaling in
+  `process_dpi_change` running: it runs for a monitor whose scale differs
+  from the one last read, or for one newly listed, and no probe watched for
+  it. No X11 desktop with a monitor was tried.
 
 ## Why it was declined
 
@@ -138,11 +153,7 @@ Three reasons, weighed together on 2026-12-07:
 1. **It would have been the crate's first `unsafe` code, and the owner
    wants none.** The call is one call into C, and no safe code does what it
    does: the events are dropped in Xlib's own tables, and only Xlib's own
-   registration, made through libXrandr, changes them. A block that is
-   sound is still a block whose soundness rests on an argument about
-   another library's threads and lifetimes, to be kept true through every
-   update of winit and of `x11-dl`; the rule in `Cargo.toml` is cheaper to
-   keep than that.
+   registration, made through libXrandr, changes them.
 2. **The limit is narrow.** X11 alone; while the game runs; mended at the
    next start; no crash and nothing lost - at worst what the player does to
    the window after the screens change is kept for the screen that was
@@ -155,24 +166,25 @@ Three reasons, weighed together on 2026-12-07:
    screen leaves at that moment - winit ends the game, by the `expect`s in
    its source (`event_processor.rs`, "failed to reload Xft database" and
    "Failed to get monitor list"; `window.rs`, "Failed to update normal
-   hints"). The trial above never reached the rescaling. Before shipping,
-   the call would have needed a hand check on a real X11 desktop with a
-   laptop and a monitor - unplugging and replugging, changing the
+   hints"). The trial above was not seen to reach the rescaling. Before
+   shipping, the call would have needed a hand check on a real X11 desktop
+   with a laptop and a monitor - unplugging and replugging, changing the
    resolution and the main display while the game ran, and once with two
    screens of different density - and none was made.
 
 The routes without `unsafe` code were weighed too: leaving the limit as it
 is, which was chosen; the fix in winit, below; and a fork of winit carrying
-the call, which was not recommended, since it puts a windowing library's
-upkeep on this project for one call.
+the call, which was not recommended: a fork puts a windowing library's
+upkeep on this project.
 
 ## The route that remains
 
 The fix is winit's: to convert RandR's events itself, by making the one
 call, or by reading them from its XCB connection where it selects them. It
 reaches the game with a winit update, and only so. Bevy 0.20 pins winit
-0.30, and `Cargo.toml` names winit at Bevy's version for a few types, so it
-takes a 0.30.x release with the fix, or Bevy's next move to another winit.
+0.30, and `Cargo.toml` names winit at Bevy's version for a few types and one
+feature, so it takes a 0.30.x release with the fix, or Bevy's next move to
+another winit.
 This project had not reported the cause to winit as of 2026-12-07; a report,
 with the cause above and pull request 2968 and issue 3405 as its references,
 is what starts the route, and whoever files it should look first for a newer

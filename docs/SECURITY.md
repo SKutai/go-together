@@ -103,19 +103,30 @@ adapter boundary.
 ## Unsafe code
 
 The crate has no `unsafe` code, and forbids it: `Cargo.toml` sets
-`unsafe_code = "forbid"` under `[lints.rust]`, which Cargo passes to the
-compiler as `-F unsafe-code` for every target of the package - the library,
-the binary, the build script, the unit tests and the integration tests - in
-every configuration the required checks build, the Bevy client, the headless
-core and the browser build alike. The compiler then refuses an `unsafe`
-block, an `unsafe` function, trait or impl, and the attributes the lint
-counts as unsafe code (`no_mangle`, `export_name` and `link_section`), and it
-refuses an `allow(unsafe_code)` as well, since nothing lifts a `forbid`
-(error E0453). It reports the refusal as "requested on the command line",
-which is where Cargo puts the table's setting. So the rule is checked at
-every build, by every required check that compiles anything and by both of
-CI's jobs, and nothing runs for it separately. (Checked on 2026-12-07 with a
-temporary `unsafe` in each kind of target, under Cargo 1.100.0.)
+`unsafe_code = "forbid"` under `[lints.rust]`, which Cargo puts on the
+compiler's command line (`--forbid=unsafe_code`) for every target of the
+package - the library, the binary, the build script, the unit tests and the
+integration tests - in every configuration the required checks build, the
+Bevy client, the headless core and the browser build alike. The compiler
+then refuses an `unsafe` block, an `unsafe` function or method, trait or
+impl, an `unsafe extern` block (the form every foreign-function declaration
+takes in the crate's edition, Rust 2024), `global_asm!`, and the attributes
+the lint counts as unsafe code (`no_mangle`, `export_name`, `link_section`
+and `naked`), and it refuses an `allow(unsafe_code)` as well, since nothing
+lifts a `forbid` (error E0453) - an `allow`, `warn` or `expect` of the lint
+fails the build even with no `unsafe` under it, so none can sit unused in
+the source. The compiler names the command line in its refusal ("requested
+on the command line with `-F unsafe-code`", in its own spelling), which is
+where Cargo puts the table's setting, so a contributor who meets it should
+look in `Cargo.toml`, not in the source.
+
+The rule is checked at every build the compiler or Clippy makes - the three
+Clippy runs, both `cargo test` runs, `cargo build` and `scripts/build-web.sh`
+of the required checks, and so both of CI's jobs - and nothing runs for it
+separately; that was checked on 2026-12-07 with a temporary `unsafe` in each
+kind of target, under Cargo 1.100.0. The two `cargo doc` commands build with
+rustdoc, which is given the setting and does not apply it: an `unsafe` block
+in the library passed both the same day.
 
 Three things the rule does not reach:
 
@@ -123,14 +134,18 @@ Three things the rule does not reach:
   and wgpu among them, and the setting reads none of it. What watches those
   crates is the [advisory scan](#the-advisory-scan), whose database lists a
   crate found unsound as one of its classes.
-- **What a macro from another crate expands into this one.** The lint passes
-  over code that comes from an external macro, so the `unsafe impl` that
-  Bevy's `SystemParam` derive writes for a type here is not reported, and the
-  derives are not in the rule's way.
+- **What a macro from another crate expands into this one.** The compiler
+  reports no lint in code an external macro expanded unless the lint asks
+  for it, and this one does not: so the `unsafe impl`, `unsafe fn` and
+  `unsafe` blocks that Bevy's `SystemParam` and `QueryData` derives write for
+  a type here are not reported, while the same `unsafe` from a macro written
+  in this crate is. The derives are not in the rule's way.
 - **A doctest.** The example in a doc comment that `cargo test` compiles and
-  runs is built by rustdoc, which the table's setting does not reach: an
-  `unsafe` block in one compiled and passed on 2026-12-07. A doctest here
-  shows a reader how the API is used, and none holds `unsafe`.
+  runs is built by rustdoc, which is given the setting and does not pass it
+  on: the compiler it runs for each doctest gets none of rustdoc's lint
+  flags, so an `unsafe` block in one compiled and passed on 2026-12-07
+  (rustdoc 1.100.0). A doctest here shows a reader how the API is used, and
+  none holds `unsafe`.
 
 A change that needs `unsafe` code is a decision for the owner, with its
 reasoning written down: the limit it lifts, why no safe code can, what the
