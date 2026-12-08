@@ -60,19 +60,21 @@ minimum - fullscreen on a smaller screen, a window manager that ignores the
 minimum, a program that sets the size, or a browser page - is laid out as
 the window raised to the minimum and drawn scaled down to fit.
 `docs/ARCHITECTURE.md`'s "The window's size, and what answers to it" says
-how. What the goal leaves for later is remembering the window's size, place
-and fullscreen state between runs, which nothing does yet, and text that
-grows with the window, which is goal 5's.
+how. What the goal left for later was remembering the window's size, place
+and fullscreen state between runs, and text that grows with the window,
+which is goal 5's. The first has been done since (2026-12-05): a desktop
+window opens as it was when the game last closed, which the same section of
+`docs/ARCHITECTURE.md` describes.
 
-Until then it was a documented constraint, not an oversight: the window was
-made with `resizable: false` in both platform adapters, `CONTRIBUTING.md`'s UI
-section said to check text at "the normal fixed 1040x900 window", and several
-tests asserted that things fitted that exact size. So it changed the
-contributor contract as well as the window - that section now asks for checks
-at the smallest window, the opening one and a large one - and every
-fixed-pixel layout in `src/ui/` was made a function of the window's size. The
-web shell, which used to scale a fixed canvas down to fit and never up, now
-sizes the canvas to the page.
+Until 2026-11-28 it was a documented constraint, not an oversight: the window
+was made with `resizable: false` in both platform adapters,
+`CONTRIBUTING.md`'s UI section said to check text at "the normal fixed
+1040x900 window", and several tests asserted that things fitted that exact
+size. So it changed the contributor contract as well as the window - that
+section now asks for checks at the smallest window, the opening one and a
+large one - and every fixed-pixel layout in `src/ui/` was made a function of
+the window's size. The web shell, which used to scale a fixed canvas down to
+fit and never up, now sizes the canvas to the page.
 
 **Screen readers** are three problems that look like one.
 

@@ -154,6 +154,31 @@ animating the switch. A browser keeps F11, and on a Mac the chord, for its own
 fullscreen. Neither F1 nor F11 can be bound, which is what keeps them working
 during a match, and the chord's F never moves a player or types a letter.
 
+A desktop build opens its window as you left it on the screen it opens on.
+It remembers the window for each screen you use it on: its size, maximised or
+fullscreen if it was, and on a Mac and on Windows where it stood. With several
+screens connected the window opens on the one you last chose among them.
+Carrying the window to a screen chooses it over every screen connected then;
+using a screen in any other way chooses it only over the connected screens it
+has never been chosen against, so between two screens you have used while both
+were connected, without carrying the window from one to the other, the first
+you used then opens.
+If none of the screens connected has been used, the window opens centred on the
+main one at the size you used last, cut down to fit it. On Linux the desktop
+decides where a window goes, so only the size and those two states come back,
+kept for the main screen under X11 and for every screen alike under Wayland,
+and under X11 fullscreen comes back where F11 entered it and not where the
+desktop's own shortcut did. Under Wayland the game only asks for the last size
+and leaves the fitting to the desktop. A window that rests for a second on a
+screen in the middle of a drag counts as carried there, two screens of the same
+size and scale share one arrangement, and a screen is forgotten once sixteen
+others have been used after it: the module docs of
+[src/app/window/memory/mod.rs](src/app/window/memory/mod.rs) list every such
+limit. To make the game forget its window, delete `window.json` from the folder
+[Local data and compatibility](#local-data-and-compatibility) names: the game
+has no button for that. The browser build's canvas fills its page, and
+remembers nothing.
+
 ## Build and run locally
 
 Install the [stable Rust toolchain](https://www.rust-lang.org/tools/install).
@@ -264,7 +289,7 @@ compiles only the core - no rendering, windowing, audio, or storage backend.
 | `src/app/` | Window setup, plugin composition, screen state, and system order | `client` |
 | `src/gameplay/` | Wraps `MatchState` in a Bevy resource: countdown, semantic actions, holds, recording | `client` |
 | `src/input/` | Semantic actions, keyboard bindings, controller assignment, and hysteresis | `client` |
-| `src/platform/` | Host adapters: Settings and Replay storage in native files or browser storage, the wall clock, the window's configuration and icon, the sentence saying where Settings are kept, and whether the host asks for reduced motion | `client` |
+| `src/platform/` | Host adapters: Settings and Replay storage in native files or browser storage, the wall clock, the window's configuration and icon, what a desktop build remembers its window by, the sentence saying where Settings are kept, and whether the host asks for reduced motion | `client` |
 | `src/diagnostics.rs` | The boundary between subsystem typed errors and what a player sees versus what only a log sees | `client` |
 | `src/replay_library/` | The saved-Replay collection the Library screen browses, its catalog-entry projection, and search/sort | `client` |
 | `src/settings/` | Settings schemas v1-v6, migrations, and atomic persistence | `client` |
@@ -349,7 +374,8 @@ More examples are in the
 ## Local data and compatibility
 
 On native platforms, Settings are stored in `controls.json`; each completed
-Replay is one `replays/<match-uuid>.json` file.
+Replay is one `replays/<match-uuid>.json` file; and `window.json` holds what
+the game remembers of its window.
 
 | Platform | Application data directory |
 | --- | --- |
@@ -369,6 +395,17 @@ The game's version number rests on that contract: only a new major version could
 stop reading Settings or Replays that players already have, and none is planned.
 [Versioning and release inputs](docs/DISTRIBUTION.md#versioning-and-release-inputs)
 says what each part of the number means.
+
+`window.json` is outside that contract. It holds numbers and flags and
+nothing else - for each of at most sixteen screens its size and scale, and the
+window's size, place and two states there, and which screens you chose over
+which - and any version of the game may change its format without reading the
+old one, in which case the window opens once as it does on a first run.
+Deleting it is always safe, and is the way back if the window ever opens
+somewhere you cannot reach: on a screen that is connected but switched off,
+say, which a system can still list. That has not been seen.
+[The window's size, and what answers to it](docs/ARCHITECTURE.md#the-windows-size-and-what-answers-to-it)
+has the whole rule, and what each system gives back.
 
 Settings v5 adds the Game tab. Optional numeric rules use bounded whole values:
 round and no-board-change limits are 1-1000, point targets are 1-81, and

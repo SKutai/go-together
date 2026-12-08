@@ -1,13 +1,15 @@
 //! Native filesystem, clock, and window adapters.
 //!
 //! Everything persistent lives under one application-data root, resolved by
-//! [`app_data_dir`]: `controls.json` for settings, and a `replays` directory
-//! holding one `<uuid>.json` file per completed Replay plus the disposable
-//! `catalog.json` cache. A root that cannot be resolved is not a failure to
-//! construct: the reason is kept as [`NativePath::Unavailable`] and returned
-//! per operation as `SettingsStorageError::Unavailable` or
-//! `ReplayError::StorageUnavailable`, so a missing home directory degrades to
-//! defaults and an empty Library rather than a startup crash.
+//! [`app_data_dir`]: `controls.json` for settings, `window.json` for what is
+//! remembered of the window, which `super::window_memory` reads and writes,
+//! and a `replays` directory holding one `<uuid>.json` file per completed
+//! Replay plus the disposable `catalog.json` cache. A root that cannot be
+//! resolved is not a failure to construct: the reason is kept as
+//! [`NativePath::Unavailable`] and returned per operation as
+//! `SettingsStorageError::Unavailable` or `ReplayError::StorageUnavailable`,
+//! so a missing home directory degrades to defaults and an empty Library
+//! rather than a startup crash, and to a first run's window.
 //!
 //! Two invariants run through the module. Every path is inspected with
 //! `symlink_metadata` before it is read or listed, and before an existing
@@ -552,7 +554,7 @@ pub(crate) fn window_platform_config() -> WindowPlatformConfig {
 /// migration rather than a rename - see `CONTRIBUTING.md`'s "Changing
 /// persisted data". `Err` names the variable that is unset and becomes a
 /// [`NativePath::Unavailable`], never a panic.
-fn app_data_dir() -> Result<PathBuf, String> {
+pub(super) fn app_data_dir() -> Result<PathBuf, String> {
     #[cfg(target_os = "macos")]
     {
         env::var_os("HOME")
@@ -631,6 +633,13 @@ fn replay_file_name(path: &Path) -> &str {
         .unwrap_or("<unknown>")
 }
 
+/// A folder of a test's own under the system's temporary one, not made
+/// yet: no test touches a real data folder.
+#[cfg(test)]
+pub(super) fn unique_root(name: &str) -> PathBuf {
+    env::temp_dir().join(format!("{name}-{}", uuid::Uuid::new_v4()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -641,10 +650,6 @@ mod tests {
     use crate::replay::test_support::{assert_storage_schema, literal_replay_value};
     use crate::replay::{REPLAY_SCHEMA_VERSION, ReplayEvent, ReplayEventKind, ReplayFrame};
     use crate::rules::{Board, Score};
-
-    fn unique_root(name: &str) -> PathBuf {
-        env::temp_dir().join(format!("{name}-{}", uuid::Uuid::new_v4()))
-    }
 
     fn replay() -> Replay {
         let frame = ReplayFrame {

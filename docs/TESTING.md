@@ -617,7 +617,16 @@ follow for anyone placing a text inside a box of its own:
 
 Persistence tests construct `ReplayStore` or save settings beneath unique
 temporary directories. They do not call user-path loaders and must never touch
-real `controls.json` or Replay libraries.
+real `controls.json`, `window.json` or Replay libraries.
+
+The window's remembered state follows the same rule by two routes. The tests
+of what is kept, how it is fitted to the screens and when it is written
+(`app::window::memory`) touch no disk at all: the system's readings of the
+window are scripted, and the document is kept in memory by a stand-in storage.
+The tests of the file itself (`platform::window_memory`) write beneath a unique
+temporary directory. And an `App` built in a test has nothing remembered unless
+the test puts it there, because only `app::run` reads the real file: such an
+app opens its window as a first run does.
 
 Clean up temporary directories at the end of a successful test. When adding a
 failure-path test, choose a unique root so parallel tests cannot collide.
@@ -902,10 +911,14 @@ where a test lays a screen out and measures it. For UI, startup, or
 asset changes:
 
 1. run `cargo run`;
-2. confirm the Home screen opens in a 1040x900 window centred on the screen,
-   or maximised on a screen without room for that (shorter than 1060
-   logical pixels), with the version from `Cargo.toml` in its bottom-left
-   corner;
+2. confirm the Home screen opens with the version from `Cargo.toml` in its
+   bottom-left corner, and, on a first run, in a 1040x900 window centred on
+   the screen, or maximised on a screen without room for that (shorter than
+   1060 logical pixels). A first run is one with no `window.json` in the
+   game's data folder (the README's "Local data and compatibility" says
+   where that is): move yours aside, or start the built executable on an
+   empty folder, which "Filming a start from outside" below says how to do.
+   With the file there the window opens as you last left it;
 3. navigate Home -> Settings -> Home -> Match -> Home -> Replays;
 4. confirm each screen appears once and no previous entities remain;
 5. confirm Round 0 dots/cursor privacy and countdown/clack/marimba sounds behave
@@ -936,8 +949,52 @@ asset changes:
    and that pressed again half a second after it switches, the window ends where
    the game says it is - a second after the switch, or, pressed during macOS's
    animation, the press may never reach the game; on macOS, enter and leave with
-   the window's green button as well, mixing it with the keys; and
-10. close the window normally.
+   the window's green button as well, mixing it with the keys;
+10. give the window a size and a place of your own, close it, and start the
+    game again: it opens at that size, and on a Mac and on Windows at that
+    place, without first standing anywhere else. Do the same with the window
+    maximised, fullscreen, and fullscreen over a maximised window: each comes
+    back, and leaving it returns to the window you sized. What follows is
+    expected on the way and is no fault, and
+    [the table of what each system gives back](ARCHITECTURE.md#the-windows-size-and-what-answers-to-it)
+    has what was seen and measured of each. On a Mac a fullscreen start shows
+    an empty window that fills the screen for an instant before Home, and a
+    fullscreen that came back over an ordinary window is left by way of the
+    maximised frame the first time, two steps in under a second, and straight
+    to your window every time after. On Windows a maximised start may show
+    the maximised window's title bar for an instant before the window appears
+    for good. On Linux the place is the desktop's, and each state arrives as
+    the window appears. And under Wayland a compositor may give a size of its
+    own, and not the one you sized, on the way out of a state the game opened
+    in. Start it twice more touching nothing, and confirm the window has not
+    crept. Then delete `window.json` and confirm the next start is step 2's
+    first run; and
+11. close the window normally.
+
+Step 10 is where a second screen is worth plugging in, since no automated test
+has one. Leave the window a size and a place of its own on each screen,
+fullscreen on one of them if you like, carrying it from one to the other, and
+confirm that a start opens it on the screen it was last carried to, as it was
+left there. Unplug that screen and start again: the window opens on the other
+as it was left there, or, where it was never used there, centred on the main
+screen at the size used last; plug the screen back in and the next start is on
+it again, as it was, as long as the window was not carried meanwhile. On
+Windows 11 the unplugging may minimise the game instead of moving its window,
+where "Minimize windows when a monitor is disconnected" is on (Settings,
+System, Display, Multiple displays): a minimised window is not remembered as
+one, and what a PC does with it next was not seen, since in the virtual
+machine it was tried in a minimise ends the game. On a Mac three more rounds
+of it are worth making, since none was seen when the remembered window was
+tried on 2026-12-05. One with the Dock showing: a maximised window then stops
+short of the Dock, and a fullscreen start may show a step of the Dock's
+thickness. One with the menu bar showing on the desktop, on a screen with no
+camera housing: a maximised window then begins below the menu bar, with a step
+of the same kind. And one on a macOS older than 26: there, after a fullscreen
+remembered over an ordinary window, the window may stand at the maximised
+frame for two seconds on the first way out, before the game takes it to your
+window itself
+([The window's size, and what answers to it](ARCHITECTURE.md#the-windows-size-and-what-answers-to-it)
+has the table of what each system gives back).
 
 Since 2026-11-28 the tests check help-page length as well:
 `every_page_stands_inside_its_modal_at_every_size` in `ui::help` lays
@@ -1123,14 +1180,17 @@ directly, measures on three consecutive frames so a stale layout would show
 as a changing number, prints the title's glyph box beside the body's so a
 title that wraps is caught too, and exits on its own. Its room is the one
 column's: in two columns it measures the first. With `GT_PROBE_SIZE=WxH`
-the screens are laid out for a window that many logical pixels instead of
-the opening 1040x900, as the capture probe below does it. With
-`GT_PROBE_OUT=<png>` set as well, the same run saves the whole window with
-the modal open, at twice the logical size, the way that probe does - which
-is how a capture to look at and the measurement come from one build and one
-command each. Remove all of it before committing: nothing in the tree
-should print, and the source-reading tests in `src/architecture.rs` would
-read it as production code.
+the screens are laid out for a window that many logical pixels instead of the
+opening 1040x900, as the capture probe below does it. Start it on an empty
+data folder, as that probe is started, so that the run reads and writes
+nothing of yours: `HOME=<scratch>` before the executable's name on a Mac,
+which the commands below leave out for shortness. With `GT_PROBE_OUT=<png>`
+set as well, the same run saves the whole window with the modal open, at
+twice the logical size, the way that probe does - which is how a capture to
+look at and the measurement come from one build and one command each. Remove
+all of it before committing: nothing in the tree should print, and the
+source-reading tests in `src/architecture.rs` would read it as production
+code.
 
 ```sh
 cargo build
@@ -1415,14 +1475,23 @@ GT_PROBE=library GT_PROBE_SIZE=1280x641 GT_PROBE_OUT=/tmp/library.png ./target/d
 `GT_PROBE` is `match`, `viewer`, `library`, `settings`, or anything else for
 Home. `GT_PROBE_UI` captures the whole window with its interface instead of
 a square around the board; `GT_PROBE_SIZE=WxH` lays every screen out for a
-window that many logical pixels and captures the whole of it, where without
-it the window is the opening one, 1040x900. `GT_PROBE_AT` seeks the Viewer
-to a position in seconds instead of the end; `GT_PROBE_KEY` opens the
-Viewer's Key. The `match` mode writes a position straight into `GameState` -
-every stone colour beside every other and beside bare wood - and the `library`
-mode adds one card with the same position to the in-memory catalog, so neither
-needs a saved Replay and neither saves one. Run it from the repository root: the
-Viewer and Library modes read a fixture by relative path.
+window that many logical pixels and captures the whole of it, where without it,
+on an empty data folder, the window is a first run's, 1040x900. `GT_PROBE_AT`
+seeks the Viewer to a position in seconds instead of the end; `GT_PROBE_KEY`
+opens the Viewer's Key. The `match` mode writes a position straight into
+`GameState` - every stone colour beside every other and beside bare wood - and
+the `library` mode adds one card with the same position to the in-memory
+catalog, so neither needs a saved Replay and neither saves one. Run it from the
+repository root: the Viewer and Library modes read a fixture by relative path.
+
+Run it on an empty data folder, which "The probe runs with your real
+Settings" below says how to give it: `HOME=<scratch>` before the executable's
+name on a Mac, which the commands above leave out for shortness. The game
+opens its window as it was last left, so with your own folder a capture made
+without `GT_PROBE_SIZE` is laid out for the window you last had, while its
+image is still sized for the opening 1040x900 window, or is the square around
+the board. On an empty folder the window is a first run's, and nothing a probe
+does to it is written anywhere you keep.
 
 Remove all of it before committing. The source-reading guards in
 `src/architecture.rs` would read it as production code, and it writes to
@@ -1678,17 +1747,17 @@ defaults; write `GamePreferences` (from `crate::settings`) in the probe if a
 capture should not depend on them. Or run the binary with `HOME` pointed at
 an empty scratch directory (on macOS; `APPDATA` on Windows and
 `XDG_CONFIG_HOME` elsewhere, per `app_data_dir` in `src/platform/native.rs`):
-the game then reads and writes its settings and Replays there, so every
-capture starts from the defaults and an empty Library, and a probe that edits
-`MatchSettings` in memory - as the text-size floor's did on 2026-10-07, to
-show the longest Match Time caption - cannot reach your real settings file
-through a stray key press while its window has focus. Set that `HOME` for
-the game's own process alone, not for `cargo run`: cargo and rustup find
-their own homes through it as well, and with an empty one rustup sets
-about installing a fresh toolchain into the scratch directory (seen on
-2026-11-27). Build first and run `./target/debug/go-together` with the
-scratch `HOME`, or keep `CARGO_HOME` and `RUSTUP_HOME` pointing at the
-real ones.
+the game then reads and writes its settings, its Replays and what it
+remembers of its window there, so every capture starts from the defaults, an
+empty Library and a first run's window, and a probe that edits `MatchSettings`
+in memory - as the text-size floor's did on 2026-10-07, to show the longest
+Match Time caption - cannot reach your real settings file through a stray key
+press while its window has focus. Set that `HOME` for the game's own process
+alone, not for `cargo run`: cargo and rustup find their own homes through it
+as well, and with an empty one rustup sets about installing a fresh toolchain
+into the scratch directory (seen on 2026-11-27). Build first and run
+`./target/debug/go-together` with the scratch `HOME`, or keep `CARGO_HOME`
+and `RUSTUP_HOME` pointing at the real ones.
 
 **Showing the Viewer something no fixture holds.** No Replay under
 `tests/fixtures/replays/` carries a Teleport Marker or a selection on a
@@ -1916,10 +1985,10 @@ Start the macOS application as a player does, from the Finder or with
 `open "Go Together.app"`, rather than by running the executable inside it from a
 shell, where it keeps the shell's working folder: started with `open`, it runs
 in `/`. `open --arch x86_64` starts the Intel half under Rosetta, and
-`open --env HOME=<folder>` keeps a test's settings and Replays out of your own.
-To meet what a player meets with a downloaded copy without publishing one, give
-a copy of the zip the attribute a browser gives a download, and open it in the
-Finder:
+`open --env HOME=<folder>` keeps a test's settings, Replays and remembered
+window out of your own. To meet what a player meets with a downloaded copy
+without publishing one, give a copy of the zip the attribute a browser gives a
+download, and open it in the Finder:
 
 ```sh
 xattr -w com.apple.quarantine \
@@ -1954,3 +2023,148 @@ For the web build:
    requests are relative and same-origin, and that no sound file is requested.
 
 There is no service worker to unregister or offline cache to clear.
+
+### Filming a start from outside
+
+The capture above is a camera inside the game. It cannot say how a start
+looks, because everything a start can get wrong happens outside the picture
+the game draws: a window on screen before it is where it belongs, a window
+that stands neither maximised nor fullscreen for a moment and then switches,
+a title bar, an empty frame. That takes a record made from outside the game,
+and two kinds were used when the remembered window was tried on 2026-12-05:
+a poll of the system's own list of windows, which sees a hidden window and
+where it is but not what is drawn, and a film of the whole screen, which
+sees what is drawn and nothing of a hidden window. Neither is enough alone.
+A third record came from inside: a system compiled into the trial build
+only, and never committed, that logged each frame what Bevy held of the
+window and what winit reported of it. Under labwc, which has no tool to read
+a window with, that log is the only source of the sizes given for it.
+
+Every such start runs the built executable on a throwaway data folder, so
+that the file the game remembers its window in is the trial's and not yours:
+`HOME=<folder>` on a Mac, `APPDATA=<folder>` on Windows and
+`XDG_CONFIG_HOME=<folder>` on Linux, set for the game's process only and
+never for `cargo run`, as "The probe runs with your real Settings" above
+explains. A `window.json` written by hand tries a start that would otherwise
+take a second screen: one that keeps an arrangement for a screen of another
+size, or a place off every screen (the module docs of
+`app::window::memory::remembered` give the document's shape). It goes in the
+game's own folder beneath the one the
+variable names, and the game makes that folder only at its first write, so
+make it first:
+
+| Variable | The file |
+| --- | --- |
+| `HOME=<folder>` | `<folder>/Library/Application Support/Go Together/window.json` |
+| `APPDATA=<folder>` | `<folder>\Go Together\window.json` |
+| `XDG_CONFIG_HOME=<folder>` | `<folder>/go-together/window.json` |
+
+A file written into `<folder>` itself is never read: the start is then a
+first run, with nothing in the log to say why.
+
+**On a Mac, 60 frames a second.** `screencapture -x -V <seconds> -v film.mov`
+records the whole screen at its own size, 60 frames a second; it needs the
+Screen Recording permission for the program that runs it, and its file is
+complete about a second after the time is up, not before. Start it some
+0.7 s ahead of the game. `ffmpeg -i film.mov frames/f%04d.png` gives the
+frames, and comparing each with the one before - both shrunk to a few dozen
+pixels a side and turned grey, with ImageMagick - finds the handful in which
+the screen changes. A change that lasts under a sixtieth of a second can fall
+between two frames; whatever stood for two frames is in the film. For the
+window list, a few lines of Swift that call `CGWindowListCopyWindowInfo`
+every 2 ms and print each change in a window's bounds and in
+`kCGWindowIsOnscreen` show the window made hidden, moved while hidden, and the
+moment it is on screen, with AppKit's own transition window beside it during a
+change of Space. The window is driven through System Events' accessibility
+interface, addressed by the game's process id: the close button, the
+`AXZoomWindow` action of the green button, the `AXFullScreen` attribute, and
+a window's position and size. Time a way out of fullscreen by the window
+list and not by a film. With the screen being recorded, the Mac's own way
+out to an ordinary window took 1.52 to 1.55 s on most tries, the fullscreen
+picture standing still for a second before the window shrank and the game's
+frames stopped meanwhile; watched through the list alone it took 0.53 to
+0.55 s every time. A start showed no such difference, nor did the first way
+out of a remembered fullscreen. And look whether the screen is locked before
+any such trial: a locked Mac refuses fullscreen, the window is back at its
+old frame within some 20 ms, and System Events lists no window of the game,
+so there is nothing to drive.
+
+**On Linux under X11, 60 frames a second.** The Xvfb that "Running either
+probe in a cloud container" above sets up is wrapped round the game alone,
+at whatever display number is free, on a 1280x1024 screen where a first run
+is maximised. That section still says which packages the game needs. A film
+takes a server of its own with room for the window, then a window manager in
+it, then the recorder, set to lose nothing, and last the game:
+
+```sh
+Xvfb :99 -screen 0 1920x1080x24 -nolisten tcp &
+DISPLAY=:99 openbox &
+ffmpeg -f x11grab -framerate 60 -video_size 1920x1080 -i :99 \
+    -c:v libx264 -preset ultrafast -qp 0 film.mkv &
+DISPLAY=:99 XDG_CONFIG_HOME=<folder> ./target/debug/go-together
+```
+
+openbox, xfwm4 with its compositor off and i3 were each used as the window
+manager. `xwininfo` and `xprop -id <window> _NET_WM_STATE` read the window,
+some 15 ms a reading, `xdotool` sizes and moves it and presses F11, and
+`wmctrl` maximises it. What this cannot show is as important as what it can.
+Mesa's software driver draws the game's frames 30 to 60 ms apart, so a state
+the game asks for on its second frame arrives one to four film frames after
+the window, where a graphics card would have it in one. The window's inside
+is black until the game's first picture, some seven film frames after it is
+mapped, so no flash of the wrong picture can be judged. And with no
+compositor running, what a window has not yet painted keeps whatever was on
+the screen before, a title bar's strip included. The film shows every window
+as it appears, by its border, and every change of its shape, and no more.
+
+**On Linux under Wayland, 60 frames a second.** A wlroots compositor runs
+without a screen with `WLR_BACKENDS=headless WLR_RENDERER=pixman`: sway and
+labwc were used. This records its output:
+
+```sh
+wf-recorder -r 60 -c libx264 -p preset=ultrafast -p qp=0 -f film.mkv
+```
+
+Under sway `swaymsg -t get_tree` reads the window and `swaymsg` commands size
+it, float it and make it fullscreen; labwc has no such tool, so its window
+was read by the log from inside the game, and it takes its own key bindings
+from `wtype`. `wtype` cannot press the game's own keys: its virtual keyboard
+brings a keymap of its own, and the game reads physical keys, so F11 never
+arrives as F11. Fullscreen was entered through the compositor, which winit
+reports under Wayland. These films are of software drawing too, and what they
+showed was not what X11's did. A state arrives in the window's one
+appearance, not some film frames after it. Under sway the window came with
+its picture, which on a fullscreen start was the one drawn at the ordinary
+size, stretched over the screen for three film frames until the next was
+drawn; under labwc a maximised window's title bar stood across the screen for
+four film frames before its inside was drawn. weston 13 was not tried:
+neither `wf-recorder` nor `grim` could record it.
+
+**On Windows in a virtual machine, about 19 frames a second.** Where the
+machine has no window on its host there is nothing outside it to film with,
+so both records are made in the guest by one small program: it starts the
+game, polls the game's top-level windows about once a millisecond
+(`IsWindowVisible`, `GetWindowRect`, `IsZoomed`, the caption style), and on
+a second thread copies the screen with `StretchBlt` at a fifth of its size,
+as fast as the screen can be read, keeping the frames that differ. Copying a
+3420 by 2072 screen that way took about 50 ms a frame. The same program
+moves and sizes the window with `SetWindowPos`, maximises and restores it
+with `WM_SYSCOMMAND`, closes it with `WM_CLOSE`, and presses F11 with
+`keybd_event` once the window is in front. So the window's visibility and
+place are known to the millisecond and the picture to a twentieth of a
+second. The poll found a maximised window visible for 43 ms on one start and
+28 ms on another; the film had its title bar along the top edge in that
+moment and fading over some 0.15 s more, and nothing else of it, because the
+window's inside was not drawn in that time. The machine was on an Arm host
+and ran the x86-64 build under emulation, a build made for the GNU target on
+a Mac where a release is made for the MSVC one, and it drew the game with
+Windows' software renderer at about four frames a second, and a window newly
+shown stood white for a third of a second and black for another before the
+game's first picture, on every start. Nothing there says what a graphics
+card's first frames look like, or whether something that lasts 30 ms in the
+machine is seen at all on a real PC: a start judged in a virtual machine is
+judged at the level of the window, and wants a look on a real PC.
+
+On no system was a second screen there to film. The rules about screens are
+tested as tables of numbers (`app::window::memory::fit`) and through scripted
+readings, and step 10 of the manual checks above is where a real one is tried.

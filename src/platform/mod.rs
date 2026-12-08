@@ -5,7 +5,8 @@
 //! platform application-data directory; WASM builds select versioned,
 //! namespaced browser storage. The same split owns the few other host-specific
 //! concerns - the wall clock, the window configuration and the window's icon,
-//! the settings-location sentence the Settings screen shows, and whether the
+//! what a desktop build remembers its window by (`window_memory`), the
+//! settings-location sentence the Settings screen shows, and whether the
 //! host asks for reduced motion - so `settings`, `replay_library`, `gameplay`,
 //! `ui`, and `app` stay platform-neutral, reaching the host only through this
 //! module. [`crate::replay`] is more than platform-neutral: it is headless core
@@ -21,6 +22,8 @@ mod native;
 mod web;
 #[cfg(not(target_arch = "wasm32"))]
 mod window_icon;
+#[cfg(not(target_arch = "wasm32"))]
+mod window_memory;
 
 use std::fmt;
 
@@ -312,4 +315,9 @@ pub(crate) use native::{
 pub(crate) use web::{
     format_local_timestamp, now_millis, prefers_reduced_motion, replay_storage, settings_storage,
     settings_storage_note, window_platform_config,
+};
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use window_memory::{
+    DesktopUnit, HostScreen, HostWindow, StateReturn, WINDOW_STATE_FILE_NAME, WindowMemoryHost,
+    WindowStateStorage, window_memory_host, window_state_storage,
 };

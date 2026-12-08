@@ -20,7 +20,37 @@ not part of a release build in any case.
   using them. This includes Settings/Replay v5 integer-second bounds, immutable
   rule snapshots, timeout causes/deadlines/submissions, capture totals and
   per-round deltas, and canonical end-reason lists. A corrupt item should not
-  hide unrelated valid items.
+  hide unrelated valid items. What a desktop build remembers of its window,
+  `window.json`, is read under the same rule. Anything at its path that is not
+  a regular file is refused, a link included, and so is a file over 4 KiB,
+  before a byte of it is read. A document is used only whole: an unknown
+  version or field, a number that is not a whole one within its bounds, or
+  numbers that make no sense together, such as one screen kept twice or a
+  choice between screens the file does not hold, refuses all of it, and the
+  window then opens as on a first run. Those bounds,
+  a window of at most 8192 logical pixels a side among them, are what the
+  windowing library can be handed under X11 at any scale below eight: winit
+  stops the program on a window whose size in pixels does not fit sixteen bits,
+  as the window is made and before the game can look, and a first run's own
+  window stays under that limit up to a scale of 63. The opening holds the size
+  in pixels to what can be drawn. Once the scale is known and before anything
+  is drawn, a remembered window that would be more pixels a side than the
+  graphics device can draw on the screen it was kept for - the device's own
+  largest texture side, or 16384 where no device is known - makes the document
+  unusable, with one line in the log, a first run's window, and the file left
+  alone until the player next changes the window. One that would be too many
+  only at the scale the window is made at, before it stands on its screen,
+  keeps the document: that start is planned again with that screen left out of
+  the choosing, and then each screen in turn whose window is too many as well,
+  and opens on the first screen the same rules give whose window is not, or as
+  a first run's where no screen is left to choose or where the plan chose none,
+  as under Wayland, where the game cannot tell its window's screen, or with no
+  screen listed. A screen left out of the choosing is still on the desk, and
+  still counts where the window's title bar is to be reached. A first run's
+  maximise on a screen that has a window of its own kept is never written into
+  the file. The file holds whole numbers and flags - for each of at most
+  sixteen screens its size and scale and the window kept for it - and no name,
+  path or identifier of a monitor.
 - **Browser local data is also untrusted.** Settings and completed Replays use
   same-origin browser storage. Any script running on that origin can read or
   change those values, so they must not contain secrets and must be validated on
@@ -550,13 +580,14 @@ saying only that you have a security report to make, with no details, and
 wait to be given a private way to send it.
 
 What belongs in a private report is anything that could harm a player who has
-done nothing unusual: a crafted Settings or Replay file that does anything
-worse than being rejected when it is loaded, a flaw in the web shell or its
-Content Security Policy, a dependency or workflow that could put something
-unintended into a build. Say which build you tested - the version the Home
-screen shows in its bottom-left corner, with the commit if you built the game
-yourself, or the name of the download or the address of the page if you did
-not - the platform, the impact, and the smallest reproduction you have.
+done nothing unusual: a crafted Settings, Replay or window-state file that
+does anything worse than being rejected when it is loaded, a flaw in the web
+shell or its Content Security Policy, a dependency or workflow that could put
+something unintended into a build. Say which build you tested - the version
+the Home screen shows in its bottom-left corner, with the commit if you built
+the game yourself, or the name of the download or the address of the page if
+you did not - the platform, the impact, and the smallest reproduction you
+have.
 
 Everything else is an ordinary bug and goes in a public
 [issue](https://github.com/SKutai/go-together/issues/new/choose), where a
