@@ -141,6 +141,16 @@ macros of a command given `--target`, which the flags do not reach. Going back
 costs nothing, since the build without the flag is still there (Cargo 1.100,
 2026-12-04).
 
+`Cargo.toml` also forbids `unsafe` code in every target of the package
+(`unsafe_code = "forbid"` under `[lints.rust]`), so a change that holds an
+`unsafe` block, function, trait, impl or `unsafe extern` block fails every
+command in the list that builds it with the compiler or Clippy - the three
+Clippy runs, both `cargo test` runs, `cargo build` and
+`scripts/build-web.sh` - and so both of CI's jobs, and no `allow` lifts it;
+the two `cargo doc` commands build with rustdoc, which does not apply the
+rule. [docs/SECURITY.md](docs/SECURITY.md#unsafe-code) says why, what the
+rule does not reach, and what a change that needs one would take.
+
 `cargo deny` is the one command there that checks other people's work and not
 this repository's. It reads `deny.toml` and fails if a crate that any build the
 game ships for would compile is under a license that file does not allow, or
