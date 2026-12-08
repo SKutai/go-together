@@ -205,22 +205,31 @@
 //!
 //! How long the system is given is therefore one rest. A move it makes
 //! within [`SETTLE`] of the change is its own, and one made later than that
-//! is taken as the player's. No system was seen to take that long: macOS
+//! is taken as the player's. No system was seen to take that long. macOS
 //! 26.6.2 moved the window in the same reading as the change in the list,
-//! and Windows 11 30 to 340 ms after it, at every unplugging and
-//! plugging-in tried (2026-12-05). A longer wait would take a player's own
-//! drag onto a screen just plugged in for the system's, which is the
-//! likelier case, and as it is, a player who moves the window in the same
-//! moment as the system has to move it once more for the move to count.
+//! at every unplugging and plugging-in tried (2026-12-05). Windows 11, in a
+//! virtual machine whose second display was switched off and on, moved it
+//! 30 to 809 ms after the change (2026-12-05 and 2026-12-07), the longest a
+//! maximise given back as the display returned, which its "Remember window
+//! locations based on monitor connection" does; no cable was pulled from a
+//! Windows machine. With Windows 11's "Minimize windows when a monitor is
+//! disconnected" on, it minimised the window as its display left instead of
+//! moving it (2026-12-07), and a minimised window is never read (below). A
+//! longer wait would take a player's own drag onto a screen just plugged in
+//! for the system's, which is the likelier case, and as it is, a player who
+//! moves the window in the same moment as the system has to move it once
+//! more for the move to count.
 //!
 //! A minimised window is never read: while the system says the window is
 //! minimised nothing is taken from it, flags included, since Windows
 //! reports a minimised window at no size, far off every screen and not
-//! maximised (read, not tried), and it counts as on the screen it last
-//! rested on. An ordinary window still settling as the window is first
-//! seen minimised is taken then, without having settled, as it is at the
-//! game's end and under the same guard: a window moved and minimised
-//! straight away is remembered where it was moved to.
+//! maximised (seen on 2026-12-07: 0 by 0 at (-32000,-32000); what followed
+//! was not, since the game ends when minimised in the virtual machine it
+//! was seen in), and it counts as on the screen it last rested on. An
+//! ordinary window still settling as the window is first seen minimised is
+//! taken then, without having settled, as it is at the game's end and under
+//! the same guard: a window moved and minimised straight away is remembered
+//! where it was moved to.
 //!
 //! # When the document is written
 //!

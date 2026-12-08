@@ -114,12 +114,13 @@
 //!   state left within a second of its screen being unplugged stays kept
 //!   for that screen.
 //! - On a Mac a window left lying partly beyond its screen, across two
-//!   screens or past an edge, opens shifted wholly onto the screen that
-//!   held most of it, as near to where it was left as that screen allows
-//!   (`fit`): macOS would otherwise show it wholly on a screen of its own
-//!   choosing, which on 2026-12-07 was not that one. A title bar low on the
-//!   upper of two screens may be reached on neither, so the window opens
-//!   centred there.
+//!   screens or past an edge, opens shifted onto the screen that held most
+//!   of it, as near to where it was left as that screen allows: wholly on
+//!   it, or with its title bar at the screen's top where its frame is
+//!   taller than the screen (`fit`). macOS would otherwise show it wholly
+//!   on a screen of its own choosing, which on 2026-12-07 was not that one.
+//!   A title bar low on the upper of two screens may be reached on neither,
+//!   so the window opens centred there.
 //! - Under X11 an arrangement belongs to the primary screen, so where
 //!   docking does not change which screen is primary, docked and undocked
 //!   share one, and a state left on a second monitor comes back on the
@@ -150,14 +151,17 @@
 //!   after it.
 //! - Not seen on a machine: a cable pulled from a Windows 11 machine
 //!   (Microsoft says such a window is minimised until asked for; a virtual
-//!   machine's display switch moved it within a third of a second and never
-//!   minimised it); Windows' displays side by side; sleep and wake with a
-//!   monitor connected, and mirroring; a Mac with "Displays have separate
-//!   Spaces" off; how a Mac carries a zoomed or fullscreen window between
-//!   screens, and what it un-zooms to after a zoom it entered again on a
-//!   screen that came back; X11 with two outputs, but for two headless
-//!   outputs of sway's Xwayland in a container; a monitor unplugged under
-//!   X11; an X11 desktop that runs an XSETTINGS manager.
+//!   machine's display switch moved it within 0.81 s, or minimised it
+//!   where Windows 11's "Minimize windows when a monitor is disconnected"
+//!   was on: `track`); Windows' displays side by side but as arranged
+//!   inside a virtual machine; sleep and wake with a monitor connected, and
+//!   mirroring; a Mac with "Displays have separate Spaces" off; how a Mac
+//!   carries a fullscreen window between screens (a zoomed one went to the
+//!   laptop's screen as the monitor's cable was pulled and came back zoomed
+//!   as it was put back, and un-zoomed then to the window beneath the zoom,
+//!   2026-12-07); X11 with two outputs, but for two headless outputs of
+//!   sway's Xwayland in a container; a monitor unplugged under X11; an X11
+//!   desktop that runs an XSETTINGS manager.
 //!
 //! # A first run stays a first run
 //!

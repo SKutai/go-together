@@ -37,26 +37,32 @@
 //!    run would open there ([`opening_for`]): centred, at the size of the
 //!    arrangement used last cut down as in 2, maximised where a first run
 //!    is maximised there, and maximised or fullscreen if that arrangement
-//!    was. With nothing kept, this is a first run.
+//!    was. With nothing kept, this is a first run. A Mac does not shift
+//!    this window (below), as it does not shift a first run.
 //!
 //! **On a Mac, within its screen.** A screen's own window that lies partly
 //! beyond that screen, its frame and title bar counted, is shifted before
 //! it is shown as little as it takes to bring the whole frame within the
-//! screen ([`within_screen`]): each way it overhangs, and never resized.
-//! macOS shows a window lying across two screens wholly on one of them.
-//! Both times that was seen, it was the laptop's built-in screen, which was
-//! both the screen the hidden window was made on and the main one; which of
-//! the two macOS goes by was not told apart. On 2026-12-07 it was not the
-//! screen holding most of the window: a window with 624 of its 932 points
-//! on the monitor above was shown wholly on the laptop's screen below. A
-//! window past the bottom edge of a screen was shown some way from where it
-//! had stood hidden as well (2026-12-05). Shifted first, the window opens
-//! on its own screen, as near to where it was left as that screen allows.
-//! The screen is winit's rectangle of it, the whole screen: the menu bar,
-//! and the camera housing of a laptop's built-in screen, are inside it, and
-//! stay macOS's to allow for. Where macOS moves the shown window down below
-//! them, that is the system's move as the window is first shown, which is
-//! not written (`super::restore`). Windows shows a window lying across two
+//! screen, or, where the frame is taller than the screen, its title bar to
+//! the screen's top ([`within_screen`]): each way it overhangs, and never
+//! resized. macOS shows a window lying across two screens wholly on one of
+//! them. Both times that was seen, it was the laptop's built-in screen,
+//! which was both the screen the hidden window was made on and the main
+//! one; which of the two macOS goes by was not told apart. On 2026-12-07 it
+//! was not the screen holding most of the window: a window with 624 of its
+//! 932 points on the monitor above was shown wholly on the laptop's screen
+//! below. A window past the bottom edge of a screen was shown some way from
+//! where it had stood hidden as well (2026-12-05). Shifted first, the
+//! window is placed on its own screen, as near to where it was left as that
+//! screen allows, and macOS showed it there (2026-12-07): a window the
+//! player left with 675 of its 932 points on the monitor above opened
+//! wholly on the monitor, as far from its left edge as it was left. The
+//! screen is winit's rectangle of it, the whole screen: the menu bar, the
+//! Dock where it shows, and the camera housing of a laptop's built-in
+//! screen are inside it, and what the shifted window does about them is
+//! macOS's. Where macOS moves the shown window down below the menu bar,
+//! that is the system's move as the window is first shown, which is not
+//! written (`super::restore`). Windows shows a window lying across two
 //! screens where it was left, and a Linux desktop places every window
 //! itself, so the shift is the Mac's alone.
 //!
@@ -150,9 +156,9 @@ pub(crate) const REACH_BELOW: i32 = 80;
 
 /// The height of a Mac window's title bar, in points, which the window's
 /// frame holds above the inside whose size is kept: 32 on macOS 26 (the
-/// source is on [`OPENING_ALLOWANCE`]), and 28 before it. Counted as 32
-/// everywhere, the shift ([`within_screen`]) may leave a window on an
-/// older macOS up to 4 points higher than it had to.
+/// source is on [`OPENING_ALLOWANCE`]), and less before it, which was not
+/// measured. Counted as 32 everywhere, the shift ([`within_screen`]) may
+/// leave a window on an older macOS a few points higher than it had to.
 const MAC_TITLE_BAR: i32 = 32;
 
 /// What a host lets the game know and say about where its window is.
@@ -211,11 +217,11 @@ pub(crate) struct OpeningPlan {
     /// chosen: the arrangement's own, or the primary one.
     pub(crate) screen: Option<ScreenMark>,
     /// Whether the ordinary window opens as its arrangement has it, with
-    /// nothing cut and no first run's maximising added: a screen's own
-    /// arrangement that passes its tests, under X11 one written on a screen
-    /// alike the primary one, and wherever nothing is tested - under
-    /// Wayland, and with no screen listed, where the states are dropped all
-    /// the same.
+    /// nothing cut and no first run's maximising added, shifted within its
+    /// screen on a Mac or not: a screen's own arrangement that passes its
+    /// tests, under X11 one written on a screen alike the primary one, and
+    /// wherever nothing is tested - under Wayland, and with no screen
+    /// listed, where the states are dropped all the same.
     pub(crate) as_saved: bool,
     /// The index in the document of the screen whose own arrangement
     /// opens, where one does.
@@ -1340,10 +1346,12 @@ mod arranged_tests {
     /// its title bar counted, is shifted within it as little as it takes:
     /// each way it overhangs, and never resized. One larger than its screen
     /// is cut and centred first and shifted after, which moves it only on a
-    /// screen too short to hold it centred. On Windows the same screens and
-    /// window, at a scale of 1 so that pixels are the Mac's points, are
-    /// planned where the window was left, and under X11 no place is asked
-    /// for at all.
+    /// screen too short to hold it centred. A window lent by another
+    /// screen's arrangement, which opens as a first run would, is not
+    /// shifted. On Windows the same screens and window, at a scale of 1 so
+    /// that pixels are the Mac's points, are planned where the window was
+    /// left, and under X11 the plan asks for the primary screen's centre,
+    /// as it did before.
     #[test]
     fn on_a_mac_a_window_partly_beyond_its_screen_is_shifted_within_it() {
         let laptop = screen((0, 0), (3420, 2214), 2.0);
@@ -1484,6 +1492,17 @@ mod arranged_tests {
             (windows.size, windows.placing),
             (least, Placing::At(IVec2::new(0, 20)))
         );
+        // The same window left on the laptop's screen, which is away, is
+        // lent to the short screen as a first run would open there: cut
+        // and centred the same, and not shifted.
+        for kind in [MAC, WINDOWS] {
+            let lent = planned(kind, laptop, &[short], window);
+            assert_eq!(
+                (lent.size, lent.placing, lent.own, lent.as_saved),
+                (least, Placing::At(IVec2::new(0, 20)), None, false),
+                "{kind:?}"
+            );
+        }
 
         // Under X11 the window asks for the primary screen's centre.
         let arrangements = arranged(

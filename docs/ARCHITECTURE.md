@@ -633,13 +633,16 @@ Which arrangement opens, and how, is a rule over numbers alone
   is theirs to keep. Where a test fails, or the arrangement has no place,
   the window opens centred on that screen at its size cut down to the
   screen less the 160 px allowance, in its own states. On a Mac a window
-  that lies partly beyond its screen, across two screens or past an edge,
-  is then shifted within it before it is shown, as little as it takes, its
-  title bar counted, and never resized: macOS shows a window lying across
-  two screens wholly on one of them, which on 2026-12-07 was not the one
-  holding most of it, so the game puts the window on its own screen
-  itself. The menu bar, and a laptop's camera housing, are left to macOS,
-  and its move below them as the window is shown is not written.
+  that lies partly beyond its screen, as it was or as cut, across two
+  screens or past an edge, is shifted within it before it is shown, as
+  little as it takes, its title bar counted, and never resized (a frame
+  taller than the screen only as far as the screen's top): macOS shows a
+  window lying across two screens wholly on one of them, which on
+  2026-12-07 was not the one holding most of it, so the game puts the
+  window on its own screen itself, where macOS showed it that evening. The
+  menu bar, the Dock where it shows, and a laptop's camera housing are
+  inside the screen as winit gives it, and are left to macOS; its move
+  below the menu bar as the window is shown is not written.
 - **Where no connected screen has an arrangement**, the primary screen, as
   a first run would open there: centred, at the size of the arrangement
   used last cut down likewise, maximised where a first run is maximised
@@ -660,7 +663,12 @@ Which arrangement opens, and how, is a rule over numbers alone
   system's, wherever the game sees the change (under X11 not until winit
   reads the list again, below).
   On 2026-12-05 macOS 26.6.2 moved the window in the same reading as the
-  change in the list, and Windows 11 30 to 340 ms after it. The game never
+  change in the list. Windows 11, in a virtual machine whose second display
+  was switched off and on, moved it 30 to 809 ms after the change
+  (2026-12-05 and 2026-12-07), the longest a maximise given back as the
+  display returned; with its "Minimize windows when a monitor is
+  disconnected" on, it minimised the window as its display left instead
+  (2026-12-07). The game never
   brings an arrangement back while it runs, so a window carried to a screen
   while the game runs becomes that screen's arrangement at the size it has.
   Nor is the maximise the game makes for itself on a Mac, on the way into a
@@ -733,22 +741,31 @@ how, and what such a film can show):
   X11 fullscreen was entered by F11. Under Wayland it was entered through the
   compositor every time, which winit reports there.
 
+A second screen was tried on 2026-12-05 with a build that kept one window
+for every screen, and on 2026-12-07 with this one: on macOS 26.7.3 with a
+monitor above the laptop's screen, and in the Windows virtual machine with
+two displays, one above the other and then side by side. On the Mac a window
+the player left across both screens opened wholly on the monitor, shifted
+there by the game, and a window remembered zoomed or fullscreen on the
+monitor opened so in one appearance. In the virtual machine each start
+opened on the display it was remembered on, with nothing of the window on
+the other, and none of the moves Windows made as a display left or came back
+was written. What the systems did is told in `memory::restore` and
+`memory::track`.
+
 Not seen:
 
-- The rules for each screen, on a machine. A second screen was tried on
-  2026-12-05, a monitor above a Mac's own screen and a second display in the
-  Windows virtual machine, with a build that kept one window for every
-  screen: what the systems did then is told in `memory::restore` and
-  `memory::track`. The rules this build keeps for each screen stand on their
-  tests. Windows' displays side by side, a cable pulled from a Windows 11
-  machine (the virtual machine's display switch is not that), sleep and wake
-  with a monitor connected, mirroring, a Mac with "Displays have separate
-  Spaces" off, how a Mac carries a zoomed or fullscreen window between
-  screens and what it un-zooms to after a zoom it entered again on a screen
-  that came back, a monitor unplugged under X11, which winit may still list
-  where nothing switches its output off (read in winit's source), and X11
-  with two outputs, but for two screens of sway's Xwayland in a container,
-  were not tried at all.
+- The rules for each screen beyond those two desks, where they stand on
+  their tests. Windows' displays side by side but as arranged inside the
+  virtual machine, a cable pulled from a Windows 11 machine (the virtual
+  machine's display switch is not that), sleep and wake with a monitor
+  connected, mirroring, a Mac with "Displays have separate Spaces" off, how
+  a Mac carries a fullscreen window between screens (a zoomed one went to
+  the laptop's screen as the monitor's cable was pulled and came back zoomed
+  as it was put back, 2026-12-07), a monitor unplugged under X11, which
+  winit may still list where nothing switches its output off (read in
+  winit's source), and X11 with two outputs, but for two screens of sway's
+  Xwayland in a container, were not tried at all.
 - A Mac with its Dock showing, where the maximised frame stops short of the
   Dock and the fullscreen one does not, so that a fullscreen start may show a
   step of the Dock's thickness; a Mac whose menu bar shows on the desktop, as
@@ -760,9 +777,10 @@ Not seen:
   drawn in software, the inside of a shown window stayed empty for a time on
   every start, a first run's too.
 - A minimised window on Windows. The game ended when its window was minimised
-  in that virtual machine, as it did there before it remembered anything, so
-  on Windows the rule that a minimised window is never remembered as one
-  rests on its tests alone.
+  in that virtual machine, as it did there before it remembered anything,
+  whether the player minimised it or Windows did as its display left
+  (2026-12-07), so on Windows the rule that a minimised window is never
+  remembered as one rests on its tests alone.
 - F11 itself under Wayland. The tool that sends keys there brings a keymap of
   its own and the game reads physical keys, so the key never arrived as F11.
 - An X11 desktop that runs an XSETTINGS manager, and whether it changes its

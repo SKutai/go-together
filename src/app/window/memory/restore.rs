@@ -38,10 +38,11 @@
 //! window lies partly beyond a screen: one remembered across two screens,
 //! or past a screen's bottom edge, was shown some way from where it had
 //! stood hidden (2026-12-05, 2026-12-07). The plan shifts such a window
-//! within its own screen before it is placed (`super::fit`), which leaves
-//! macOS nothing to move but for the menu bar, and the camera housing of a
-//! laptop's built-in screen, that winit counts as part of the screen.
-//! Where macOS moves the shown window down below them, that move is the
+//! within its own screen before it is placed (`super::fit`), as winit
+//! gives the screen: the whole of it, with the menu bar, the Dock where it
+//! shows, and the camera housing of a laptop's built-in screen inside it.
+//! What the shifted window does about those is macOS's, and where macOS
+//! moves the shown window down below the menu bar, that move is the
 //! system's and no player's.
 //!
 //! On a Mac a fullscreen is entered from a maximised window, whether a
@@ -960,8 +961,10 @@ mod tests {
     /// changes alone on that screen, which has no arrangement, is written
     /// over the window's size with no place. So where the window is placed
     /// across two screens with most of it on the one to the left, which
-    /// Windows shows where it is placed; on a Mac the plan shifts such a
-    /// window within its own screen first (`super::fit`).
+    /// Windows shows where it is placed; and on a Mac, where the plan would
+    /// shift such a window within its own screen first (`super::fit`), with
+    /// a window wholly on its own screen that the system carries onto the
+    /// other as it shows it.
     #[test]
     fn a_window_read_on_another_screen_than_planned_is_not_fitted_there() {
         let saved = r#"{"version":1,"screens":[{"kind":"placed","width":2560,"height":1440,"scale":1000,"turn":0,"used":1,"size":[1600,1000],"place":[-1000,100],"maximised":false,"fullscreen":false}]}"#;
