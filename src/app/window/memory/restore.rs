@@ -34,10 +34,15 @@
 //!
 //! Where the window is to open ordinary, it is read once more as the
 //! system first reports it shown, and that reading is the ordinary window
-//! the tracker starts from. A Mac moves a window it shows wholly onto the
-//! screen holding most of it: one remembered across two screens, or past
-//! a screen's bottom edge, was shown some way from where it had stood
-//! hidden (2026-12-05), and that move is the system's and no player's.
+//! the tracker starts from. A Mac moves a window as it shows it where the
+//! window lies partly beyond a screen: one remembered across two screens,
+//! or past a screen's bottom edge, was shown some way from where it had
+//! stood hidden (2026-12-05, 2026-12-07). The plan shifts such a window
+//! within its own screen before it is placed (`super::fit`), which leaves
+//! macOS nothing to move but for the menu bar, and the camera housing of a
+//! laptop's built-in screen, that winit counts as part of the screen.
+//! Where macOS moves the shown window down below them, that move is the
+//! system's and no player's.
 //!
 //! On a Mac a fullscreen is entered from a maximised window, whether a
 //! maximise was remembered or not. The Mac's own fullscreen, the one the
@@ -954,9 +959,9 @@ mod tests {
     /// another is not the window fitted there: a state the player then
     /// changes alone on that screen, which has no arrangement, is written
     /// over the window's size with no place. So where the window is placed
-    /// across two screens with most of it on the one to the left, and so
-    /// on a Mac where it stands on its own screen until the system carries
-    /// it onto the other as it shows it.
+    /// across two screens with most of it on the one to the left, which
+    /// Windows shows where it is placed; on a Mac the plan shifts such a
+    /// window within its own screen first (`super::fit`).
     #[test]
     fn a_window_read_on_another_screen_than_planned_is_not_fitted_there() {
         let saved = r#"{"version":1,"screens":[{"kind":"placed","width":2560,"height":1440,"scale":1000,"turn":0,"used":1,"size":[1600,1000],"place":[-1000,100],"maximised":false,"fullscreen":false}]}"#;
@@ -2424,15 +2429,19 @@ mod tests {
         assert!(kept.saves.lock().unwrap().is_empty());
     }
 
-    /// A Mac moves a window as it shows it, where the window lies across
-    /// two screens: wholly onto the one holding most of it, as seen on
-    /// 2026-12-05 with a screen above the built-in one. The move comes
-    /// before the player could have made one, so the window read as the
-    /// system first reports it shown is the one the tracker starts from,
-    /// and nothing is written. The controls: the same move a frame after
-    /// the window was reported shown is written, as any move is, and a
-    /// window never reported shown is waited for no longer than
-    /// [`PLACING_PATIENCE`].
+    /// On a Mac a window that lies partly beyond its own screen is shifted
+    /// within it before it is placed (`super::fit`), and the menu bar,
+    /// which winit's rectangle of a screen includes, is left to macOS.
+    /// Where macOS moves the shown window down below it, as it put the
+    /// window it moved on 2026-12-07 below the laptop's menu bar, that move
+    /// comes before the player could have made one, so the window read as
+    /// the system first reports it shown is the one the tracker starts
+    /// from, and nothing is written. Here the window, left with 100 of its
+    /// points above the built-in screen and the rest on it, is placed at
+    /// that screen's top and shown 33 points lower. The controls: the same
+    /// move a frame after the window was reported shown is written, as any
+    /// move is, and a window never reported shown is waited for no longer
+    /// than [`PLACING_PATIENCE`].
     #[test]
     fn where_the_system_puts_the_window_as_it_shows_it_is_not_written() {
         let saved = r#"{"version":1,"screens":[{"kind":"placed","width":3420,"height":2214,"scale":2000,"turn":0,"used":1,"size":[1040,900],"place":[30,-100],"maximised":false,"fullscreen":false}]}"#;
@@ -2463,9 +2472,10 @@ mod tests {
             app.update();
             assert_eq!(
                 window(&mut app).position,
-                WindowPosition::At(IVec2::new(60, -200))
+                WindowPosition::At(IVec2::new(60, 0)),
+                "shifted down within the built-in screen"
             );
-            system_changes(|shown| shown.place = Some(IVec2::new(30, -100)));
+            system_changes(|shown| shown.place = Some(IVec2::new(30, 0)));
             app.update();
             assert!(window(&mut app).visible, "shown, where it stood as planned");
             assert!(!is_shown(&app) && !armed(&app), "and not yet seen shown");

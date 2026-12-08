@@ -22,13 +22,16 @@
 //!    that the window is no larger than its screen, the inside's size
 //!    against the screen's whole size, rounded as a kept size is. Nothing
 //!    stricter is asked, since that would cut a window the player sized on
-//!    that very screen.
+//!    that very screen. On a Mac the window is then shifted within that
+//!    screen, below.
 //! 2. **Fitted.** Where either test fails, or the arrangement has no place,
 //!    the window opens on that screen centred as a first run is centred, at
 //!    its size cut down to that screen less [`OPENING_ALLOWANCE`] and never
 //!    under the window's minimum, with the arrangement's own states. It is
 //!    not maximised merely because a first run would be there, since the
-//!    screen has states of its own.
+//!    screen has states of its own. On a Mac the shift comes after the cut,
+//!    and moves a window cut and centred only on a screen too short to hold
+//!    it centred, title bar and all.
 //! 3. **No connected screen arranged.** The window opens on the primary
 //!    screen, or the first listed where the system names none, as a first
 //!    run would open there ([`opening_for`]): centred, at the size of the
@@ -36,10 +39,32 @@
 //!    is maximised there, and maximised or fullscreen if that arrangement
 //!    was. With nothing kept, this is a first run.
 //!
-//! What the opening does is not written: the window it opens is the
-//! starting point the player's doing is told from (`super::track`). Only
-//! the order of use changes, where a screen's own arrangement opens
-//! (`super::remembered`, "Which arrangement opens").
+//! **On a Mac, within its screen.** A screen's own window that lies partly
+//! beyond that screen, its frame and title bar counted, is shifted before
+//! it is shown as little as it takes to bring the whole frame within the
+//! screen ([`within_screen`]): each way it overhangs, and never resized.
+//! macOS shows a window lying across two screens wholly on one of them.
+//! Both times that was seen, it was the laptop's built-in screen, which was
+//! both the screen the hidden window was made on and the main one; which of
+//! the two macOS goes by was not told apart. On 2026-12-07 it was not the
+//! screen holding most of the window: a window with 624 of its 932 points
+//! on the monitor above was shown wholly on the laptop's screen below. A
+//! window past the bottom edge of a screen was shown some way from where it
+//! had stood hidden as well (2026-12-05). Shifted first, the window opens
+//! on its own screen, as near to where it was left as that screen allows.
+//! The screen is winit's rectangle of it, the whole screen: the menu bar,
+//! and the camera housing of a laptop's built-in screen, are inside it, and
+//! stay macOS's to allow for. Where macOS moves the shown window down below
+//! them, that is the system's move as the window is first shown, which is
+//! not written (`super::restore`). Windows shows a window lying across two
+//! screens where it was left, and a Linux desktop places every window
+//! itself, so the shift is the Mac's alone.
+//!
+//! What the opening does is not written, the cut and the Mac's shift
+//! included: the window it opens is the starting point the player's doing
+//! is told from (`super::track`). Only the order of use changes, where a
+//! screen's own arrangement opens (`super::remembered`, "Which arrangement
+//! opens").
 //!
 //! The title bar counts as reached ([`title_bar_reached`]) when some screen
 //! holds at least [`REACH_ACROSS`] of its width, with its top edge no more
@@ -122,6 +147,13 @@ pub(crate) const REACH_ABOVE: i32 = 8;
 /// title bar clear of a 48-pixel bar along that edge (the sources of both
 /// numbers are on [`OPENING_ALLOWANCE`]).
 pub(crate) const REACH_BELOW: i32 = 80;
+
+/// The height of a Mac window's title bar, in points, which the window's
+/// frame holds above the inside whose size is kept: 32 on macOS 26 (the
+/// source is on [`OPENING_ALLOWANCE`]), and 28 before it. Counted as 32
+/// everywhere, the shift ([`within_screen`]) may leave a window on an
+/// older macOS up to 4 points higher than it had to.
+const MAC_TITLE_BAR: i32 = 32;
 
 /// What a host lets the game know and say about where its window is.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -357,7 +389,7 @@ pub(crate) fn plan_reaching(
             if title_bar_reached(unit, frame, listed) && fits_within(own.size, target) {
                 return OpeningPlan {
                     size: own.size,
-                    placing: Placing::At(frame.origin),
+                    placing: Placing::At(placed_on(unit, frame.origin, own.size, target)),
                     maximised: own.maximised,
                     fullscreen: own.fullscreen,
                     screen: Some(kept),
@@ -378,9 +410,14 @@ pub(crate) fn plan_reaching(
         // where a first run would be.
         let first_run_maximised =
             unit.is_none() && !as_saved && opening_for(logical(target)) == Opening::Maximised;
+        // On a Mac the shift comes after the cut.
+        let placing = match (unit, centred(target, size)) {
+            (Some(unit), Placing::At(corner)) => Placing::At(placed_on(unit, corner, size, target)),
+            (_, placing) => placing,
+        };
         return OpeningPlan {
             size,
-            placing: centred(target, size),
+            placing,
             maximised: own.maximised,
             first_run_maximised,
             fullscreen: own.fullscreen,
@@ -530,6 +567,28 @@ fn title_bar_reached(unit: DesktopUnit, frame: Span, screens: &[HostScreen]) -> 
             && top >= on.origin.y - across(REACH_ABOVE)
             && top <= on.origin.y + on.size.y - across(REACH_BELOW)
     })
+}
+
+/// Where a window `size` logical pixels inside, planned with its frame's
+/// corner at `corner` on `target`, is put, in `unit`: on a Mac shifted
+/// within `target` ([`within_screen`]), and elsewhere where it was planned.
+/// See the module docs.
+fn placed_on(unit: DesktopUnit, corner: IVec2, size: UVec2, target: &HostScreen) -> IVec2 {
+    match unit {
+        DesktopUnit::Points => within_screen(corner, size, target),
+        DesktopUnit::Pixels => corner,
+    }
+}
+
+/// `corner`, the frame's corner of a Mac window `size` points inside, moved
+/// as little as it takes for the whole frame, its title bar
+/// ([`MAC_TITLE_BAR`]) included, to lie within `screen`: a shift each way
+/// the frame overhangs, never a resize. A frame taller or wider than the
+/// screen has its corner at the screen's, so that its title bar is on it.
+fn within_screen(corner: IVec2, size: UVec2, screen: &HostScreen) -> IVec2 {
+    let on = span(DesktopUnit::Points, screen);
+    let frame = size.as_ivec2() + IVec2::new(0, MAC_TITLE_BAR);
+    corner.min(on.origin + on.size - frame).max(on.origin)
 }
 
 /// `size` cut down to what a first run allows a window on `screen` - the
@@ -1275,6 +1334,172 @@ mod arranged_tests {
                 assert_eq!(planned.as_saved, fits, "{pixels:?} at {scale}: {size:?}");
             }
         }
+    }
+
+    /// On a Mac a screen's own window that lies partly beyond that screen,
+    /// its title bar counted, is shifted within it as little as it takes:
+    /// each way it overhangs, and never resized. One larger than its screen
+    /// is cut and centred first and shifted after, which moves it only on a
+    /// screen too short to hold it centred. On Windows the same screens and
+    /// window, at a scale of 1 so that pixels are the Mac's points, are
+    /// planned where the window was left, and under X11 no place is asked
+    /// for at all.
+    #[test]
+    fn on_a_mac_a_window_partly_beyond_its_screen_is_shifted_within_it() {
+        let laptop = screen((0, 0), (3420, 2214), 2.0);
+        let above = screen((-105, -1080), (1920, 1080), 1.0);
+        let beside = screen((1710, 0), (1920, 1080), 1.0);
+        let short = screen((0, 0), (1024, 640), 1.0);
+        let at_one = |screen: HostScreen| HostScreen {
+            pixels: (screen.pixels.as_dvec2() / screen.scale).round().as_uvec2(),
+            scale: 1.0,
+            ..screen
+        };
+        let planned = |kind: HostKind, on: HostScreen, listed: &[HostScreen], window| {
+            let arrangements = arranged(
+                ScreenKind::Placed,
+                &[Left {
+                    on,
+                    turn: 0,
+                    window,
+                    states: (false, false),
+                }],
+            );
+            plan(&arrangements, kind, listed, Some(0))
+        };
+        // The screen the window was left on, the screens listed, its size
+        // and place from that screen's corner, and its frame's corner as it
+        // was left and as a Mac puts it.
+        let cases = [
+            // 624 of its 932 points on the monitor above, the rest on the
+            // laptop's screen: up by the 308 below the monitor, its title
+            // bar 148 below the monitor's top.
+            (
+                above,
+                vec![laptop, above],
+                (1040, 900),
+                (688, 456),
+                (583, -624),
+                (583, -932),
+            ),
+            // Mostly on the laptop's screen, its top 200 above it: down.
+            (
+                laptop,
+                vec![laptop, above],
+                (1000, 700),
+                (300, -200),
+                (300, -200),
+                (300, 0),
+            ),
+            // Side by side, over the right edge and over the left.
+            (
+                laptop,
+                vec![laptop, beside],
+                (1000, 600),
+                (1000, 100),
+                (1000, 100),
+                (710, 100),
+            ),
+            (
+                beside,
+                vec![laptop, beside],
+                (1000, 600),
+                (-210, 100),
+                (1500, 100),
+                (1710, 100),
+            ),
+            // Past the bottom edge of the one screen.
+            (
+                laptop,
+                vec![laptop],
+                (1000, 700),
+                (100, 500),
+                (100, 500),
+                (100, 375),
+            ),
+            // An inside that fits, in a frame 25 taller than the screen:
+            // the title bar at the screen's top.
+            (
+                laptop,
+                vec![laptop],
+                (1200, 1100),
+                (100, 5),
+                (100, 5),
+                (100, 0),
+            ),
+            // Wholly within: as it was.
+            (
+                laptop,
+                vec![laptop],
+                (1200, 700),
+                (100, 80),
+                (100, 80),
+                (100, 80),
+            ),
+        ];
+        for (on, listed, size, place, left, shifted) in cases {
+            let window = (size, Some(place));
+            let mac = planned(MAC, on, &listed, window);
+            assert_eq!(mac.placing, Placing::At(IVec2::from(shifted)), "{left:?}");
+            assert_eq!(mac.size, UVec2::from(size));
+            assert_eq!((mac.own, mac.screen), (Some(0), Some(mark(&on))));
+            assert!(mac.as_saved);
+
+            let flat: Vec<HostScreen> = listed.iter().copied().map(at_one).collect();
+            let windows = planned(WINDOWS, at_one(on), &flat, window);
+            assert_eq!(windows.placing, Placing::At(IVec2::from(left)), "{left:?}");
+            assert_eq!(windows.size, UVec2::from(size));
+        }
+
+        // Larger than its screen: cut and centred, then shifted, which on
+        // the laptop's screen leaves it where the centring put it.
+        let window = ((1800, 1200), Some((300, 400)));
+        let cut = UVec2::new(1710, 947);
+        let mac = planned(MAC, laptop, &[laptop], window);
+        assert_eq!(
+            (mac.size, mac.placing),
+            (cut, Placing::At(IVec2::new(0, 80)))
+        );
+        assert_eq!(
+            mac.placing,
+            Placing::At(centred_on(DesktopUnit::Points, &laptop, cut))
+        );
+        assert!(!mac.as_saved);
+        let windows = planned(WINDOWS, at_one(laptop), &[at_one(laptop)], window);
+        assert_eq!(
+            (windows.size, windows.placing),
+            (cut, Placing::At(IVec2::new(0, 80)))
+        );
+        // On a screen 640 tall, cut to the window's least height and
+        // centred 20 from the top, the frame's 632 overhangs by 12: up 12.
+        let window = ((1200, 800), Some((0, 0)));
+        let least = UVec2::new(MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT);
+        let mac = planned(MAC, short, &[short], window);
+        assert_eq!(
+            (mac.size, mac.placing),
+            (least, Placing::At(IVec2::new(0, 8)))
+        );
+        let windows = planned(WINDOWS, short, &[short], window);
+        assert_eq!(
+            (windows.size, windows.placing),
+            (least, Placing::At(IVec2::new(0, 20)))
+        );
+
+        // Under X11 the window asks for the primary screen's centre.
+        let arrangements = arranged(
+            ScreenKind::X11,
+            &[Left {
+                on: laptop,
+                turn: 0,
+                window: ((1040, 900), None),
+                states: (false, false),
+            }],
+        );
+        let x11 = plan(&arrangements, HostKind::Centred, &[laptop, above], Some(0));
+        assert_eq!(
+            (x11.size, x11.placing),
+            (UVec2::new(1040, 900), Placing::CentredOnPrimary)
+        );
     }
 
     /// Where no connected screen has an arrangement, the primary screen

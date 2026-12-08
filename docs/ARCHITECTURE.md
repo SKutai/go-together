@@ -632,7 +632,14 @@ Which arrangement opens, and how, is a rule over numbers alone
   nothing else: a window the player made taller than a first run would dare
   is theirs to keep. Where a test fails, or the arrangement has no place,
   the window opens centred on that screen at its size cut down to the
-  screen less the 160 px allowance, in its own states.
+  screen less the 160 px allowance, in its own states. On a Mac a window
+  that lies partly beyond its screen, across two screens or past an edge,
+  is then shifted within it before it is shown, as little as it takes, its
+  title bar counted, and never resized: macOS shows a window lying across
+  two screens wholly on one of them, which on 2026-12-07 was not the one
+  holding most of it, so the game puts the window on its own screen
+  itself. The menu bar, and a laptop's camera housing, are left to macOS,
+  and its move below them as the window is shown is not written.
 - **Where no connected screen has an arrangement**, the primary screen, as
   a first run would open there: centred, at the size of the arrangement
   used last cut down likewise, maximised where a first run is maximised
@@ -645,12 +652,13 @@ Which arrangement opens, and how, is a rule over numbers alone
   state entered or left writes that screen's two states, over its own
   ordinary window, or where it has none over the window the opening fitted
   there, or else over the size last settled, with no place. What the
-  opening did for itself is not written, so a window
-  fitted to its own screen leaves the file as it was but for the order of use,
-  and one opened from another screen's arrangement leaves it exactly as it
-  was. Nor is what the system does when the list of screens changes: any
-  change in it makes the window's next rest the system's, wherever the game
-  sees the change (under X11 not until winit reads the list again, below).
+  opening did for itself is not written, so a window fitted to its own
+  screen, or shifted within it on a Mac, leaves the file as it was but for
+  the order of use, and one opened from another screen's arrangement leaves
+  it exactly as it was. Nor is what the system does when the list of
+  screens changes: any change in it makes the window's next rest the
+  system's, wherever the game sees the change (under X11 not until winit
+  reads the list again, below).
   On 2026-12-05 macOS 26.6.2 moved the window in the same reading as the
   change in the list, and Windows 11 30 to 340 ms after it. The game never
   brings an arrangement back while it runs, so a window carried to a screen

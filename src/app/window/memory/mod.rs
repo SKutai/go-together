@@ -113,10 +113,13 @@
 //!   closed before it has rested there, opens next as before the drag. A
 //!   state left within a second of its screen being unplugged stays kept
 //!   for that screen.
-//! - On a Mac a window left lying across two screens opens wholly on the
-//!   one that held most of it, which is the Mac's own doing; and a title
-//!   bar low on the upper of two screens may be reached on neither
-//!   (`fit`), so the window opens centred there.
+//! - On a Mac a window left lying partly beyond its screen, across two
+//!   screens or past an edge, opens shifted wholly onto the screen that
+//!   held most of it, as near to where it was left as that screen allows
+//!   (`fit`): macOS would otherwise show it wholly on a screen of its own
+//!   choosing, which on 2026-12-07 was not that one. A title bar low on the
+//!   upper of two screens may be reached on neither, so the window opens
+//!   centred there.
 //! - Under X11 an arrangement belongs to the primary screen, so where
 //!   docking does not change which screen is primary, docked and undocked
 //!   share one, and a state left on a second monitor comes back on the
