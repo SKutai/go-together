@@ -69,6 +69,15 @@ uuid = { version = "1.18", features = ["js", "v4"] }
 [dev-dependencies]
 proptest = "1"
 
+# No `unsafe` code, anywhere in this package: the compiler refuses an
+# `unsafe` block, function, trait, impl or attribute in the library, the
+# binary, the tests and the build script alike, in every configuration, and
+# no `allow` can lift a `forbid`. "Unsafe code" in docs/SECURITY.md gives
+# the reasoning and what a change that needs one would take, and docs/ideas/
+# records the first such change, considered and declined.
+[lints.rust]
+unsafe_code = "forbid"
+
 # Keep application code fully debuggable while reducing Bevy's dev-build
 # code and unwind-table size enough for Apple's compact-unwind limit.
 [profile.dev.package."*"]

@@ -141,6 +141,13 @@ macros of a command given `--target`, which the flags do not reach. Going back
 costs nothing, since the build without the flag is still there (Cargo 1.100,
 2026-12-04).
 
+`Cargo.toml` also forbids `unsafe` code in every target of the package
+(`unsafe_code = "forbid"` under `[lints.rust]`), so a change that needs an
+`unsafe` block, function, trait or impl does not compile, under any command
+in the list and in CI alike, and no `allow` lifts it.
+[docs/SECURITY.md](docs/SECURITY.md#unsafe-code) says why, what the rule
+does not reach, and what a change that needs one would take.
+
 `cargo deny` is the one command there that checks other people's work and not
 this repository's. It reads `deny.toml` and fails if a crate that any build the
 game ships for would compile is under a license that file does not allow, or

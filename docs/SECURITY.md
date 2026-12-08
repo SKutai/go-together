@@ -100,6 +100,46 @@ record that fails to deserialize may have been written by a newer version of
 the application rather than corrupted; see `docs/ARCHITECTURE.md`'s platform
 adapter boundary.
 
+## Unsafe code
+
+The crate has no `unsafe` code, and forbids it: `Cargo.toml` sets
+`unsafe_code = "forbid"` under `[lints.rust]`, which Cargo passes to the
+compiler as `-F unsafe-code` for every target of the package - the library,
+the binary, the build script, the unit tests and the integration tests - in
+every configuration the required checks build, the Bevy client, the headless
+core and the browser build alike. The compiler then refuses an `unsafe`
+block, an `unsafe` function, trait or impl, and the attributes the lint
+counts as unsafe code (`no_mangle`, `export_name` and `link_section`), and it
+refuses an `allow(unsafe_code)` as well, since nothing lifts a `forbid`
+(error E0453). It reports the refusal as "requested on the command line",
+which is where Cargo puts the table's setting. So the rule is checked at
+every build, by every required check that compiles anything and by both of
+CI's jobs, and nothing runs for it separately. (Checked on 2026-12-07 with a
+temporary `unsafe` in each kind of target, under Cargo 1.100.0.)
+
+Three things the rule does not reach:
+
+- **The dependencies.** They hold `unsafe` code of their own, Bevy, winit
+  and wgpu among them, and the setting reads none of it. What watches those
+  crates is the [advisory scan](#the-advisory-scan), whose database lists a
+  crate found unsound as one of its classes.
+- **What a macro from another crate expands into this one.** The lint passes
+  over code that comes from an external macro, so the `unsafe impl` that
+  Bevy's `SystemParam` derive writes for a type here is not reported, and the
+  derives are not in the rule's way.
+- **A doctest.** The example in a doc comment that `cargo test` compiles and
+  runs is built by rustdoc, which the table's setting does not reach: an
+  `unsafe` block in one compiled and passed on 2026-12-07. A doctest here
+  shows a reader how the API is used, and none holds `unsafe`.
+
+A change that needs `unsafe` code is a decision for the owner, with its
+reasoning written down: the limit it lifts, why no safe code can, what the
+block relies on, and what it switches on. The first such case was decided on
+2026-12-07: a fix of one call, which would have let a running game see the
+screens change under X11, was considered and declined, and
+[`docs/ideas/x11-screen-changes-while-running.md`](ideas/x11-screen-changes-while-running.md)
+records it, with what the decision weighed.
+
 ## Match state privacy and a future network boundary
 
 Go Together runs as one local, shared-screen process today: there is no
